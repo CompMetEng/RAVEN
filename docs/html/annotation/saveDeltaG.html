@@ -1,0 +1,153 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of saveDeltaG</title>
+  <meta name="keywords" content="saveDeltaG">
+  <meta name="description" content="saveDeltaG  Save metDeltaG and rxnDeltaG to tab-delimited or CSV files.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">annotation</a> &gt; saveDeltaG.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for annotation&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>saveDeltaG
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>saveDeltaG  Save metDeltaG and rxnDeltaG to tab-delimited or CSV files.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function saveDeltaG(model, varargin) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> saveDeltaG  Save metDeltaG and rxnDeltaG to tab-delimited or CSV files.
+
+ Writes a table with a header row and two columns (id, deltaG) for
+ metabolites and one for reactions, one row per entity, in model order.
+ Values are written as the model field holds them, so an entity with no
+ value stored is written as NaN. A file is skipped when its path is '' or
+ when the model lacks the corresponding field.
+
+ The delimiter is a tab by default (tab-separated files, .tsv) and a comma
+ for a file with the extension .csv. Set delimiter to write any other file.
+
+ Parameters
+ ----------
+ model : struct
+     RAVEN model struct.
+
+ Name-Value Arguments
+ --------------------
+ metFile : char
+     path to write the metabolite deltaG file to, or '' to skip.
+ rxnFile : char
+     path to write the reaction deltaG file to, or '' to skip.
+ delimiter : char
+     the delimiter of the files, for example '\t' or ','. 'auto' takes a
+     comma for the extension .csv and a tab for any other (default 'auto').
+ verbose : logical
+     print a confirmation line per file written (default false).
+
+ Examples
+ --------
+     saveDeltaG(model, 'data/met_dG.tsv', 'data/rxn_dG.tsv');
+     saveDeltaG(model, 'metFile', 'data/met_dG.csv', 'verbose', true);
+
+ See also
+ --------
+ <a href="loadDeltaG.html" class="code" title="function model = loadDeltaG(model, varargin)">loadDeltaG</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function saveField(model, fieldname, ids, path, delimiter, verbose)</a></li><li><a href="#_sub2" class="code">function delimiter=fileDelimiter(path, delimiter)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function saveDeltaG(model, varargin)</a>
+0002 <span class="comment">% saveDeltaG  Save metDeltaG and rxnDeltaG to tab-delimited or CSV files.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% Writes a table with a header row and two columns (id, deltaG) for</span>
+0005 <span class="comment">% metabolites and one for reactions, one row per entity, in model order.</span>
+0006 <span class="comment">% Values are written as the model field holds them, so an entity with no</span>
+0007 <span class="comment">% value stored is written as NaN. A file is skipped when its path is '' or</span>
+0008 <span class="comment">% when the model lacks the corresponding field.</span>
+0009 <span class="comment">%</span>
+0010 <span class="comment">% The delimiter is a tab by default (tab-separated files, .tsv) and a comma</span>
+0011 <span class="comment">% for a file with the extension .csv. Set delimiter to write any other file.</span>
+0012 <span class="comment">%</span>
+0013 <span class="comment">% Parameters</span>
+0014 <span class="comment">% ----------</span>
+0015 <span class="comment">% model : struct</span>
+0016 <span class="comment">%     RAVEN model struct.</span>
+0017 <span class="comment">%</span>
+0018 <span class="comment">% Name-Value Arguments</span>
+0019 <span class="comment">% --------------------</span>
+0020 <span class="comment">% metFile : char</span>
+0021 <span class="comment">%     path to write the metabolite deltaG file to, or '' to skip.</span>
+0022 <span class="comment">% rxnFile : char</span>
+0023 <span class="comment">%     path to write the reaction deltaG file to, or '' to skip.</span>
+0024 <span class="comment">% delimiter : char</span>
+0025 <span class="comment">%     the delimiter of the files, for example '\t' or ','. 'auto' takes a</span>
+0026 <span class="comment">%     comma for the extension .csv and a tab for any other (default 'auto').</span>
+0027 <span class="comment">% verbose : logical</span>
+0028 <span class="comment">%     print a confirmation line per file written (default false).</span>
+0029 <span class="comment">%</span>
+0030 <span class="comment">% Examples</span>
+0031 <span class="comment">% --------</span>
+0032 <span class="comment">%     saveDeltaG(model, 'data/met_dG.tsv', 'data/rxn_dG.tsv');</span>
+0033 <span class="comment">%     saveDeltaG(model, 'metFile', 'data/met_dG.csv', 'verbose', true);</span>
+0034 <span class="comment">%</span>
+0035 <span class="comment">% See also</span>
+0036 <span class="comment">% --------</span>
+0037 <span class="comment">% loadDeltaG</span>
+0038 
+0039 p=parseRAVENargs(varargin, {<span class="string">'metFile'</span>,<span class="string">''</span>; <span class="string">'rxnFile'</span>,<span class="string">''</span>; <span class="string">'delimiter'</span>,<span class="string">'auto'</span>; <span class="string">'verbose'</span>,false});
+0040 
+0041 <a href="#_sub1" class="code" title="subfunction saveField(model, fieldname, ids, path, delimiter, verbose)">saveField</a>(model, <span class="string">'metDeltaG'</span>, model.mets, p.metFile, p.delimiter, p.verbose);
+0042 <a href="#_sub1" class="code" title="subfunction saveField(model, fieldname, ids, path, delimiter, verbose)">saveField</a>(model, <span class="string">'rxnDeltaG'</span>, model.rxns, p.rxnFile, p.delimiter, p.verbose);
+0043 <span class="keyword">end</span>
+0044 
+0045 <a name="_sub1" href="#_subfunctions" class="code">function saveField(model, fieldname, ids, path, delimiter, verbose)</a>
+0046 <span class="keyword">if</span> isempty(path); <span class="keyword">return</span>; <span class="keyword">end</span>
+0047 <span class="keyword">if</span> ~isfield(model, fieldname)
+0048     <span class="keyword">if</span> verbose
+0049         fprintf(<span class="string">'No %s field found, %s will not be changed.\n'</span>, fieldname, path);
+0050     <span class="keyword">end</span>
+0051 <span class="keyword">else</span>
+0052     G=table(ids(:), model.(fieldname)(:), <span class="string">'VariableNames'</span>,{<span class="string">'id'</span>,<span class="string">'deltaG'</span>});
+0053     writetable(G, path, <span class="string">'FileType'</span>,<span class="string">'text'</span>, <span class="string">'Delimiter'</span>,<a href="#_sub2" class="code" title="subfunction delimiter=fileDelimiter(path, delimiter)">fileDelimiter</a>(path,delimiter));
+0054     <span class="keyword">if</span> verbose
+0055         fprintf(<span class="string">'Wrote %s\n'</span>, path);
+0056     <span class="keyword">end</span>
+0057 <span class="keyword">end</span>
+0058 <span class="keyword">end</span>
+0059 
+0060 <a name="_sub2" href="#_subfunctions" class="code">function delimiter=fileDelimiter(path, delimiter)</a>
+0061 <span class="keyword">if</span> strcmp(delimiter,<span class="string">'auto'</span>)
+0062     [~,~,ext]=fileparts(path);
+0063     <span class="keyword">if</span> strcmpi(ext,<span class="string">'.csv'</span>)
+0064         delimiter=<span class="string">','</span>;
+0065     <span class="keyword">else</span>
+0066         delimiter=<span class="string">'\t'</span>;
+0067     <span class="keyword">end</span>
+0068 <span class="keyword">end</span>
+0069 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

@@ -81,7 +81,7 @@
 
  See also
  --------
- <a href="simulateConditions.html" class="code" title="function sims = simulateConditions(model, fluxData, constrain, zeroFluxRxns, bioRxnId, varargin)">simulateConditions</a>, <a href="computeCarbonWeights.html" class="code" title="function carbonWeights = computeCarbonWeights(model, rxnIds, bioRxnId)">computeCarbonWeights</a>, <a href="experimentDistance.html" class="code" title="function [rmse, detail] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)">experimentDistance</a></pre></div>
+ <a href="simulateConditions.html" class="code" title="function sims = simulateConditions(model, fluxData, constrain, zeroFluxRxns, bioRxnId, varargin)">simulateConditions</a>, <a href="computeCarbonWeights.html" class="code" title="function carbonWeights = computeCarbonWeights(model, rxnIds, bioRxnId)">computeCarbonWeights</a>, <a href="experimentDistance.html" class="code" title="function [rmse, detail, metrics] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)">experimentDistance</a>, <a href="datasetMetrics.html" class="code" title="function metrics = datasetMetrics(fluxData, sims, constrain, varargin)">datasetMetrics</a></pre></div>
 
 <!-- crossreference -->
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
@@ -90,7 +90,7 @@ This function calls:
 </ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="experimentDistance.html" class="code" title="function [rmse, detail] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)">experimentDistance</a>	experimentDistance  Distance between a model and all measured conditions, as one number.</li></ul>
+<li><a href="experimentDistance.html" class="code" title="function [rmse, detail, metrics] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)">experimentDistance</a>	experimentDistance  Distance between a model and all measured conditions, as one number.</li></ul>
 <!-- crossreference -->
 
 <h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
@@ -153,7 +153,7 @@ This function is called by:
 0053 <span class="comment">%</span>
 0054 <span class="comment">% See also</span>
 0055 <span class="comment">% --------</span>
-0056 <span class="comment">% simulateConditions, computeCarbonWeights, experimentDistance</span>
+0056 <span class="comment">% simulateConditions, computeCarbonWeights, experimentDistance, datasetMetrics</span>
 0057 
 0058 p = parseRAVENargs(varargin, {<span class="string">'penalty'</span>, 99});
 0059 penalty = p.penalty;

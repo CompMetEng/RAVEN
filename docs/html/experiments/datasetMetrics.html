@@ -1,0 +1,288 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of datasetMetrics</title>
+  <meta name="keywords" content="datasetMetrics">
+  <meta name="description" content="datasetMetrics  Agreement between the simulation of one data set and its measurements.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">experiments</a> &gt; datasetMetrics.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for experiments&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>datasetMetrics
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>datasetMetrics  Agreement between the simulation of one data set and its measurements.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function metrics = datasetMetrics(fluxData, sims, constrain, varargin) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> datasetMetrics  Agreement between the simulation of one data set and its measurements.
+
+ Where datasetRmse condenses the mismatch into one distance, datasetMetrics describes it with
+ the numbers that are usually reported for a model prediction: the coefficient of determination
+ R2, the mean relative error and the fold error. The growth rates and the exchange fluxes are
+ summarised separately, as they have different units and ranges. A condition with weight 0 or
+ that could not be solved is left out (an unsolved condition is counted in nInfeasible).
+
+ R2 is the coefficient of determination about the line of identity, with the measured values as
+ reference: R2 = 1 - sum((measured - simulated).^2) / sum((measured - mean(measured)).^2). It is
+ 1 for a perfect prediction, 0 for one that is as good as the mean of the measurements and
+ negative for a worse one. It is not the squared Pearson correlation, which ignores a
+ systematic offset.
+
+ The fold error is how far a prediction is out in proportion, abs(log10(simulated / measured)),
+ reported as a factor: 2 is a prediction a factor 2 too high or too low. This suits fluxes that
+ span orders of magnitude, where a difference says little. A ratio needs both values to be
+ different from zero (more than fluxTolerance) and to have the same sign. Pairs that fail this
+ are not dropped but counted in unpredicted, since predicting no flux where there is one, or the
+ opposite direction, is a worse error than any finite ratio.
+
+ Parameters
+ ----------
+ fluxData : struct
+     the data set that was simulated, as returned by loadFluxData.
+ sims : struct
+     result of simulateConditions for that data set.
+ constrain : logical
+     the value given to simulateConditions: true compares growth and exchange fluxes, false
+     growth only.
+
+ Name-Value Arguments
+ --------------------
+ carbonWeights : containers.Map
+     weights from computeCarbonWeights, to compare the exchange fluxes in Cmmol/gDCW/h. A
+     reaction that is not in the map gets weight 1. Without it the fluxes are compared as they are
+     (mmol/gDCW/h). The growth rates are never weighted (default empty).
+ fluxTolerance : double
+     a flux whose absolute value is not larger than this counts as zero (default 1e-9).
+
+ Returns
+ -------
+ metrics : struct
+     structure with the fields growth and fluxes, each with the fields:
+
+     - n : number of measured and simulated pairs.
+     - R2 : coefficient of determination, NaN if n &lt; 2 or the measurements are all equal.
+     - meanRelativeError : mean of abs(simulated - measured) / abs(measured), over the pairs
+       with a measured value other than 0.
+     - medianFoldError : median of the fold error, over the pairs that have a ratio. NaN if none.
+     - meanFoldError : geometric mean of the fold error, over the pairs that have a ratio.
+     - withinTwoFold : fraction of the pairs that have a ratio whose fold error is below 2.
+     - unpredicted : number of pairs without a ratio (zero or opposite sign).
+     - measured, simulated, ids : the pairs, for plotting, with the id of the condition (growth)
+       or of the reaction and condition (fluxes).
+
+     and the field nInfeasible, the number of conditions with weight other than 0 that could
+     not be solved. The fluxes pairs are empty if constrain is false.
+
+ Notes
+ -----
+ datasetMetrics:wrongSimCount is raised if sims and fluxData have different numbers of conditions.
+
+ Examples
+ --------
+ Measured growth rates 0.4, 0.2, 0.1 and 0.3 1/h against simulated 0.4, 0.3, 0.4 and 0.3 1/h
+ (R2 is -1 and the median fold error 1.22):
+
+     fluxData.conds = {'a';'b';'c';'d'}; fluxData.grRate = [0.4;0.2;0.1;0.3];
+     sims = repmat(struct('feasible',true,'growth',0), 4, 1);
+     [sims.growth] = deal(0.4, 0.3, 0.4, 0.3);
+     metrics = datasetMetrics(fluxData, sims, false);
+     metrics.growth.R2
+
+ See also
+ --------
+ <a href="datasetRmse.html" class="code" title="function [rmse, rmseList] = datasetRmse(fluxData, sims, constrain, carbonWeights, varargin)">datasetRmse</a>, <a href="simulateConditions.html" class="code" title="function sims = simulateConditions(model, fluxData, constrain, zeroFluxRxns, bioRxnId, varargin)">simulateConditions</a>, <a href="experimentDistance.html" class="code" title="function [rmse, detail, metrics] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)">experimentDistance</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="experimentDistance.html" class="code" title="function [rmse, detail, metrics] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)">experimentDistance</a>	experimentDistance  Distance between a model and all measured conditions, as one number.</li></ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function s = pairMetrics(measured, simulated, ids, tol)</a></li><li><a href="#_sub2" class="code">function w = weightOf(carbonWeights, rxnId)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function metrics = datasetMetrics(fluxData, sims, constrain, varargin)</a>
+0002 <span class="comment">% datasetMetrics  Agreement between the simulation of one data set and its measurements.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% Where datasetRmse condenses the mismatch into one distance, datasetMetrics describes it with</span>
+0005 <span class="comment">% the numbers that are usually reported for a model prediction: the coefficient of determination</span>
+0006 <span class="comment">% R2, the mean relative error and the fold error. The growth rates and the exchange fluxes are</span>
+0007 <span class="comment">% summarised separately, as they have different units and ranges. A condition with weight 0 or</span>
+0008 <span class="comment">% that could not be solved is left out (an unsolved condition is counted in nInfeasible).</span>
+0009 <span class="comment">%</span>
+0010 <span class="comment">% R2 is the coefficient of determination about the line of identity, with the measured values as</span>
+0011 <span class="comment">% reference: R2 = 1 - sum((measured - simulated).^2) / sum((measured - mean(measured)).^2). It is</span>
+0012 <span class="comment">% 1 for a perfect prediction, 0 for one that is as good as the mean of the measurements and</span>
+0013 <span class="comment">% negative for a worse one. It is not the squared Pearson correlation, which ignores a</span>
+0014 <span class="comment">% systematic offset.</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">% The fold error is how far a prediction is out in proportion, abs(log10(simulated / measured)),</span>
+0017 <span class="comment">% reported as a factor: 2 is a prediction a factor 2 too high or too low. This suits fluxes that</span>
+0018 <span class="comment">% span orders of magnitude, where a difference says little. A ratio needs both values to be</span>
+0019 <span class="comment">% different from zero (more than fluxTolerance) and to have the same sign. Pairs that fail this</span>
+0020 <span class="comment">% are not dropped but counted in unpredicted, since predicting no flux where there is one, or the</span>
+0021 <span class="comment">% opposite direction, is a worse error than any finite ratio.</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Parameters</span>
+0024 <span class="comment">% ----------</span>
+0025 <span class="comment">% fluxData : struct</span>
+0026 <span class="comment">%     the data set that was simulated, as returned by loadFluxData.</span>
+0027 <span class="comment">% sims : struct</span>
+0028 <span class="comment">%     result of simulateConditions for that data set.</span>
+0029 <span class="comment">% constrain : logical</span>
+0030 <span class="comment">%     the value given to simulateConditions: true compares growth and exchange fluxes, false</span>
+0031 <span class="comment">%     growth only.</span>
+0032 <span class="comment">%</span>
+0033 <span class="comment">% Name-Value Arguments</span>
+0034 <span class="comment">% --------------------</span>
+0035 <span class="comment">% carbonWeights : containers.Map</span>
+0036 <span class="comment">%     weights from computeCarbonWeights, to compare the exchange fluxes in Cmmol/gDCW/h. A</span>
+0037 <span class="comment">%     reaction that is not in the map gets weight 1. Without it the fluxes are compared as they are</span>
+0038 <span class="comment">%     (mmol/gDCW/h). The growth rates are never weighted (default empty).</span>
+0039 <span class="comment">% fluxTolerance : double</span>
+0040 <span class="comment">%     a flux whose absolute value is not larger than this counts as zero (default 1e-9).</span>
+0041 <span class="comment">%</span>
+0042 <span class="comment">% Returns</span>
+0043 <span class="comment">% -------</span>
+0044 <span class="comment">% metrics : struct</span>
+0045 <span class="comment">%     structure with the fields growth and fluxes, each with the fields:</span>
+0046 <span class="comment">%</span>
+0047 <span class="comment">%     - n : number of measured and simulated pairs.</span>
+0048 <span class="comment">%     - R2 : coefficient of determination, NaN if n &lt; 2 or the measurements are all equal.</span>
+0049 <span class="comment">%     - meanRelativeError : mean of abs(simulated - measured) / abs(measured), over the pairs</span>
+0050 <span class="comment">%       with a measured value other than 0.</span>
+0051 <span class="comment">%     - medianFoldError : median of the fold error, over the pairs that have a ratio. NaN if none.</span>
+0052 <span class="comment">%     - meanFoldError : geometric mean of the fold error, over the pairs that have a ratio.</span>
+0053 <span class="comment">%     - withinTwoFold : fraction of the pairs that have a ratio whose fold error is below 2.</span>
+0054 <span class="comment">%     - unpredicted : number of pairs without a ratio (zero or opposite sign).</span>
+0055 <span class="comment">%     - measured, simulated, ids : the pairs, for plotting, with the id of the condition (growth)</span>
+0056 <span class="comment">%       or of the reaction and condition (fluxes).</span>
+0057 <span class="comment">%</span>
+0058 <span class="comment">%     and the field nInfeasible, the number of conditions with weight other than 0 that could</span>
+0059 <span class="comment">%     not be solved. The fluxes pairs are empty if constrain is false.</span>
+0060 <span class="comment">%</span>
+0061 <span class="comment">% Notes</span>
+0062 <span class="comment">% -----</span>
+0063 <span class="comment">% datasetMetrics:wrongSimCount is raised if sims and fluxData have different numbers of conditions.</span>
+0064 <span class="comment">%</span>
+0065 <span class="comment">% Examples</span>
+0066 <span class="comment">% --------</span>
+0067 <span class="comment">% Measured growth rates 0.4, 0.2, 0.1 and 0.3 1/h against simulated 0.4, 0.3, 0.4 and 0.3 1/h</span>
+0068 <span class="comment">% (R2 is -1 and the median fold error 1.22):</span>
+0069 <span class="comment">%</span>
+0070 <span class="comment">%     fluxData.conds = {'a';'b';'c';'d'}; fluxData.grRate = [0.4;0.2;0.1;0.3];</span>
+0071 <span class="comment">%     sims = repmat(struct('feasible',true,'growth',0), 4, 1);</span>
+0072 <span class="comment">%     [sims.growth] = deal(0.4, 0.3, 0.4, 0.3);</span>
+0073 <span class="comment">%     metrics = datasetMetrics(fluxData, sims, false);</span>
+0074 <span class="comment">%     metrics.growth.R2</span>
+0075 <span class="comment">%</span>
+0076 <span class="comment">% See also</span>
+0077 <span class="comment">% --------</span>
+0078 <span class="comment">% datasetRmse, simulateConditions, experimentDistance</span>
+0079 
+0080 p = parseRAVENargs(varargin, {<span class="string">'carbonWeights'</span>, []; <span class="string">'fluxTolerance'</span>, 1e-9});
+0081 carbonWeights = p.carbonWeights;
+0082 tol = p.fluxTolerance;
+0083 n = numel(fluxData.conds);
+0084 <span class="keyword">if</span> numel(sims) ~= n
+0085     error(<span class="string">'datasetMetrics:wrongSimCount'</span>, <span class="keyword">...</span>
+0086         <span class="string">'sims has %d elements; expected %d to match fluxData.conds.'</span>, numel(sims), n);
+0087 <span class="keyword">end</span>
+0088 <span class="keyword">if</span> isfield(fluxData, <span class="string">'weight'</span>) &amp;&amp; ~isempty(fluxData.weight)
+0089     active = fluxData.weight(:) ~= 0;
+0090 <span class="keyword">else</span>
+0091     active = true(n, 1);
+0092 <span class="keyword">end</span>
+0093 
+0094 grMeasured = zeros(0, 1);  grSimulated = zeros(0, 1);  grIds = cell(0, 1);
+0095 fxMeasured = zeros(0, 1);  fxSimulated = zeros(0, 1);  fxIds = cell(0, 1);
+0096 nInfeasible = 0;
+0097 <span class="keyword">for</span> i = 1:n
+0098     <span class="keyword">if</span> ~active(i)
+0099         <span class="keyword">continue</span>
+0100     <span class="keyword">end</span>
+0101     sim = sims(i);
+0102     <span class="keyword">if</span> ~sim.feasible
+0103         nInfeasible = nInfeasible + 1;
+0104         <span class="keyword">continue</span>
+0105     <span class="keyword">end</span>
+0106     <span class="keyword">if</span> ~isnan(fluxData.grRate(i))
+0107         grMeasured(end+1, 1) = fluxData.grRate(i); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0108         grSimulated(end+1, 1) = sim.growth; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0109         grIds{end+1, 1} = fluxData.conds{i}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0110     <span class="keyword">end</span>
+0111     <span class="keyword">if</span> ~constrain
+0112         <span class="keyword">continue</span>
+0113     <span class="keyword">end</span>
+0114     <span class="keyword">for</span> k = 1:numel(sim.exchRxnIDs)
+0115         col = find(strcmp(fluxData.exchRxnIDs, sim.exchRxnIDs{k}), 1);
+0116         measured = fluxData.exchFluxes(i, col);
+0117         <span class="keyword">if</span> isnan(measured)
+0118             <span class="keyword">continue</span>
+0119         <span class="keyword">end</span>
+0120         w = <a href="#_sub2" class="code" title="subfunction w = weightOf(carbonWeights, rxnId)">weightOf</a>(carbonWeights, sim.exchRxnIDs{k});
+0121         fxMeasured(end+1, 1) = w * measured; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0122         fxSimulated(end+1, 1) = w * sim.exchFluxes(k); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0123         fxIds{end+1, 1} = [sim.exchRxnIDs{k} <span class="string">' '</span> fluxData.conds{i}]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0124     <span class="keyword">end</span>
+0125 <span class="keyword">end</span>
+0126 metrics.growth = <a href="#_sub1" class="code" title="subfunction s = pairMetrics(measured, simulated, ids, tol)">pairMetrics</a>(grMeasured, grSimulated, grIds, tol);
+0127 metrics.fluxes = <a href="#_sub1" class="code" title="subfunction s = pairMetrics(measured, simulated, ids, tol)">pairMetrics</a>(fxMeasured, fxSimulated, fxIds, tol);
+0128 metrics.nInfeasible = nInfeasible;
+0129 <span class="keyword">end</span>
+0130 
+0131 <a name="_sub1" href="#_subfunctions" class="code">function s = pairMetrics(measured, simulated, ids, tol)</a>
+0132 n = numel(measured);
+0133 s = struct(<span class="string">'n'</span>, n, <span class="string">'R2'</span>, NaN, <span class="string">'meanRelativeError'</span>, NaN, <span class="string">'medianFoldError'</span>, NaN, <span class="keyword">...</span>
+0134     <span class="string">'meanFoldError'</span>, NaN, <span class="string">'withinTwoFold'</span>, NaN, <span class="string">'unpredicted'</span>, 0, <span class="keyword">...</span>
+0135     <span class="string">'measured'</span>, measured, <span class="string">'simulated'</span>, simulated, <span class="string">'ids'</span>, {ids});
+0136 <span class="keyword">if</span> n == 0
+0137     <span class="keyword">return</span>
+0138 <span class="keyword">end</span>
+0139 ssTot = sum((measured - mean(measured)).^2);
+0140 <span class="keyword">if</span> n &gt; 1 &amp;&amp; ssTot &gt; 0
+0141     s.R2 = 1 - sum((measured - simulated).^2) / ssTot;
+0142 <span class="keyword">end</span>
+0143 nonZero = measured ~= 0;
+0144 <span class="keyword">if</span> any(nonZero)
+0145     s.meanRelativeError = mean(abs(simulated(nonZero) - measured(nonZero)) ./ abs(measured(nonZero)));
+0146 <span class="keyword">end</span>
+0147 comparable = abs(measured) &gt; tol &amp; abs(simulated) &gt; tol &amp; sign(simulated) == sign(measured);
+0148 s.unpredicted = n - sum(comparable);
+0149 <span class="keyword">if</span> any(comparable)
+0150     logRatio = abs(log10(abs(simulated(comparable)) ./ abs(measured(comparable))));
+0151     s.medianFoldError = 10^median(logRatio);
+0152     s.meanFoldError = 10^mean(logRatio);
+0153     s.withinTwoFold = mean(logRatio &lt; log10(2));
+0154 <span class="keyword">end</span>
+0155 <span class="keyword">end</span>
+0156 
+0157 <a name="_sub2" href="#_subfunctions" class="code">function w = weightOf(carbonWeights, rxnId)</a>
+0158 <span class="keyword">if</span> ~isempty(carbonWeights) &amp;&amp; isKey(carbonWeights, rxnId)
+0159     w = carbonWeights(rxnId);
+0160 <span class="keyword">else</span>
+0161     w = 1;
+0162 <span class="keyword">end</span>
+0163 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>
