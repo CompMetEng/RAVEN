@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Annotation
+
+* `assignSBOterms` also assigns SBO:0000243 (Gene) to the genes, as yeast-GEM's `addSBOterms` did. Existing gene SBO terms are kept. Use `struct('assignGenes', false)` to leave the genes as they are.
+* `assignSBOterms` assigns the pseudoreaction terms to every reaction. The option `onlyLastReactionForPseudo`, which kept a typo of yeast-GEM's `addSBOterms` (only the last reaction), is not offered.
+
 ### Breaking changes
 
 * New: `loadDeltaG` and `saveDeltaG` (the new names of `loadDeltaGCSV` and `saveDeltaGCSV`, which are removed) read and write the `metDeltaG` and `rxnDeltaG` fields as tab-delimited files by default, with the header `id`, `deltaG` (was: comma-delimited, with the header `Var1`, `Var2`). A file with the extension `.csv` is comma-delimited, and `delimiter` sets any other delimiter. The options are `metFile` and `rxnFile` (were: `metCsv` and `rxnCsv`). Reading takes the first two columns whatever their header.
