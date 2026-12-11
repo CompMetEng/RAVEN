@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Experiments
+
+* New: `datasetMetrics` reports how well a simulation agrees with the measurements of one data set: the coefficient of determination R2 (about the line of identity), the mean relative error and the fold error (median, geometric mean and fraction within a factor 2), for the growth rates and the exchange fluxes separately. Pairs without a fold error (a measured or simulated flux of zero, or of opposite sign) are counted in `unpredicted`, not dropped. The exchange fluxes can be compared in Cmmol/gDCW/h with the weights of `computeCarbonWeights`.
+* `experimentDistance` returns the metrics of each scored data set as a third output.
+
 ## 3.0.0b3 (2026-11-22)
 
 Third beta toward 3.0. The main changes are the `experiments/` folder, `getGAM` and the `keepOffsetsOf` option of `setGAM`, and a closer match of `getModelFromHomology` to raven-toolbox. Changes below are relative to 3.0.0b2.
