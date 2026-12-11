@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Breaking changes
+
+* New: `loadDeltaG` and `saveDeltaG` (the new names of `loadDeltaGCSV` and `saveDeltaGCSV`, which are removed) read and write the `metDeltaG` and `rxnDeltaG` fields as tab-delimited files by default, with the header `id`, `deltaG` (was: comma-delimited, with the header `Var1`, `Var2`). A file with the extension `.csv` is comma-delimited, and `delimiter` sets any other delimiter. The options are `metFile` and `rxnFile` (were: `metCsv` and `rxnCsv`). Reading takes the first two columns whatever their header.
+
 ### Experiments
 
 * New: `datasetMetrics` reports how well a simulation agrees with the measurements of one data set: the coefficient of determination R2 (about the line of identity), the mean relative error and the fold error (median, geometric mean and fraction within a factor 2), for the growth rates and the exchange fluxes separately. Pairs without a fold error (a measured or simulated flux of zero, or of opposite sign) are counted in `unpredicted`, not dropped. The exchange fluxes can be compared in Cmmol/gDCW/h with the weights of `computeCarbonWeights`.
