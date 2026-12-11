@@ -53,7 +53,7 @@ function [rmse, rmseList] = datasetRmse(fluxData, sims, constrain, carbonWeights
 %
 % See also
 % --------
-% simulateConditions, computeCarbonWeights, experimentDistance
+% simulateConditions, computeCarbonWeights, experimentDistance, datasetMetrics
 
 p = parseRAVENargs(varargin, {'penalty', 99});
 penalty = p.penalty;

@@ -7,6 +7,15 @@
 * `assignSBOterms` also assigns SBO:0000243 (Gene) to the genes, as yeast-GEM's `addSBOterms` did. Existing gene SBO terms are kept. Use `struct('assignGenes', false)` to leave the genes as they are.
 * `assignSBOterms` assigns the pseudoreaction terms to every reaction. The option `onlyLastReactionForPseudo`, which kept a typo of yeast-GEM's `addSBOterms` (only the last reaction), is not offered.
 
+### Breaking changes
+
+* New: `loadDeltaG` and `saveDeltaG` (the new names of `loadDeltaGCSV` and `saveDeltaGCSV`, which are removed) read and write the `metDeltaG` and `rxnDeltaG` fields as tab-delimited files by default, with the header `id`, `deltaG` (was: comma-delimited, with the header `Var1`, `Var2`). A file with the extension `.csv` is comma-delimited, and `delimiter` sets any other delimiter. The options are `metFile` and `rxnFile` (were: `metCsv` and `rxnCsv`). Reading takes the first two columns whatever their header.
+
+### Experiments
+
+* New: `datasetMetrics` reports how well a simulation agrees with the measurements of one data set: the coefficient of determination R2 (about the line of identity), the mean relative error and the fold error (median, geometric mean and fraction within a factor 2), for the growth rates and the exchange fluxes separately. Pairs without a fold error (a measured or simulated flux of zero, or of opposite sign) are counted in `unpredicted`, not dropped. The exchange fluxes can be compared in Cmmol/gDCW/h with the weights of `computeCarbonWeights`.
+* `experimentDistance` returns the metrics of each scored data set as a third output.
+
 ## 3.0.0b3 (2026-11-22)
 
 Third beta toward 3.0. The main changes are the `experiments/` folder, `getGAM` and the `keepOffsetsOf` option of `setGAM`, and a closer match of `getModelFromHomology` to raven-toolbox. Changes below are relative to 3.0.0b2.

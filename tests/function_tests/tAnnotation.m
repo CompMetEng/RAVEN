@@ -50,34 +50,59 @@ classdef tAnnotation < RavenTestCase
                 any(~cellfun(@isempty, extractMiriam(m2.geneMiriams, 'sbo'))));
         end
 
-        function deltaGCsvRoundTrip(testCase)
+        function deltaGRoundTrip(testCase)
             m = testCase.model;
             m.metDeltaG = (1:numel(m.mets))';
             m.rxnDeltaG = (1:numel(m.rxns))';
-            metCsv = [tempname '.csv'];
-            rxnCsv = [tempname '.csv'];
-            testCase.addTeardown(@() delete(metCsv));
-            testCase.addTeardown(@() delete(rxnCsv));
-            evalc('saveDeltaGCSV(m, metCsv, rxnCsv);');
             base = testCase.model;
-            evalc('m2 = loadDeltaGCSV(base, metCsv, rxnCsv);');
-            testCase.verifyEqual(m2.metDeltaG, m.metDeltaG, 'AbsTol', 1e-6);
-            testCase.verifyEqual(m2.rxnDeltaG, m.rxnDeltaG, 'AbsTol', 1e-6);
+            for ext = {'.tsv','.csv'}
+                metFile = [tempname ext{1}];
+                rxnFile = [tempname ext{1}];
+                testCase.addTeardown(@() delete(metFile));
+                testCase.addTeardown(@() delete(rxnFile));
+                evalc('saveDeltaG(m, metFile, rxnFile);');
+                evalc('m2 = loadDeltaG(base, metFile, rxnFile);');
+                testCase.verifyEqual(m2.metDeltaG, m.metDeltaG, 'AbsTol', 1e-6);
+                testCase.verifyEqual(m2.rxnDeltaG, m.rxnDeltaG, 'AbsTol', 1e-6);
+            end
         end
 
-        function loadDeltaGCsvStoresValuesLiterally(testCase)
+        function saveDeltaGWritesTabsAndHeader(testCase)
+            % The default is tab-delimited with the header id, deltaG.
+            m = testCase.model;
+            m.metDeltaG = (1:numel(m.mets))';
+            metFile = [tempname '.tsv'];
+            testCase.addTeardown(@() delete(metFile));
+            evalc('saveDeltaG(m, ''metFile'', metFile);');
+            lines = readlines(metFile);
+            testCase.verifyEqual(char(lines(1)), ['id' char(9) 'deltaG']);
+            testCase.verifyEqual(char(lines(2)), [m.mets{1} char(9) '1']);
+        end
+
+        function loadDeltaGStoresValuesLiterally(testCase)
             % No filtering of any kind: every matched value, including
             % yeast-GEM's own "no measurement" placeholder (10000000.0), is
-            % stored exactly as the CSV states it.
+            % stored exactly as the file states it.
             m = testCase.model;
-            metCsv = [tempname '.csv'];
-            testCase.addTeardown(@() delete(metCsv));
-            fid = fopen(metCsv, 'w');
-            fprintf(fid, 'Var1,Var2\n%s,-42.5\n%s,10000000.0\n', m.mets{1}, m.mets{2});
+            metFile = [tempname '.tsv'];
+            testCase.addTeardown(@() delete(metFile));
+            fid = fopen(metFile, 'w');
+            fprintf(fid, 'id\tdeltaG\n%s\t-42.5\n%s\t10000000.0\n', m.mets{1}, m.mets{2});
             fclose(fid);
-            evalc('md = loadDeltaGCSV(m, ''metCsv'', metCsv);');
+            evalc('md = loadDeltaG(m, ''metFile'', metFile);');
             testCase.verifyEqual(md.metDeltaG(1), -42.5, 'AbsTol', 1e-9);
             testCase.verifyEqual(md.metDeltaG(2), 1e7, 'AbsTol', 1e-3);
+        end
+
+        function loadDeltaGReadsCsv(testCase)
+            m = testCase.model;
+            metFile = [tempname '.csv'];
+            testCase.addTeardown(@() delete(metFile));
+            fid = fopen(metFile, 'w');
+            fprintf(fid, 'Var1,Var2\n%s,-42.5\n', m.mets{1});
+            fclose(fid);
+            evalc('md = loadDeltaG(m, ''metFile'', metFile);');
+            testCase.verifyEqual(md.metDeltaG(1), -42.5, 'AbsTol', 1e-9);
         end
 
     end
