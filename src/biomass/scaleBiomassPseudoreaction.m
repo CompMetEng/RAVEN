@@ -6,8 +6,11 @@ function model = scaleBiomassPseudoreaction(model, biomassConfig, componentName,
 % The MATLAB counterpart of yeast-GEM's legacy rescalePseudoReaction.
 %
 % "Substrate" means every metabolite in the pseudoreaction whose
-% metabolite name differs from the component name; the coefficient of the
-% component's product is unchanged. After rescaling, the coefficient of
+% metabolite name differs from the name of the component's product (the
+% component name, or biomassConfig.components{i}.metabolite_name if the
+% metabolite has another name); the coefficient of the component's product
+% is unchanged. The pseudoreactions listed in the field scale_with of the
+% component are rescaled by the same factor in the same way. After rescaling, the coefficient of
 % biomassConfig.proton_met is recomputed so that the total charge of the
 % pseudoreaction is zero. An error is raised if the model has no
 % metCharges field or if a metabolite other than proton_met in the
@@ -21,8 +24,9 @@ function model = scaleBiomassPseudoreaction(model, biomassConfig, componentName,
 %     Struct (see getBiomassFractions).
 % componentName : char
 %     Name of the component to rescale. It must match
-%     biomassConfig.components{i}.name for some i and the model.metNames
-%     entry of the produced metabolite in the matching pseudoreaction.
+%     biomassConfig.components{i}.name for some i. The metabolite that the
+%     pseudoreaction produces must have this name in model.metNames, or the
+%     name given in the field metabolite_name of the component.
 % factor : double
 %     Factor by which the substrate coefficients are multiplied.
 %
@@ -40,21 +44,40 @@ function model = scaleBiomassPseudoreaction(model, biomassConfig, componentName,
 % getBiomassFractions
 
 comp = findComponent(biomassConfig, componentName);
-rxnPos = find(strcmp(model.rxnNames, comp.pseudoreaction_name));
-if isempty(rxnPos)
-    error('scaleBiomassPseudoreaction:missingPseudoreaction', ...
-        'No reaction named %s in model.', comp.pseudoreaction_name);
-end
-
 Hc = find(strcmp(model.mets, biomassConfig.proton_met));
 if isempty(Hc)
     error('scaleBiomassPseudoreaction:missingProton', ...
         'Proton metabolite %s not found in model.', biomassConfig.proton_met);
 end
 
+productName = componentName;
+if isfield(comp, 'metabolite_name') && ~isempty(comp.metabolite_name)
+    productName = comp.metabolite_name;
+end
+model = scaleOne(model, comp.pseudoreaction_name, productName, factor, Hc);
+
+% Pseudoreactions that are rescaled together with this component
+if isfield(comp, 'scale_with') && ~isempty(comp.scale_with)
+    linked = comp.scale_with;
+    if isstruct(linked)
+        linked = num2cell(linked);
+    end
+    for k = 1:numel(linked)
+        model = scaleOne(model, linked{k}.pseudoreaction_name, ...
+            linked{k}.metabolite_name, factor, Hc);
+    end
+end
+end
+
+function model = scaleOne(model, rxnName, productName, factor, Hc)
+rxnPos = find(strcmp(model.rxnNames, rxnName));
+if isempty(rxnPos)
+    error('scaleBiomassPseudoreaction:missingPseudoreaction', ...
+        'No reaction named %s in model.', rxnName);
+end
 for i = 1:length(model.mets)
     S_ir = model.S(i, rxnPos);
-    isProd = strcmp(model.metNames{i}, componentName);
+    isProd = strcmp(model.metNames{i}, productName);
     if S_ir ~= 0 && ~isProd
         model.S(i, rxnPos) = factor * S_ir;
     end
