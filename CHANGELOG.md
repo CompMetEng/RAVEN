@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Annotation
+
+* `assignSBOterms` also assigns SBO:0000243 (Gene) to the genes, as yeast-GEM's `addSBOterms` did. Existing gene SBO terms are kept. Use `struct('assignGenes', false)` to leave the genes as they are.
+
 ## 3.0.0b3 (2026-11-22)
 
 Third beta toward 3.0. The main changes are the `experiments/` folder, `getGAM` and the `keepOffsetsOf` option of `setGAM`, and a closer match of `getModelFromHomology` to raven-toolbox. Changes below are relative to 3.0.0b2.

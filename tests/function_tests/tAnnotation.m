@@ -27,6 +27,29 @@ classdef tAnnotation < RavenTestCase
             testCase.verifyClass(m2, 'struct');
         end
 
+        function assignSBOtermsAnnotatesGenes(testCase)
+            evalc('m2 = assignSBOterms(testCase.model);');
+            geneSBO = extractMiriam(m2.geneMiriams, 'sbo');
+            testCase.verifyEqual(numel(geneSBO), numel(m2.genes));
+            testCase.verifyTrue(all(strcmp(geneSBO, 'SBO:0000243')));
+        end
+
+        function assignSBOtermsKeepsExistingGeneSBO(testCase)
+            m = testCase.model;
+            m.geneMiriams = cell(numel(m.genes), 1);
+            m = editMiriam(m, 'gene', 1, 'sbo', {'SBO:0000000'}, 'replace');
+            m2 = assignSBOterms(m);
+            geneSBO = extractMiriam(m2.geneMiriams, 'sbo');
+            testCase.verifyEqual(geneSBO{1}, 'SBO:0000000');
+            testCase.verifyEqual(geneSBO{2}, 'SBO:0000243');
+        end
+
+        function assignSBOtermsCanSkipGenes(testCase)
+            m2 = assignSBOterms(testCase.model, struct('assignGenes', false));
+            testCase.verifyFalse(isfield(m2, 'geneMiriams') && ...
+                any(~cellfun(@isempty, extractMiriam(m2.geneMiriams, 'sbo'))));
+        end
+
         function deltaGCsvRoundTrip(testCase)
             m = testCase.model;
             m.metDeltaG = (1:numel(m.mets))';

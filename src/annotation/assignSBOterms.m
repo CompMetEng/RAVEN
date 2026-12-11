@@ -1,13 +1,13 @@
 function model = assignSBOterms(model, varargin)
-% assignSBOterms  Assign SBO terms to metabolites and reactions.
+% assignSBOterms  Assign SBO terms to metabolites, reactions and genes.
 %
-% Assigns SBO terms to metabolites and reactions following a generic rule
+% Assigns SBO terms to metabolites, reactions and genes following a generic rule
 % set that opts parameterises. The function is the MATLAB counterpart of
 % yeast-GEM's addSBOterms.
 %
 % SBO is written via editMiriam(..., 'fill'), which preserves pre-existing
 % SBO annotations. The terms are stored in model.metMiriams and
-% model.rxnMiriams under the namespace 'sbo' (there is no separate SBO
+% model.rxnMiriams (and model.geneMiriams) under the namespace 'sbo' (there is no separate SBO
 % field); they can be read with extractMiriam(model.rxnMiriams, 'sbo').
 % exportModel writes them as the SBML sboTerm attribute.
 %
@@ -35,12 +35,14 @@ function model = assignSBOterms(model, varargin)
 %       the loop header (for i=numel(...)).
 %     - transportRxnIdxs : indexes of the transport reactions (default:
 %       the reactions identified by getTransportRxns).
+%     - assignGenes : true. If true, every gene gets SBO:0000243 (Gene).
+%       Set to false to leave the genes as they are.
 %
 % Returns
 % -------
 % model : struct
-%     model structure with the SBO terms added to model.metMiriams and
-%     model.rxnMiriams.
+%     model structure with the SBO terms added to model.metMiriams,
+%     model.rxnMiriams and model.geneMiriams.
 %
 % Examples
 % --------
@@ -70,6 +72,10 @@ function model = assignSBOterms(model, varargin)
 %     Reactions whose name matches opts.ngamRxnName → SBO:0000630.
 %     Reactions whose name contains any of opts.pseudoreactionSubstrings
 %         → SBO:0000395.
+%
+% Genes:
+%
+%     SBO:0000243 (Gene) for every gene, unless opts.assignGenes is false.
 
 p=parseRAVENargs(varargin, {'opts',[]});
 opts=p.opts;
@@ -142,6 +148,12 @@ end
 
 model = editMiriam(model, 'met', 'all', 'sbo', metsSBO, 'fill');
 model = editMiriam(model, 'rxn', 'all', 'sbo', rxnSBO, 'fill');
+
+% Gene SBO ------------------------------------------------------------
+if opts.assignGenes && isfield(model, 'genes') && ~isempty(model.genes)
+    geneSBO = repmat({'SBO:0000243'}, size(model.genes));
+    model = editMiriam(model, 'gene', 'all', 'sbo', geneSBO, 'fill');
+end
 end
 
 
@@ -152,11 +164,12 @@ defaults = struct( ...
     'biomassRxnName', 'biomass pseudoreaction', ...
     'ngamRxnName', 'non-growth associated maintenance reaction', ...
     'pseudoreactionSubstrings', {{'pseudoreaction','SLIME rxn'}}, ...
-    'onlyLastReactionForPseudo', false);
+    'onlyLastReactionForPseudo', false, ...
+    'assignGenes', true);
 fields = fieldnames(defaults);
 for k = 1:numel(fields)
     f = fields{k};
-    if ~isfield(opts, f) || isempty(opts.(f))
+    if ~isfield(opts, f) || (isempty(opts.(f)) && ~islogical(defaults.(f)))
         opts.(f) = defaults.(f);
     end
 end
