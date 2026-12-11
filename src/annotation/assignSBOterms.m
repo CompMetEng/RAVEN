@@ -28,11 +28,6 @@ function model = assignSBOterms(model, varargin)
 %     - biomassRxnName : 'biomass pseudoreaction'
 %     - ngamRxnName : 'non-growth associated maintenance reaction'
 %     - pseudoreactionSubstrings : {'pseudoreaction','SLIME rxn'}
-%     - onlyLastReactionForPseudo : false. If true, the biomass, NGAM and
-%       pseudoreaction terms are applied only to the last reaction of the
-%       model. This reproduces yeast-GEM's addSBOterms.m, which applies the
-%       pseudoreaction rule to the last reaction only, because of a typo in
-%       the loop header (for i=numel(...)).
 %     - transportRxnIdxs : indexes of the transport reactions (default:
 %       the reactions identified by getTransportRxns).
 %     - assignGenes : true. If true, every gene gets SBO:0000243 (Gene).
@@ -47,7 +42,7 @@ function model = assignSBOterms(model, varargin)
 % Examples
 % --------
 %     model = assignSBOterms(model);
-%     model = assignSBOterms(model, struct('onlyLastReactionForPseudo', true));
+%     model = assignSBOterms(model, struct('assignGenes', false));
 %
 % Notes
 % -----
@@ -125,12 +120,7 @@ end
 rxnSBO(transportIdxs) = {'SBO:0000655'};
 
 % Pseudoreaction overrides
-if opts.onlyLastReactionForPseudo
-    pseudoTargets = numel(model.rxns);
-else
-    pseudoTargets = 1:numel(model.rxns);
-end
-for ii = pseudoTargets
+for ii = 1:numel(model.rxns)
     name = model.rxnNames{ii};
     if strcmp(name, opts.biomassRxnName)
         rxnSBO{ii} = 'SBO:0000629';
@@ -164,7 +154,6 @@ defaults = struct( ...
     'biomassRxnName', 'biomass pseudoreaction', ...
     'ngamRxnName', 'non-growth associated maintenance reaction', ...
     'pseudoreactionSubstrings', {{'pseudoreaction','SLIME rxn'}}, ...
-    'onlyLastReactionForPseudo', false, ...
     'assignGenes', true);
 fields = fieldnames(defaults);
 for k = 1:numel(fields)

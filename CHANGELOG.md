@@ -5,6 +5,7 @@
 ### Annotation
 
 * `assignSBOterms` also assigns SBO:0000243 (Gene) to the genes, as yeast-GEM's `addSBOterms` did. Existing gene SBO terms are kept. Use `struct('assignGenes', false)` to leave the genes as they are.
+* `assignSBOterms` assigns the pseudoreaction terms to every reaction. The option `onlyLastReactionForPseudo`, which kept a typo of yeast-GEM's `addSBOterms` (only the last reaction), is not offered.
 
 ## 3.0.0b3 (2026-11-22)
 
