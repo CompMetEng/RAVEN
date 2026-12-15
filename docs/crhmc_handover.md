@@ -26,3 +26,21 @@ Constrained Riemannian Hamiltonian Monte Carlo (Kook, Lee, Narayanan and Shen 20
 * Speed: 3000 samples of the 95-reaction textbook model took about 34 s in MATLAB; the toy model took about 65 s in Python. Ideas: leverage-score estimates by random projection, Newton instead of fixed-point solves, step-size tuning with dual averaging.
 * The HTML documentation is generated and was not regenerated.
 * The Python uniformity test is loose, because the chain is short.
+
+## Performance review
+
+Profile of `sampleCRHMC` on the 95-reaction textbook model (400 trajectories of 16 steps, MATLAB profiler):
+
+* About 80% of the time is in `crhmcStep`, and about 60% of the total in `crhmcState`, which builds and factorises `M = A diag(1/g) A'`. It runs about 7 times per integrator step, because the implicit position update is a fixed-point iteration that factorises `M` again at every iterate. The remaining time is in the 100000 `crhmcVelocity` and `crhmcSolve` calls, which are small triangular solves dominated by MATLAB call overhead, and in the leverage scores (one solve with all columns of A per step, 3% here but the dominant cost on large models).
+* The setup (`getAllowedBounds`, start point, centring) is a one-off. The first call starts a parallel pool, which takes more than a minute.
+* The tuned step size is small (0.04 here, acceptance close to 1), so a trajectory is short and consecutive samples are strongly correlated. Cost per effective sample is therefore higher than the cost per step suggests.
+
+Done: `M` is assembled from precomputed row-pair products with one `sparse` call instead of two sparse products and a permutation (about 30% faster per step, same samples up to rounding).
+
+Ideas, in the order of expected gain:
+
+1. Step size. Tune on the rate of failed implicit solves (aim for below 0.5%) instead of acceptance followed by a division by 3. Count only non-convergence as a failure: a step that leaves the polytope is a legitimate rejection. Validate against the toy polytope in `tSampling.m` after any change.
+2. Fewer factorisations. Replace the fixed-point iteration for the position by a quasi-Newton (Broyden or Anderson) iteration, or use the implicit midpoint rule of the paper, and give the iteration a better start. A tolerance of 1e-7 instead of 1e-9 saved about 15% in a trial but weakens reversibility, so it was not kept.
+3. Leverage scores. Estimate them with a few random probe vectors (Hutchinson) instead of the exact solve with every column, as the reference package does for large models.
+4. Large models. Reuse the symbolic analysis of the sparse Cholesky factorisation (the pattern of `M` never changes), and run several chains in parallel for the effective sample size.
+5. Python. `_CRHMCProblem` uses dense `M` and dense Cholesky, and Python overhead per step is high; use `scipy.sparse` with CHOLMOD (scikit-sparse) or a sparse LU, and the same pair-product assembly.

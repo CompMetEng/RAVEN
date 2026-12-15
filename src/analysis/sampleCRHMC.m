@@ -128,6 +128,7 @@ end
 perm = symamd(spones(A) * spones(A)');
 Ap = A(perm, :);
 ctx = struct('A', A, 'Ap', Ap, 'perm', perm, 'l', l, 'u', u);
+[ctx.mI, ctx.mJ, ctx.mK, ctx.mV] = pairProducts(Ap);
 
 % ---- Interior starting point ----
 x = crhmcStart(A, b, l, u);
@@ -323,9 +324,7 @@ end
 st.g  = 1 ./ dl.^2 + 1 ./ du.^2;
 st.t3 = 2 ./ du.^3 - 2 ./ dl.^3;     % third derivative of the barrier
 st.h  = 1 ./ st.g;
-M = ctx.A * spdiags(st.h, 0, numel(x), numel(x)) * ctx.A';
-M = M(ctx.perm, ctx.perm);
-M = (M + M') / 2;
+M = sparse(ctx.mI, ctx.mJ, ctx.mV .* st.h(ctx.mK), numel(ctx.perm), numel(ctx.perm));
 [R, flag] = chol(M);
 if flag ~= 0
     st.valid = false;
@@ -337,6 +336,28 @@ st.logdetM = 2 * sum(log(full(diag(R))));
 st.ell = [];
 if wantLeverage
     st.ell = leverage(ctx.Ap, R) .* st.h;
+end
+end
+
+function [I, J, K, V] = pairProducts(Ap)
+% Entries of M = Ap*diag(h)*Ap' as a sum over the columns k of Ap of
+% h(k) * Ap(i,k) * Ap(j,k), for every pair (i,j) of rows that share a column.
+% sparse(I, J, V.*h(K)) assembles M directly, which is much cheaper than two
+% sparse products and a permutation at every integrator iteration.
+[r, c, v] = find(Ap);
+n = size(Ap, 2);
+cnt = accumarray(c, 1, [n 1]);
+start = [0; cumsum(cnt)];
+nPairs = sum(cnt.^2);
+I = zeros(nPairs, 1); J = I; K = I; V = I;
+pos = 0;
+for k = 1:n
+    idx = start(k) + (1:cnt(k));
+    rk = r(idx); vk = v(idx);
+    [a, b] = ndgrid(1:cnt(k), 1:cnt(k));
+    q = pos + (1:numel(a));
+    I(q) = rk(a(:)); J(q) = rk(b(:)); K(q) = k; V(q) = vk(a(:)) .* vk(b(:));
+    pos = pos + numel(a);
 end
 end
 
