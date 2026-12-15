@@ -1,20 +1,25 @@
 function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % randomSampling  Sample the flux solution space (entry point for all samplers).
 %
-% Dispatches to one of three sampling methods via the 'method' argument:
+% Dispatches to one of four sampling methods via the 'method' argument:
 %   'achr' (default)  Artificially Centered Hit-and-Run; near-uniform MCMC
 %                     sampling of the polytope interior (see sampleACHR).
 %   'chrr'            Coordinate Hit-and-Run with Rounding; near-uniform MCMC
 %                     with maximum-volume-ellipsoid rounding, which improves
 %                     mixing on thin or ill-conditioned polytopes such as
 %                     enzyme-constrained models (see sampleCHRR).
+%   'crhmc'           Constrained Riemannian Hamiltonian Monte Carlo (Kook et
+%                     al. 2022, as in PolytopeSampler); near-uniform MCMC
+%                     that adapts its steps to the shape of the polytope. It
+%                     mixes well on large and ill-conditioned polytopes at a
+%                     higher cost per step (see sampleCRHMC).
 %   'randomObjective' the random-objective vertex method of Bordel et al. (2010)
 %                     PLoS Comput Biol (doi:10.1371/journal.pcbi.1000859): each
 %                     sample optimises a random objective of nObjectives
 %                     reactions with random weights, returning a polytope
 %                     vertex.
 %
-% The 'achr' and 'chrr' methods draw from the (near-)uniform distribution
+% The 'achr', 'chrr' and 'crhmc' methods draw from the (near-)uniform distribution
 % over the interior; the 'randomObjective' method draws vertices. Arguments
 % below marked [randomObjective] apply only to that method; 'thinning' and
 % 'nBurnin' apply only to the MCMC methods.
@@ -29,11 +34,14 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % nSamples : double
 %     the number of solutions to return (default 1000).
 % method : char
-%     sampling method: 'achr' (default), 'chrr', or 'randomObjective'.
+%     sampling method: 'achr' (default), 'chrr', 'crhmc', or
+%     'randomObjective'.
 % thinning : double
-%     MCMC steps between recorded samples for 'achr' and 'chrr' (default 100).
+%     MCMC steps between recorded samples for 'achr' and 'chrr' (default 100)
+%     and 'crhmc' (default 1; one 'crhmc' step is a whole trajectory).
 % nBurnin : double
-%     burn-in steps discarded before the first sample for 'chrr' (default 1000).
+%     burn-in steps discarded before the first sample for 'chrr' (default
+%     1000) and 'crhmc' (default 100, during which the step size is tuned).
 % replaceBoundsWithInf : logical
 %     [randomObjective]
 %     replace the largest upper bounds with Inf and the smallest lower
@@ -78,8 +86,9 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 %     objective functions. Empty ([]) for the 'achr' and 'chrr' methods.
 % info : struct
 %     [chrr] the diagnostics from sampleCHRR, including mveConverged (whether
-%     the maximum-volume ellipsoid rounding reached tolerance). Empty ([])
-%     for the 'achr' and 'randomObjective' methods.
+%     the maximum-volume ellipsoid rounding reached tolerance). [crhmc] the
+%     diagnostics from sampleCRHMC, including acceptRate and stepSize. Empty
+%     ([]) for the 'achr' and 'randomObjective' methods.
 %
 % Notes
 % -----
@@ -101,12 +110,14 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 %     solutions = randomSampling(model, 1000);
 %     % Coordinate hit-and-run with rounding:
 %     solutions = randomSampling(model, 1000, 'method', 'chrr', 'seed', 1);
+%     % Constrained Riemannian Hamiltonian Monte Carlo:
+%     solutions = randomSampling(model, 1000, 'method', 'crhmc', 'seed', 1);
 %     % Random-objective vertex method:
 %     solutions = randomSampling(model, 1000, 'method', 'randomObjective');
 %
 % See also
 % --------
-% sampleACHR, sampleCHRR, sampleMaxVolEllipse
+% sampleACHR, sampleCHRR, sampleCRHMC, sampleMaxVolEllipse
 
 p=parseRAVENargs(varargin, {'nSamples',[]; 'replaceBoundsWithInf',[]; 'supressErrors',[]; 'runParallel',[]; 'goodRxns',[]; 'minFlux',[]; 'nObjectives',[]; 'seed',[]; 'method',[]; 'thinning',[]; 'nBurnin',[]});
 nSamples=p.nSamples;
@@ -120,7 +131,7 @@ seed=p.seed;
 method=p.method;
 thinning=p.thinning;
 nBurnin=p.nBurnin;
-info=[]; %only populated by the 'chrr' method
+info=[]; %only populated by the 'chrr' and 'crhmc' methods
 if isempty(nSamples)
     nSamples=1000;
 end
@@ -129,8 +140,8 @@ if isempty(method)
 end
 
 % ---- Dispatch to the requested sampler ----
-% 'achr'/'chrr' are near-uniform MCMC samplers of the polytope interior,
-% implemented in sampleACHR / sampleCHRR. 'randomObjective' is the
+% 'achr'/'chrr'/'crhmc' are near-uniform MCMC samplers of the polytope
+% interior, implemented in sampleACHR / sampleCHRR / sampleCRHMC. 'randomObjective' is the
 % random-objective vertex method (Bordel 2010), implemented below; goodRxns is
 % meaningful only for that method (empty otherwise).
 switch lower(method)
@@ -142,12 +153,16 @@ switch lower(method)
         [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed);
         goodRxns = [];
         return;
+    case 'crhmc'
+        [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed);
+        goodRxns = [];
+        return;
     case {'randomobjective', 'objective'}
         % fall through to the random-objective implementation below
     otherwise
         error('RAVEN:badInput', ...
             ['randomSampling: unknown method ''%s''; expected ''achr'', ' ...
-             '''chrr'', or ''randomObjective''.'], method);
+             '''chrr'', ''crhmc'', or ''randomObjective''.'], method);
 end
 
 if isempty(replaceBoundsWithInf)

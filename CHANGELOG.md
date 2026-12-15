@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Analysis
+
+* New: `sampleCRHMC` and `randomSampling(model, n, 'method', 'crhmc')`, Constrained Riemannian Hamiltonian Monte Carlo (Kook et al. 2022, the algorithm of PolytopeSampler), a near-uniform sampler of the flux polytope that adapts its steps to the shape of the polytope and mixes well where `'achr'` and `'chrr'` do not, at a higher cost per step. One step is a whole Hamiltonian trajectory, so `thinning` and `nBurnin` default to 1 and 100 with this method. raven-toolbox has the same method as `random_sampling(model, n, method="crhmc")`.
+
 ## 3.0.0b3 (2026-11-22)
 
 Third beta toward 3.0. The main changes are the `experiments/` folder, `getGAM` and the `keepOffsetsOf` option of `setGAM`, and a closer match of `getModelFromHomology` to raven-toolbox. Changes below are relative to 3.0.0b2.

@@ -1,5 +1,5 @@
 classdef tSampling < RavenTestCase
-% tSampling  Tests for the MCMC flux samplers (CHRR, ACHR, MVE) dispatched
+% tSampling  Tests for the MCMC flux samplers (CRHMC, CHRR, ACHR, MVE) dispatched
 % through randomSampling.
 %
 %   The maximum-volume ellipsoid solver is the numerical crux of CHRR, so it is
@@ -274,6 +274,65 @@ classdef tSampling < RavenTestCase
                 '''thinning'', 5, ''nBurnin'', 20, ''seed'', 2);']);
             testCase.verifyGreaterThan(max(std(s1, 0, 2)), 1e-3);
             testCase.verifyNotEqual(s1, s2);
+        end
+
+        % ---- CRHMC --------------------------------------------------------
+
+        function sampleCRHMCReturnsSteadyStateWithinBounds(testCase)
+            evalc('[sols, sInfo] = sampleCRHMC(testCase.model, 20, 1, 20, 1);');
+            nRxns = numel(testCase.model.rxns);
+            testCase.verifySize(sols, [nRxns, 20]);
+            testCase.verifyTrue(isfield(sInfo, 'acceptRate'));
+            testCase.verifyGreaterThan(sInfo.nDimensions, 0);
+            resid = testCase.model.S * sols;
+            testCase.verifyLessThan(max(abs(resid(:))), 1e-8);
+            testCase.verifyGreaterThanOrEqual(min(sols, [], 2), testCase.model.lb - 1e-8);
+            testCase.verifyLessThanOrEqual(max(sols, [], 2), testCase.model.ub + 1e-8);
+        end
+
+        function sampleCRHMCIsUniformOnKnownPolytope(testCase)
+            % R1 and R2 are uniform on [0,6]^2 cut by R1+R2 <= 10 (EX_in).
+            % The exact mean of R1 is 2.862 and its standard deviation 1.681;
+            % an integrator that is biased by failed implicit solves is too
+            % narrow.
+            m = tSampling.parallelModel();
+            evalc('sols = sampleCRHMC(m, 3000, 1, 100, 4);');
+            testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.2);
+            testCase.verifyEqual(std(sols(2, :)), 1.681, 'AbsTol', 0.12);
+            testCase.verifyEqual(corr(sols(2, :)', sols(3, :)'), -0.119, 'AbsTol', 0.12);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-9);
+        end
+
+        function sampleCRHMCHandlesFixedReaction(testCase)
+            m = tSampling.fixedReactionModel();
+            evalc('sols = sampleCRHMC(m, 200, 1, 50, 1);');
+            testCase.verifyEqual(sols([3 5], :), 700*ones(2, 200), 'AbsTol', 1e-6);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-8);
+            testCase.verifyGreaterThan(std(sols(2, :)), 1);
+        end
+
+        function sampleCRHMCErrorsOnUnboundedPolytope(testCase)
+            m = tSampling.parallelModel();
+            m.ub(:) = Inf;
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 5, 1), 'RAVEN:sampling');
+        end
+
+        function randomSamplingCRHMCDispatch(testCase)
+            evalc(['[sols, gr, sInfo] = randomSampling(testCase.model, 10, ' ...
+                '''method'', ''crhmc'', ''nBurnin'', 20, ''seed'', 1);']);
+            testCase.verifySize(sols, [numel(testCase.model.rxns), 10]);
+            testCase.verifyEmpty(gr);
+            testCase.verifyTrue(isfield(sInfo, 'stepSize'));
+            testCase.verifyLessThan(max(abs(testCase.model.S * sols), [], 'all'), 1e-8);
+        end
+
+        function randomSamplingCRHMCDeterministic(testCase)
+            m = tSampling.parallelModel();
+            evalc('s1 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 7);');
+            evalc('s2 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 7);');
+            evalc('s3 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 8);');
+            testCase.verifyEqual(s1, s2);
+            testCase.verifyNotEqual(s1, s3);
         end
 
         function randomSamplingUnknownMethodErrors(testCase)

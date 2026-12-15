@@ -1,0 +1,447 @@
+function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed, fixedWidthTol)
+% sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.
+%
+% Draws nSamples flux vectors from the uniform distribution over the flux
+% polytope {v : S*v = 0, lb <= v <= ub}, using Constrained Riemannian
+% Hamiltonian Monte Carlo (CRHMC; Kook, Lee, Narayanan and Shen 2022, NeurIPS,
+% arXiv:2209.04190), the algorithm of the MATLAB package PolytopeSampler
+% (Chen et al. 2023). The chain moves on the affine subspace S*v = 0 with the
+% Hessian of the logarithmic barrier of the bounds as Riemannian metric, so
+% the step shrinks automatically near a bound and stretches along the long
+% directions of the polytope. The method needs neither rounding nor a nullspace
+% basis, works with the sparse stoichiometric matrix, and mixes faster than
+% sampleACHR and sampleCHRR on large and on thin, ill-conditioned polytopes
+% such as enzyme-constrained models.
+%
+% Constraints to condition on (for example a biomass lower bound or measured
+% exchange fluxes) are set on the model before the call.
+%
+% Parameters
+% ----------
+% model : struct
+%     a model structure. Every reaction must have a finite range, either from
+%     its own bounds or implied by the other constraints.
+% nSamples : double
+%     number of flux vectors to return (default 1000).
+% thinning : double
+%     CRHMC iterations between recorded samples (default 1). An iteration is
+%     one Hamiltonian trajectory of several implicit integrator steps, much
+%     longer than a hit-and-run step, so the default is far lower than that
+%     of sampleACHR and sampleCHRR.
+% nBurnin : double
+%     iterations discarded before the first recorded sample. The step size is
+%     tuned during these iterations (default 100).
+% seed : double
+%     random seed for reproducibility (default: current RNG state).
+% fixedWidthTol : double
+%     a reaction whose allowed flux range is narrower than this is treated as
+%     stoichiometrically fixed and set to the middle of its range, which keeps
+%     the polytope full-dimensional (default 1e-7).
+%
+% Returns
+% -------
+% solutions : double
+%     nRxns-by-nSamples matrix of sampled flux distributions.
+% info : struct
+%     .nDimensions : dimension of the sampled flux polytope
+%     .fixedRxns   : IDs of reactions treated as fixed
+%     .acceptRate  : fraction of accepted trajectories after burn-in
+%     .stepSize    : integrator step size after tuning
+%     .nSteps      : integrator steps per trajectory
+%
+% Notes
+% -----
+% Reactions are bounded by the intersection of their own bounds and their
+% flux variability range (getAllowedBounds), which removes unbounded directions
+% without changing the polytope. Each integrator step factorises a sparse
+% matrix with one row per independent metabolite.
+%
+% See also
+% --------
+% randomSampling, sampleACHR, sampleCHRR
+
+if nargin < 2 || isempty(nSamples);      nSamples = 1000;      end
+if nargin < 3 || isempty(thinning);      thinning = 1;         end
+if nargin < 4 || isempty(nBurnin);       nBurnin = 100;        end
+if nargin < 5;                           seed = [];            end
+if nargin < 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-7; end
+if ~isempty(seed)
+    rng(seed);
+end
+
+nRxns = numel(model.rxns);
+S  = sparse(model.S);
+lb = model.lb(:);
+ub = model.ub(:);
+
+% ---- Fold implicitly-fixed reactions into the right-hand side ----
+% A reaction with ~zero flux range is determined by stoichiometry; keeping it
+% as a bound would leave the polytope without interior. Fix it at its unique
+% value instead, and tighten every other bound to the flux variability range.
+[minF, maxF] = getAllowedBounds(model);
+minF = minF(:); maxF = maxF(:);
+fixed = (maxF - minF) < fixedWidthTol;
+fixedVals = (maxF + minF) / 2;
+free = ~fixed;
+lbF = max(lb, minF);
+ubF = min(ub, maxF);
+
+v0 = zeros(nRxns, 1);
+v0(fixed) = fixedVals(fixed);
+
+info = struct();
+info.fixedRxns = model.rxns(fixed);
+
+A = S(:, free);
+b = -S(:, fixed) * fixedVals(fixed);
+l = lbF(free);
+u = ubF(free);
+
+if any(~isfinite(l)) || any(~isfinite(u))
+    error('RAVEN:sampling', ['sampleCRHMC: the flux polytope is unbounded. ' ...
+        'Give every reaction that can carry unbounded flux a finite bound.']);
+end
+
+% ---- Keep a maximal set of independent rows of A ----
+keep = independentRows(A);
+A = A(keep, :);
+b = b(keep);
+nFree = size(A, 2);
+mRows = size(A, 1);
+d = nFree - mRows;
+info.nDimensions = d;
+if d <= 0
+    % The flux space is a single point; there is nothing to sample.
+    x = ((l + u) / 2);
+    if mRows > 0
+        x = x - A' * ((A * A') \ (A * x - b));
+    end
+    v0(free) = x;
+    solutions = repmat(v0, 1, nSamples);
+    info.acceptRate = NaN;
+    info.stepSize = NaN;
+    info.nSteps = 0;
+    return;
+end
+
+% Fill-reducing ordering of A*diag(h)*A', which has the pattern of A*A'.
+perm = symamd(spones(A) * spones(A)');
+Ap = A(perm, :);
+ctx = struct('A', A, 'Ap', Ap, 'perm', perm, 'l', l, 'u', u);
+
+% ---- Interior starting point ----
+x = crhmcStart(A, b, l, u);
+x = crhmcCenter(x, ctx);
+
+% ---- Sampler settings ----
+nSteps = 16;                 % integrator steps per trajectory
+eta = 0.1 / sqrt(d) * 2;     % initial step size, tuned during burn-in
+targetAccept = 0.9;
+total = nBurnin + thinning * nSamples;
+solutions = zeros(nRxns, nSamples);
+rec = 0;
+nAcc = 0;
+nTry = 0;
+
+% Factorisation of A*A' for the recorded samples' projection onto A*x = b.
+[RA, ~, pA] = chol(A * A', 'vector');
+
+st = crhmcState(x, ctx, true);
+for it = 1:total
+    % Fresh momentum, s ~ N(0, g(x)).
+    s = sqrt(st.g) .* randn(nFree, 1);
+    H0 = crhmcEnergy(st, s, ctx);
+
+    xNew = x; sNew = s; stNew = st;
+    ok = true;
+    for k = 1:nSteps
+        [xNew, sNew, stNew, ok] = crhmcStep(xNew, sNew, stNew, eta, ctx);
+        if ~ok
+            break;
+        end
+    end
+
+    if ok
+        dH = crhmcEnergy(stNew, sNew, ctx) - H0;
+        accProb = min(1, exp(-dH));
+        if ~isfinite(accProb); accProb = 0; end
+    else
+        accProb = 0;
+    end
+    accept = rand < accProb;
+    if accept
+        x = xNew;
+        st = stNew;
+    end
+
+    if it <= nBurnin
+        % Dual-averaging-like tuning of the step size towards targetAccept.
+        if ok
+            eta = eta * exp(0.3 * (accProb - targetAccept));
+        else
+            % A failed implicit solve rejects a trajectory whose reverse
+            % could have succeeded, which biases the chain, so shrink hard.
+            eta = eta * 0.6;
+        end
+        if it == nBurnin
+            % The tuning settles at the edge where implicit solves start to
+            % fail; cut the step to a third to leave a margin.
+            eta = eta / 3;
+        end
+    else
+        nTry = nTry + 1;
+        nAcc = nAcc + accept;
+    end
+
+    if it > nBurnin && mod(it - nBurnin, thinning) == 0
+        rec = rec + 1;
+        xr = x;
+        r = A * xr - b;
+        xr = xr - A' * crhmcSolve(RA, pA, r, A);
+        v = v0;
+        v(free) = xr;
+        solutions(:, rec) = v;
+    end
+end
+
+info.acceptRate = nAcc / max(nTry, 1);
+info.stepSize = eta;
+info.nSteps = nSteps;
+end
+
+% =========================================================================
+%  Local functions
+% =========================================================================
+
+function keep = independentRows(A)
+% Indices of a maximal set of linearly independent rows of A.
+m = size(A, 1);
+if m == 0
+    keep = zeros(0, 1);
+    return;
+end
+nz = find(full(sum(abs(A), 2)) > 0);          % drop empty rows
+if isempty(nz)
+    keep = zeros(0, 1);
+    return;
+end
+B = A(nz, :);
+if size(B, 1) <= 1500
+    [~, R, p] = qr(full(B'), 'vector');
+else
+    [~, R, p] = qr(B', 'vector');
+end
+dR = abs(diag(R));
+if isempty(dR)
+    keep = zeros(0, 1);
+    return;
+end
+r = sum(dR > max(size(B)) * eps(max(dR)) * 10);
+keep = sort(nz(p(1:r)));
+end
+
+function x = crhmcStart(A, b, l, u)
+% Point of A*x = b with the largest relative distance r to both bounds of
+% every variable: max r s.t. A*x = b, l + r*w <= x <= u - r*w, w = (u-l)/2.
+[m, n] = size(A);
+w = (u - l) / 2;
+prob.A = [sparse(A), sparse(m, 1);
+          -speye(n), sparse(w);
+          speye(n),  sparse(w)];
+prob.a = prob.A;
+prob.b = [b; -l; u];
+prob.csense = [repmat('E', 1, m), repmat('L', 1, 2*n)];
+prob.c = [zeros(n, 1); -1];
+prob.osense = 1;
+prob.lb = [-inf(n, 1); 0];
+prob.ub = [inf(n, 1); 1];
+prob.vartype = repmat('C', 1, n + 1);
+sol = optimizeProb(prob, [], false);
+if ~checkSolution(sol)
+    error('RAVEN:sampling', ...
+        'sampleCRHMC: could not find a feasible interior point of the flux polytope.');
+end
+x = sol.full(1:n);
+r = sol.full(n + 1);
+if r <= 1e-9
+    error('RAVEN:sampling', ['sampleCRHMC: the flux polytope has an empty ' ...
+        'interior (it is lower-dimensional than detected).']);
+end
+end
+
+function x = crhmcCenter(x, ctx)
+% Damped Newton steps towards the analytic centre of the polytope, which is
+% far from every bound and so a good start of the chain.
+st = crhmcState(x, ctx, false);
+f = barrierValue(x, ctx);
+for k = 1:30
+    g1 = barrierGrad(x, ctx);
+    t = st.h .* g1;
+    r = crhmcSolve(st.R, ctx.perm, ctx.A * t, ctx.A, st);
+    dx = -(t - st.h .* (ctx.A' * r));
+    dec = -g1' * dx;
+    if dec < 1e-8
+        break;
+    end
+    alpha = 1;
+    while alpha > 1e-8
+        xn = x + alpha * dx;
+        if all(xn > ctx.l) && all(xn < ctx.u)
+            fn = barrierValue(xn, ctx);
+            if fn <= f - 0.25 * alpha * dec
+                break;
+            end
+        end
+        alpha = alpha / 2;
+    end
+    if alpha <= 1e-8
+        break;
+    end
+    x = xn; f = fn;
+    st = crhmcState(x, ctx, false);
+end
+end
+
+function f = barrierValue(x, ctx)
+f = -sum(log(x - ctx.l)) - sum(log(ctx.u - x));
+end
+
+function g1 = barrierGrad(x, ctx)
+g1 = -1 ./ (x - ctx.l) + 1 ./ (ctx.u - x);
+end
+
+function st = crhmcState(x, ctx, wantLeverage)
+% Barrier derivatives, the Cholesky factor of M = A*diag(1/g)*A' and, on
+% request, the leverage ell_i = a_i' * M^-1 * a_i / g_i of every variable.
+dl = x - ctx.l;
+du = ctx.u - x;
+st.valid = all(dl > 0) && all(du > 0);
+if ~st.valid
+    st.g = []; st.h = []; st.t3 = []; st.R = []; st.logdetM = NaN; st.ell = [];
+    return;
+end
+st.g  = 1 ./ dl.^2 + 1 ./ du.^2;
+st.t3 = 2 ./ du.^3 - 2 ./ dl.^3;     % third derivative of the barrier
+st.h  = 1 ./ st.g;
+M = ctx.A * spdiags(st.h, 0, numel(x), numel(x)) * ctx.A';
+M = M(ctx.perm, ctx.perm);
+M = (M + M') / 2;
+[R, flag] = chol(M);
+if flag ~= 0
+    st.valid = false;
+    st.R = []; st.logdetM = NaN; st.ell = [];
+    return;
+end
+st.R = R;
+st.logdetM = 2 * sum(log(full(diag(R))));
+st.ell = [];
+if wantLeverage
+    st.ell = leverage(ctx.Ap, R) .* st.h;
+end
+end
+
+function sig = leverage(Ap, R)
+% sig_i = a_i' * M^-1 * a_i, from the permuted columns of A and chol(M).
+n = size(Ap, 2);
+sig = zeros(n, 1);
+chunk = 400;
+Rt = R';
+for c = 1:chunk:n
+    idx = c:min(c + chunk - 1, n);
+    Z = Rt \ full(Ap(:, idx));
+    sig(idx) = sum(Z.^2, 1)';
+end
+end
+
+function z = crhmcSolve(R, perm, y, A, ~) %#ok<INUSD>
+% Solve M*z = y given the factor R of M(perm,perm).
+w = R \ (R' \ y(perm));
+z = zeros(size(y));
+z(perm) = w;
+end
+
+function q = crhmcVelocity(st, s, ctx)
+% q = P(x)*s, the velocity dx/dt of the Hamiltonian system.
+t = st.h .* s;
+r = crhmcSolve(st.R, ctx.perm, ctx.A * t, ctx.A);
+q = st.h .* (s - ctx.A' * r);
+end
+
+function gx = crhmcGradX(st, s, ctx)
+% Gradient of the Hamiltonian with respect to x at fixed momentum s.
+q = crhmcVelocity(st, s, ctx);
+gx = 0.5 * st.t3 .* (st.h .* (1 - st.ell) - q.^2);
+end
+
+function H = crhmcEnergy(st, s, ctx)
+% H(x,s) = 1/2 log det g + 1/2 log det(A*g^-1*A') + 1/2 s'*P(x)*s.
+t = st.h .* s;
+r = crhmcSolve(st.R, ctx.perm, ctx.A * t, ctx.A);
+kin = s' * t - (ctx.A * t)' * r;
+H = 0.5 * sum(log(st.g)) + 0.5 * st.logdetM + 0.5 * kin;
+end
+
+function [x2, s2, st2, ok] = crhmcStep(x, s, st, eta, ctx)
+% One generalised leapfrog step (Girolami and Calderhead 2011) with
+% fixed-point solves of the two implicit equations.
+tol = 1e-9;
+maxIter = 50;
+ok = false;
+x2 = x; s2 = s; st2 = st;
+
+% Half step of the momentum: sh = s - eta/2 * dH/dx(x, sh).
+sh = s;
+for k = 1:maxIter
+    snew = s - 0.5 * eta * crhmcGradX(st, sh, ctx);
+    done = norm(snew - sh, inf) <= tol * (1 + norm(sh, inf));
+    sh = snew;
+    if done
+        break;
+    end
+end
+if ~done || ~all(isfinite(sh))
+    return;
+end
+
+% Full step of the position: x2 = x + eta/2 * (P(x)*sh + P(x2)*sh).
+q1 = crhmcVelocity(st, sh, ctx);
+xn = x + eta * q1;
+xPrev = x;
+for k = 1:maxIter
+    stn = crhmcState(xn, ctx, false);
+    if ~stn.valid
+        % An iterate outside the polytope does not mean the exact solution
+        % is: pull it back towards the last valid iterate and carry on.
+        for j = 1:10
+            xn = 0.5 * (xn + xPrev);
+            stn = crhmcState(xn, ctx, false);
+            if stn.valid
+                break;
+            end
+        end
+        if ~stn.valid
+            return;
+        end
+    end
+    xPrev = xn;
+    q2 = crhmcVelocity(stn, sh, ctx);
+    xnew = x + 0.5 * eta * (q1 + q2);
+    done = norm(xnew - xn, inf) <= tol * (1 + norm(xn, inf));
+    xn = xnew;
+    if done
+        break;
+    end
+end
+if ~done
+    return;
+end
+st2 = crhmcState(xn, ctx, true);
+if ~st2.valid
+    return;
+end
+
+% Second half step of the momentum (explicit).
+s2 = sh - 0.5 * eta * crhmcGradX(st2, sh, ctx);
+x2 = xn;
+ok = all(isfinite(s2));
+end
