@@ -577,7 +577,8 @@ if modelHasSubsystems
     model.subSystems = cellfun(@(c) cellfun(@char, c, 'UniformOutput', false), model.subSystems, 'UniformOutput', false);
 
     % Flatten: names and their reaction indices
-    flatNames = vertcat(model.subSystems{:});                    % 1×M cellstr of all subsystem labels
+    subCols   = cellfun(@(c) c(:), model.subSystems, 'UniformOutput', false);  % force column cells so mixed orientations and lengths concatenate
+    flatNames = vertcat(subCols{:});                             % M×1 cellstr of all subsystem labels
     if isempty(flatNames)
         % Nothing to do: no subsystems present
         return
