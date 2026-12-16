@@ -51,3 +51,25 @@ Ideas, in the order of expected gain:
 * Profile after the change: the 29 small triangular solves per step are a third of the step time, factorisation a quarter, the momentum fixed-point iteration (`crhmcGradX`) a fifth, and exact leverage scores only 10% on this small model. The factorisation count mattered less than expected because the model is small (72 rows); the gain should be larger on genome-scale models, which are untested.
 * New: the 7th argument `nSketch` of `sampleCRHMC` estimates leverage scores with fixed random probes. The estimate is not the gradient of the energy, so the chain is biased: with 8 probes on the textbook model the standard deviations were about 10% too narrow (median ratio 0.90 against 1.01 for the exact scores). The default stays exact (0). Test it on a large model before using it.
 * Next: solves per step (Anderson acceleration of the momentum and position iterations, fewer refinements), a genome-scale benchmark (yeast-GEM), and persistent momentum with one small implicit step per iteration, as in the reference.
+
+### yeast-GEM benchmark (genome scale): not working yet
+
+yeast-GEM (4105 reactions, 2749 metabolites) was loaded with `readYAMLmodel`. Findings:
+
+* `getAllowedBounds` (FVA) takes 382 s with GLPK and 8 workers, and finds 1295 fixed reactions at 1e-7. This is the cost the reference avoids with its interior-point presolve. After removing fixed reactions and dependent rows, A is 1682 by 2789 and the polytope has 1107 dimensions.
+* 21 free reactions have an FVA range between 1e-7 and 1e-5 and 127 below 1e-3, while the median range is 7 and the largest 2000. These thin directions break the start point: the LP of `crhmcStart` has a feasibility tolerance of about 1e-7, so its point can lie outside a narrow range (minimum slack -3.5e-8). Fixing the narrow reactions at the middle of their range does not help beyond 1e-5, because the rest of the polytope then becomes infeasible.
+* `M = A diag(1/g) A'` is not numerically positive definite at the middle of the box, since 1/g spans 3e-11 to 5e5 (ratio 1.7e16). The constant `ctx.eps0` added to the metric fixes this (any smooth metric is valid, so the distribution does not change); the unmodified metric fails already in the first factorisation.
+* The infeasible-start Newton centring (`crhmcCenter`, no LP solver needed) from the middle of the box converges far too slowly on this polytope (the residual falls from 6e3 to 2e3 in 80 iterations), and from the clipped LP point it stalls with a minimum slack of 1e-7 and a Newton decrement of about 1700. The current code runs the LP first, clips the point into the box, and centres it; this passes the tests but does not yet work on yeast-GEM. `sampleCRHMC` raises `RAVEN:sampling` there.
+* Therefore no yeast-GEM step timings exist; the measured speedups (about 25% per step) are from the textbook model only.
+
+What the reference does differently, and what is needed: an interior-point presolve in double-double precision that finds the analytic centre and detects fixed and collapsed variables by distance tolerances (`prepare/analytic_center.m`, `Polytope.m`), row and column scaling (`gmscale`), and a dynamic regulariser that is relaxed during warm-up. A MATLAB version needs a primal-dual interior-point method on the central path (not the plain barrier Newton used here), with a measure of how thin each direction is, and probably extended precision for the factorisation.
+
+## Plan
+
+1. Genome-scale start point and conditioning (in progress, blocked as above): primal-dual interior-point centring, thin-direction detection, scaling.
+2. yeast-GEM benchmark, old against new per step, then end to end with ESS per second.
+3. Replace FVA with interior-point detection of fixed reactions (382 s on yeast-GEM).
+4. Fewer solves per step (Anderson acceleration of the momentum and position iterations).
+5. Persistent momentum with one implicit step per iteration, as in the reference; revalidate against the toy polytope.
+6. Dynamic regulariser, dynamic weights and a stall reset.
+7. Port the changes to raven-toolbox (it has neither the pair-product assembly, the tuning, nor the single factorisation) and extend the tests.

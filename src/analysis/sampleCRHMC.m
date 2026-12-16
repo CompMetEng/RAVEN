@@ -36,7 +36,10 @@ function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, see
 % fixedWidthTol : double
 %     a reaction whose allowed flux range is narrower than this is treated as
 %     stoichiometrically fixed and set to the middle of its range, which keeps
-%     the polytope full-dimensional (default 1e-7).
+%     the polytope full-dimensional (default 1e-5). The start point comes from
+%     an LP with a feasibility tolerance of about 1e-7, so ranges much
+%     narrower than 1e-5 cannot be resolved reliably; on yeast-GEM 21
+%     reactions have a range between 1e-7 and 1e-5.
 % nSketch : double
 %     number of random probe vectors that estimate the leverage scores in
 %     every integrator step. 0 (default) computes them exactly, which costs
@@ -77,7 +80,7 @@ if nargin < 2 || isempty(nSamples);      nSamples = 1000;      end
 if nargin < 3 || isempty(thinning);      thinning = 1;         end
 if nargin < 4 || isempty(nBurnin);       nBurnin = 100;        end
 if nargin < 5;                           seed = [];            end
-if nargin < 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-7; end
+if nargin < 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-5; end
 if nargin < 7 || isempty(nSketch);       nSketch = 0;          end
 if ~isempty(seed)
     rng(seed);
@@ -143,15 +146,28 @@ perm = symamd(spones(A) * spones(A)');
 Ap = A(perm, :);
 ctx = struct('A', A, 'Ap', Ap, 'perm', perm, 'l', l, 'u', u);
 [ctx.mI, ctx.mJ, ctx.mK, ctx.mV] = pairProducts(Ap);
+% Constant added to the metric. The matrix M = A*diag(1/g)*A' loses numerical
+% positive definiteness if the ranges of the reactions span more than about
+% 1e13 in 1/g (on yeast-GEM, ranges from 1e-5 to 2000). Any smooth metric
+% gives a valid sampler, so a constant that caps 1/g at 1e13 times its
+% smallest value at the centre of the box does not change the distribution;
+% it is negligible unless the ranges are that extreme.
+ctx.eps0 = 1e-13 * max(8 ./ (u - l).^2);
 ctx.nSketch = 0;
 if nSketch > 0 && mRows > 4 * nSketch
     ctx.nSketch = nSketch;
     ctx.probes = sign(rand(mRows, nSketch) - 0.5);   % fixed for the whole run
 end
 
-% ---- Interior starting point ----
+% ---- Interior starting point: the analytic centre ----
+% An LP gives a point of A*x = b that is as far as possible from the bounds
+% relative to the range of each reaction. Its distance to a bound can be
+% below the feasibility tolerance of the LP solver, so it is pushed into the
+% box and handed to infeasible-start Newton steps, which centre it.
 x = crhmcStart(A, b, l, u);
-x = crhmcCenter(x, ctx);
+w = u - l;
+x = min(max(x, l + 0.01 * w), u - 0.01 * w);
+x = crhmcCenter(A, b, ctx, x);
 
 % ---- Sampler settings ----
 nSteps = 16;                 % integrator steps per trajectory
@@ -272,13 +288,75 @@ if size(B, 1) <= 1500
 else
     [~, R, p] = qr(B', 'vector');
 end
-dR = abs(diag(R));
+dR = full(abs(diag(R)));
 if isempty(dR)
     keep = zeros(0, 1);
     return;
 end
 r = sum(dR > max(size(B)) * eps(max(dR)) * 10);
 keep = sort(nz(p(1:r)));
+end
+
+function x = crhmcCenter(A, b, ctx, x)
+% Analytic centre of {A*x = b, l < x < u}: minimise the log barrier by
+% infeasible-start Newton steps (Boyd and Vandenberghe 2004, section 10.3),
+% from the point x inside the bounds. The centre is far from every bound and
+% so a good start of the chain. Every iterate stays strictly inside the
+% bounds, so the result is a strictly interior point whenever the polytope
+% has an interior.
+m = size(A, 1);
+y = zeros(m, 1);
+scaleB = 1 + norm(b, inf);
+converged = false;
+for it = 1:100
+    % Next to a bound the matrix can be numerically singular; a small
+    % diagonal term then gives an inexact Newton step, which is enough here.
+    for jitter = [0, 1e-14, 1e-12, 1e-10, 1e-8, 1e-6]
+        st = crhmcState(x, ctx, false, jitter);
+        if st.valid
+            break;
+        end
+    end
+    if ~st.valid
+        break;
+    end
+    g1 = barrierGrad(x, ctx);
+    t = st.h .* g1;
+    rp = b - A * x;
+    yNew = -crhmcSolve(st.R, ctx.perm, rp + A * t, A);
+    dx = -t - st.h .* (A' * yNew);
+    dy = yNew - y;
+    lam2 = dx' * (st.g .* dx);
+    if norm(rp, inf) <= 1e-10 * scaleB && lam2 < 1e-10
+        converged = true;
+        break;
+    end
+    % Longest step that keeps x strictly inside the bounds.
+    amax = inf;
+    up = dx > 0;  dn = dx < 0;
+    if any(up); amax = min(amax, min((ctx.u(up) - x(up)) ./ dx(up))); end
+    if any(dn); amax = min(amax, min((ctx.l(dn) - x(dn)) ./ dx(dn))); end
+    alpha = min(1, 0.99 * amax);
+    r0 = norm([g1 + A' * y; A * x - b]);
+    while alpha > 1e-12
+        xn = x + alpha * dx;
+        yn = y + alpha * dy;
+        r1 = norm([barrierGrad(xn, ctx) + A' * yn; A * xn - b]);
+        if r1 <= (1 - 0.01 * alpha) * r0
+            break;
+        end
+        alpha = alpha / 2;
+    end
+    if alpha <= 1e-12
+        break;
+    end
+    x = xn; y = yn;
+end
+if ~converged || any(x <= ctx.l) || any(x >= ctx.u)
+    error('RAVEN:sampling', ['sampleCRHMC: could not find a point strictly ' ...
+        'inside the flux polytope. It has no interior or is lower-dimensional ' ...
+        'than detected; increase fixedWidthTol.']);
+end
 end
 
 function x = crhmcStart(A, b, l, u)
@@ -300,51 +378,9 @@ prob.vartype = repmat('C', 1, n + 1);
 sol = optimizeProb(prob, [], false);
 if ~checkSolution(sol)
     error('RAVEN:sampling', ...
-        'sampleCRHMC: could not find a feasible interior point of the flux polytope.');
+        'sampleCRHMC: could not find a feasible point of the flux polytope.');
 end
 x = sol.full(1:n);
-r = sol.full(n + 1);
-if r <= 1e-9
-    error('RAVEN:sampling', ['sampleCRHMC: the flux polytope has an empty ' ...
-        'interior (it is lower-dimensional than detected).']);
-end
-end
-
-function x = crhmcCenter(x, ctx)
-% Damped Newton steps towards the analytic centre of the polytope, which is
-% far from every bound and so a good start of the chain.
-st = crhmcState(x, ctx, false);
-f = barrierValue(x, ctx);
-for k = 1:30
-    g1 = barrierGrad(x, ctx);
-    t = st.h .* g1;
-    r = crhmcSolve(st.R, ctx.perm, ctx.A * t, ctx.A, st);
-    dx = -(t - st.h .* (ctx.A' * r));
-    dec = -g1' * dx;
-    if dec < 1e-8
-        break;
-    end
-    alpha = 1;
-    while alpha > 1e-8
-        xn = x + alpha * dx;
-        if all(xn > ctx.l) && all(xn < ctx.u)
-            fn = barrierValue(xn, ctx);
-            if fn <= f - 0.25 * alpha * dec
-                break;
-            end
-        end
-        alpha = alpha / 2;
-    end
-    if alpha <= 1e-8
-        break;
-    end
-    x = xn; f = fn;
-    st = crhmcState(x, ctx, false);
-end
-end
-
-function f = barrierValue(x, ctx)
-f = -sum(log(x - ctx.l)) - sum(log(ctx.u - x));
 end
 
 function g1 = barrierGrad(x, ctx)
@@ -361,20 +397,24 @@ if ~b.valid
     b.g = []; b.h = []; b.t3 = [];
     return;
 end
-b.g  = 1 ./ dl.^2 + 1 ./ du.^2;
+b.g  = 1 ./ dl.^2 + 1 ./ du.^2 + ctx.eps0;
 b.t3 = 2 ./ du.^3 - 2 ./ dl.^3;     % third derivative of the barrier
 b.h  = 1 ./ b.g;
 end
 
-function st = crhmcState(x, ctx, wantLeverage)
+function st = crhmcState(x, ctx, wantLeverage, jitter)
 % Barrier derivatives, the Cholesky factor of M = A*diag(1/g)*A' and, on
 % request, the leverage ell_i = a_i' * M^-1 * a_i / g_i of every variable.
+if nargin < 4; jitter = 0; end
 st = crhmcBarrier(x, ctx);
 st.R = []; st.logdetM = NaN; st.ell = [];
 if ~st.valid
     return;
 end
 M = sparse(ctx.mI, ctx.mJ, ctx.mV .* st.h(ctx.mK), numel(ctx.perm), numel(ctx.perm));
+if jitter > 0
+    M = M + jitter * max(diag(M)) * speye(size(M, 1));
+end
 [R, flag] = chol(M);
 if flag ~= 0
     st.valid = false;
