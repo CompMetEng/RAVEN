@@ -1,4 +1,4 @@
-function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed, fixedWidthTol, nSketch)
+function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed, fixedWidthTol, nSketch, allowedBounds, runParallel)
 % sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.
 %
 % Draws nSamples flux vectors from the uniform distribution over the flux
@@ -35,11 +35,14 @@ function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, see
 %     random seed for reproducibility (default: current RNG state).
 % fixedWidthTol : double
 %     a reaction whose allowed flux range is narrower than this is treated as
-%     stoichiometrically fixed and set to the middle of its range, which keeps
-%     the polytope full-dimensional (default 1e-5). The start point comes from
-%     an LP with a feasibility tolerance of about 1e-7, so ranges much
-%     narrower than 1e-5 cannot be resolved reliably; on yeast-GEM 21
-%     reactions have a range between 1e-7 and 1e-5.
+%     stoichiometrically fixed, which keeps the polytope full-dimensional
+%     (default 1e-5). All fixed reactions are set to the values of one point
+%     of the polytope (found by an LP that maximises the distance to the
+%     bounds of the other reactions), so that they are consistent with each
+%     other. A larger value removes thin directions and so improves the
+%     conditioning, at the price of ignoring the variation in them: on
+%     yeast-GEM, 1e-3 leaves 1047 dimensions and 0.1 leaves 1036. The
+%     MATLAB package PolytopeSampler fixes the same thin reactions.
 % nSketch : double
 %     number of random probe vectors that estimate the leverage scores in
 %     every integrator step. 0 (default) computes them exactly, which costs
@@ -51,6 +54,14 @@ function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, see
 %     textbook model with 8 probes the standard deviations came out about
 %     10% too narrow). It is used only if the matrix has more than
 %     4*nSketch rows.
+% allowedBounds : double
+%     optional nRxns-by-2 matrix with the minimum and maximum flux of every
+%     reaction, as returned by getAllowedBounds ([minF, maxF]). Pass it to
+%     reuse a flux variability analysis that was already done, which is the
+%     slowest step on large models. Default []: it is computed here.
+% runParallel : logical
+%     run the flux variability analysis in parallel, as in getAllowedBounds
+%     (default true). Ignored if allowedBounds is given.
 %
 % Returns
 % -------
@@ -82,6 +93,8 @@ if nargin < 4 || isempty(nBurnin);       nBurnin = 100;        end
 if nargin < 5;                           seed = [];            end
 if nargin < 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-5; end
 if nargin < 7 || isempty(nSketch);       nSketch = 0;          end
+if nargin < 8;                           allowedBounds = [];   end
+if nargin < 9 || isempty(runParallel);   runParallel = true;   end
 if ~isempty(seed)
     rng(seed);
 end
@@ -95,13 +108,30 @@ ub = model.ub(:);
 % A reaction with ~zero flux range is determined by stoichiometry; keeping it
 % as a bound would leave the polytope without interior. Fix it at its unique
 % value instead, and tighten every other bound to the flux variability range.
-[minF, maxF] = getAllowedBounds(model);
+if isempty(allowedBounds)
+    [minF, maxF] = getAllowedBounds(model, 'runParallel', runParallel);
+else
+    if ~isequal(size(allowedBounds), [nRxns, 2])
+        error('RAVEN:badInput', ...
+            'sampleCRHMC: allowedBounds must be an nRxns-by-2 matrix [minF, maxF].');
+    end
+    minF = allowedBounds(:, 1);
+    maxF = allowedBounds(:, 2);
+end
 minF = minF(:); maxF = maxF(:);
-fixed = (maxF - minF) < fixedWidthTol;
+width = maxF - minF;
+fixed = width < fixedWidthTol;
 fixedVals = (maxF + minF) / 2;
-free = ~fixed;
 lbF = max(lb, minF);
 ubF = min(ub, maxF);
+if any(fixed)
+    % The middle of the range of each fixed reaction is not consistent with
+    % the others at the accuracy of the variability analysis. Fix them at the
+    % values of one point of the polytope instead, which is as far from the
+    % bounds of all other reactions as possible.
+    fixedVals(fixed) = fixedValues(S, minF, maxF, lbF, ubF, fixed);
+end
+free = ~fixed;
 
 v0 = zeros(nRxns, 1);
 v0(fixed) = fixedVals(fixed);
@@ -161,12 +191,8 @@ end
 
 % ---- Interior starting point: the analytic centre ----
 % An LP gives a point of A*x = b that is as far as possible from the bounds
-% relative to the range of each reaction. Its distance to a bound can be
-% below the feasibility tolerance of the LP solver, so it is pushed into the
-% box and handed to infeasible-start Newton steps, which centre it.
+% relative to the range of each reaction; Newton steps then centre it.
 x = crhmcStart(A, b, l, u);
-w = u - l;
-x = min(max(x, l + 0.01 * w), u - 0.01 * w);
 x = crhmcCenter(A, b, ctx, x);
 
 % ---- Sampler settings ----
@@ -327,7 +353,9 @@ for it = 1:100
     dx = -t - st.h .* (A' * yNew);
     dy = yNew - y;
     lam2 = dx' * (st.g .* dx);
-    if norm(rp, inf) <= 1e-10 * scaleB && lam2 < 1e-10
+    % lam2/2 bounds the distance to the centre in barrier value; a start of
+    % the chain does not need more. The residual rp is repaired below.
+    if lam2 < 1e-2 && norm(rp, inf) <= 1e-3 * scaleB
         converged = true;
         break;
     end
@@ -352,11 +380,67 @@ for it = 1:100
     end
     x = xn; y = yn;
 end
+% Return to A*x = b with weighted projections (the solve is only as accurate
+% as the conditioning of M allows, so repeat on the remaining residual).
+if converged
+    for k = 1:10
+        rp = b - A * x;
+        if norm(rp, inf) <= 1e-9 * scaleB
+            break;
+        end
+        for jitter = [0, 1e-14, 1e-12, 1e-10, 1e-8]
+            st = crhmcState(x, ctx, false, jitter);
+            if st.valid
+                break;
+            end
+        end
+        if ~st.valid
+            break;
+        end
+        dx = st.h .* (A' * crhmcSolve(st.R, ctx.perm, rp, A));
+        up = dx > 0;  dn = dx < 0;
+        amax = inf;
+        if any(up); amax = min(amax, min((ctx.u(up) - x(up)) ./ dx(up))); end
+        if any(dn); amax = min(amax, min((ctx.l(dn) - x(dn)) ./ dx(dn))); end
+        x = x + min(1, 0.5 * amax) * dx;
+    end
+    converged = norm(b - A * x, inf) <= 1e-6 * scaleB;
+end
 if ~converged || any(x <= ctx.l) || any(x >= ctx.u)
     error('RAVEN:sampling', ['sampleCRHMC: could not find a point strictly ' ...
         'inside the flux polytope. It has no interior or is lower-dimensional ' ...
         'than detected; increase fixedWidthTol.']);
 end
+end
+
+function vals = fixedValues(S, minF, maxF, l, u, fixed)
+% Flux values for the fixed reactions: a point of S*v = 0 with the largest
+% relative distance r to the bounds of the free reactions, with the fixed
+% reactions inside their variability range.
+[m, n] = size(S);
+fi = find(~fixed);
+w = (u(fi) - l(fi)) / 2;
+k = numel(fi);
+Ex = sparse(1:k, fi, 1, k, n);
+prob.A = [S, sparse(m, 1);
+          -Ex, sparse(w);
+          Ex,  sparse(w)];
+prob.a = prob.A;
+prob.b = [zeros(m, 1); -l(fi); u(fi)];
+prob.csense = [repmat('E', 1, m), repmat('L', 1, 2*k)];
+prob.c = [zeros(n, 1); -1];
+prob.osense = 1;
+lbx = -inf(n, 1); ubx = inf(n, 1);
+lbx(fixed) = minF(fixed); ubx(fixed) = maxF(fixed);
+prob.lb = [lbx; 0];
+prob.ub = [ubx; 1];
+prob.vartype = repmat('C', 1, n + 1);
+sol = optimizeProb(prob, [], false);
+if ~checkSolution(sol)
+    error('RAVEN:sampling', ...
+        'sampleCRHMC: could not find a feasible point of the flux polytope.');
+end
+vals = sol.full(fixed);
 end
 
 function x = crhmcStart(A, b, l, u)

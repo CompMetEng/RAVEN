@@ -154,7 +154,7 @@ switch lower(method)
         goodRxns = [];
         return;
     case 'crhmc'
-        [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed);
+        [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed, [], [], [], runParallel);
         goodRxns = [];
         return;
     case {'randomobjective', 'objective'}

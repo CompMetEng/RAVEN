@@ -317,6 +317,16 @@ classdef tSampling < RavenTestCase
             testCase.verifyError(@() sampleCRHMC(m, 5, 1, 5, 1), 'RAVEN:sampling');
         end
 
+        function sampleCRHMCAcceptsPrecomputedBounds(testCase)
+            m = tSampling.parallelModel();
+            [mn, mx] = getAllowedBounds(m);
+            s1 = sampleCRHMC(m, 20, 1, 20, 3);
+            s2 = sampleCRHMC(m, 20, 1, 20, 3, [], [], [mn(:), mx(:)]);
+            testCase.verifyEqual(s1, s2);
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 5, 1, [], [], [mn(:)]), ...
+                'RAVEN:badInput');
+        end
+
         function randomSamplingCRHMCDispatch(testCase)
             evalc(['[sols, gr, sInfo] = randomSampling(testCase.model, 10, ' ...
                 '''method'', ''crhmc'', ''nBurnin'', 20, ''seed'', 1);']);
