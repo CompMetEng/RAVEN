@@ -1,4 +1,4 @@
-function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed, fixedWidthTol)
+function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, seed, fixedWidthTol, nSketch)
 % sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.
 %
 % Draws nSamples flux vectors from the uniform distribution over the flux
@@ -37,6 +37,17 @@ function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, see
 %     a reaction whose allowed flux range is narrower than this is treated as
 %     stoichiometrically fixed and set to the middle of its range, which keeps
 %     the polytope full-dimensional (default 1e-7).
+% nSketch : double
+%     number of random probe vectors that estimate the leverage scores in
+%     every integrator step. 0 (default) computes them exactly, which costs
+%     one triangular solve per reaction and step and dominates the run time
+%     of large models. A positive value (for example 32) is much cheaper but
+%     approximate: the estimate uses a fixed set of probes, so the
+%     integrator stays reversible, but the chain is only approximately
+%     uniform, with an error that shrinks as nSketch grows (on the E. coli
+%     textbook model with 8 probes the standard deviations came out about
+%     10% too narrow). It is used only if the matrix has more than
+%     4*nSketch rows.
 %
 % Returns
 % -------
@@ -67,6 +78,7 @@ if nargin < 3 || isempty(thinning);      thinning = 1;         end
 if nargin < 4 || isempty(nBurnin);       nBurnin = 100;        end
 if nargin < 5;                           seed = [];            end
 if nargin < 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-7; end
+if nargin < 7 || isempty(nSketch);       nSketch = 0;          end
 if ~isempty(seed)
     rng(seed);
 end
@@ -131,6 +143,11 @@ perm = symamd(spones(A) * spones(A)');
 Ap = A(perm, :);
 ctx = struct('A', A, 'Ap', Ap, 'perm', perm, 'l', l, 'u', u);
 [ctx.mI, ctx.mJ, ctx.mK, ctx.mV] = pairProducts(Ap);
+ctx.nSketch = 0;
+if nSketch > 0 && mRows > 4 * nSketch
+    ctx.nSketch = nSketch;
+    ctx.probes = sign(rand(mRows, nSketch) - 0.5);   % fixed for the whole run
+end
 
 % ---- Interior starting point ----
 x = crhmcStart(A, b, l, u);
@@ -334,31 +351,46 @@ function g1 = barrierGrad(x, ctx)
 g1 = -1 ./ (x - ctx.l) + 1 ./ (ctx.u - x);
 end
 
+function b = crhmcBarrier(x, ctx)
+% Derivatives of the log barrier at x: metric g, its inverse h and the third
+% derivative t3. valid is false if x is not strictly inside the bounds.
+dl = x - ctx.l;
+du = ctx.u - x;
+b.valid = all(dl > 0) && all(du > 0);
+if ~b.valid
+    b.g = []; b.h = []; b.t3 = [];
+    return;
+end
+b.g  = 1 ./ dl.^2 + 1 ./ du.^2;
+b.t3 = 2 ./ du.^3 - 2 ./ dl.^3;     % third derivative of the barrier
+b.h  = 1 ./ b.g;
+end
+
 function st = crhmcState(x, ctx, wantLeverage)
 % Barrier derivatives, the Cholesky factor of M = A*diag(1/g)*A' and, on
 % request, the leverage ell_i = a_i' * M^-1 * a_i / g_i of every variable.
-dl = x - ctx.l;
-du = ctx.u - x;
-st.valid = all(dl > 0) && all(du > 0);
+st = crhmcBarrier(x, ctx);
+st.R = []; st.logdetM = NaN; st.ell = [];
 if ~st.valid
-    st.g = []; st.h = []; st.t3 = []; st.R = []; st.logdetM = NaN; st.ell = [];
     return;
 end
-st.g  = 1 ./ dl.^2 + 1 ./ du.^2;
-st.t3 = 2 ./ du.^3 - 2 ./ dl.^3;     % third derivative of the barrier
-st.h  = 1 ./ st.g;
 M = sparse(ctx.mI, ctx.mJ, ctx.mV .* st.h(ctx.mK), numel(ctx.perm), numel(ctx.perm));
 [R, flag] = chol(M);
 if flag ~= 0
     st.valid = false;
-    st.R = []; st.logdetM = NaN; st.ell = [];
     return;
 end
 st.R = R;
 st.logdetM = 2 * sum(log(full(diag(R))));
-st.ell = [];
 if wantLeverage
-    st.ell = leverage(ctx.Ap, R) .* st.h;
+    if ctx.nSketch > 0
+        % Fixed random probes: sig_i = |Y' a_i|^2 / k with Y = R \ probes.
+        V = ctx.Ap' * (R \ ctx.probes);
+        sig = sum(V.^2, 2) / ctx.nSketch;
+    else
+        sig = leverage(ctx.Ap, R);
+    end
+    st.ell = sig .* st.h;
 end
 end
 
@@ -404,8 +436,9 @@ z = zeros(size(y));
 z(perm) = w;
 end
 
-function q = crhmcVelocity(st, s, ctx)
-% q = P(x)*s, the velocity dx/dt of the Hamiltonian system.
+function [q, r] = crhmcVelocity(st, s, ctx)
+% q = P(x)*s, the velocity dx/dt of the Hamiltonian system, and the
+% multiplier r = M^-1 * A * (h.*s).
 t = st.h .* s;
 r = crhmcSolve(st.R, ctx.perm, ctx.A * t, ctx.A);
 q = st.h .* (s - ctx.A' * r);
@@ -432,12 +465,13 @@ function [x2, s2, st2, ok, bad] = crhmcStep(x, s, st, eta, ctx)
 % (as opposed to the end point lying outside the polytope).
 tol = 1e-9;
 maxIter = 50;
+nRefine = 4;      % refinements of the multiplier per position iterate
 ok = false;
 bad = true;
 x2 = x; s2 = s; st2 = st;
 
 % Half step of the momentum: sh = s - eta/2 * dH/dx(x, sh).
-sh = s;
+sh = s - 0.5 * eta * crhmcGradX(st, s, ctx);     % explicit Euler start
 for k = 1:maxIter
     snew = s - 0.5 * eta * crhmcGradX(st, sh, ctx);
     done = norm(snew - sh, inf) <= tol * (1 + norm(sh, inf));
@@ -451,29 +485,43 @@ if ~done || ~all(isfinite(sh))
 end
 
 % Full step of the position: x2 = x + eta/2 * (P(x)*sh + P(x2)*sh).
-q1 = crhmcVelocity(st, sh, ctx);
+% P(x2)*sh needs the multiplier nu of M(x2)*nu = A*(h2.*sh). Instead of
+% factorising M at every iterate, nu is refined together with x2 by
+% iterative refinement with the factor of M(x), which is exact at x and
+% close to M(x2) for a small step; only the end point is factorised.
+[q1, nu] = crhmcVelocity(st, sh, ctx);
 xn = x + eta * q1;
 xPrev = x;
+done = false;
 for k = 1:maxIter
-    stn = crhmcState(xn, ctx, false);
-    if ~stn.valid
+    bn = crhmcBarrier(xn, ctx);
+    if ~bn.valid
         % An iterate outside the polytope does not mean the exact solution
         % is: pull it back towards the last valid iterate and carry on.
         for j = 1:10
             xn = 0.5 * (xn + xPrev);
-            stn = crhmcState(xn, ctx, false);
-            if stn.valid
+            bn = crhmcBarrier(xn, ctx);
+            if bn.valid
                 break;
             end
         end
-        if ~stn.valid
+        if ~bn.valid
             return;
         end
     end
     xPrev = xn;
-    q2 = crhmcVelocity(stn, sh, ctx);
+    for j = 1:nRefine
+        rho = ctx.A * (bn.h .* (sh - ctx.A' * nu));
+        dnu = crhmcSolve(st.R, ctx.perm, rho, ctx.A);
+        nu = nu + dnu;
+        if norm(dnu, inf) <= 1e-3 * tol * (1 + norm(nu, inf))
+            break;
+        end
+    end
+    q2 = bn.h .* (sh - ctx.A' * nu);
     xnew = x + 0.5 * eta * (q1 + q2);
-    done = norm(xnew - xn, inf) <= tol * (1 + norm(xn, inf));
+    done = norm(xnew - xn, inf) <= tol * (1 + norm(xn, inf)) && ...
+        norm(dnu, inf) <= tol * (1 + norm(nu, inf));
     xn = xnew;
     if done
         break;
