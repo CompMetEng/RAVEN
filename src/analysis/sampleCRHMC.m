@@ -198,6 +198,7 @@ x = crhmcCenter(A, b, ctx, x);
 % ---- Sampler settings ----
 nSteps = 16;                 % integrator steps per trajectory
 eta = 0.1 / sqrt(d) * 2;     % initial step size, tuned during burn-in
+eta0 = eta;
 targetFail = 0.005;         % tolerated rate of non-converged implicit solves
 seenBad = false;
 logEta = zeros(max(nBurnin, 1), 1);
@@ -264,6 +265,11 @@ for it = 1:total
             end
         end
         logEta(it) = log(eta);
+        if eta < 1e-4 * eta0
+            error('RAVEN:sampling', ['sampleCRHMC: the integrator fails even ' ...
+                'for tiny steps; the polytope is too ill-conditioned. ' ...
+                'Try a larger fixedWidthTol.']);
+        end
         if it == nBurnin
             % Freeze the step at the typical value of the second half of the
             % burn-in, a little below it for margin.
@@ -634,9 +640,19 @@ for k = 1:maxIter
         end
     end
     xPrev = xn;
+    % The factor of M(x) is a good preconditioner only while h changes little
+    % between x and the iterate; next to a bound it can make the refinement
+    % diverge. After a few position iterations use the factor at the iterate.
+    Rn = st.R;
+    if k > 6
+        stn = crhmcState(xn, ctx, false);
+        if stn.valid
+            Rn = stn.R;
+        end
+    end
     for j = 1:nRefine
         rho = ctx.A * (bn.h .* (sh - ctx.A' * nu));
-        dnu = crhmcSolve(st.R, ctx.perm, rho, ctx.A);
+        dnu = crhmcSolve(Rn, ctx.perm, rho, ctx.A);
         nu = nu + dnu;
         if norm(dnu, inf) <= 1e-3 * tol * (1 + norm(nu, inf))
             break;
