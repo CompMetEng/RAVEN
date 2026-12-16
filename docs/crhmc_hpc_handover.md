@@ -43,7 +43,21 @@ The flux polytope `{v : S*v = 0, l <= v <= u}` is reduced as follows. Reactions 
 
 **Run time.** One chain of 200 burn-in iterations and 50 recorded samples took 174 s to 239 s on a laptop with `fixedWidthTol` 0.05, including about 60 s of setup (LP start and centring).
 
-**Mixing at 0.05.** Not measured yet. A run of 4 chains of 400 samples was in progress when this document was written; work package 1 produces the figures. The earlier 4-chain run at 1e-3 is void, because chain 4 collapsed.
+**Mixing at 0.05** (4 chains, seeds 1 to 4, 200 burn-in iterations and 400 recorded samples each, 2650 free coordinates, laptop):
+
+| Chain | Time (s) | Step size | Acceptance | Failed solves |
+| --- | --- | --- | --- | --- |
+| 1 | 411 | 0.029 | 0.93 | 0.020 |
+| 2 | 334 | 0.010 | 1.00 | 0.000 |
+| 3 | 356 | 0.046 | 0.54 | 0.393 |
+| 4 | 466 | 0.040 | 0.97 | 0.000 |
+
+* The step size tuned during burn-in differs by a factor of 4.6 between seeds, and the failure rate after burn-in ranges from 0 to 0.39 against a target of 0.005. Failed solves bias the chain narrow (see the pitfalls), so chain 3 is not valid and chain 1 is doubtful. The frozen step size is too large for some chains, and too small for chain 2.
+* Effective sample size over the 1600 draws: minimum 4, 5th percentile 28, median 60 (about 4 % of the draws). Per CPU second (1567 s including setup) the minimum is 0.003 and the median 0.038.
+* Split R-hat: maximum 2.58, median 1.18; 2094 of 2650 coordinates are above 1.1. The chains of 400 samples are too short and too correlated to agree.
+* Against the 370 reference samples: the median difference of the means is 0.16 reference standard deviations (95th percentile 0.52, maximum 1.67), and the median ratio of standard deviations is 0.95 (5th percentile 0.74, 95th percentile 1.27). The reference sample is itself small, so this does not separate sampler differences from noise.
+
+The sampler runs on yeast-GEM but does not yet mix well, and the step-size tuning is not reliable at this scale. The earlier 4-chain run at 1e-3 is void, because chain 4 collapsed.
 
 ## Work packages
 
@@ -51,7 +65,7 @@ Every package gives chains of independent seeds; the array size is limited only 
 
 | No. | Goal | Method | Done when |
 | --- | --- | --- | --- |
-| 1 | Mixing of yeast-GEM at scale | 64 chains of 1000 samples at `fixedWidthTol` 0.05 (see "Running chains") and `aggregate_chains` | split R-hat below 1.05 for every coordinate, and effective sample size per CPU second recorded |
+| 1 | Mixing of yeast-GEM at scale | 64 chains of 1000 samples at `fixedWidthTol` 0.05 (see "Running chains") and `aggregate_chains`; list the step size and failure rate of every chain | the distribution of tuned step size and failed-solve rate over 64 seeds, split R-hat, and effective sample size per CPU second recorded (baseline above: minimum 0.003, median 0.038) |
 | 2 | Default of `fixedWidthTol` | repeat package 1 with 0.01, 0.02, 0.03, 0.05, 0.1 and a rule relative to the widest range (for example 2.5e-5 times the widest range, which gives 0.05 here) with 16 chains each | the smallest value with no collapsed chain and R-hat below 1.05, as a rule that does not depend on the units of the model |
 | 3 | Agreement with the reference sampler | run PolytopeSamplerMatlab on the same problem with 16 independent seeds (compile its mex solver on the cluster with `compile_solver` in `code/solver`, or use the prebuilt files of the COBRA Toolbox copy), save samples as `s` and pass the file to `aggregate_chains` as `refFile` | median absolute mean difference below 0.2 standard deviations and the median ratio of standard deviations between 0.95 and 1.05 |
 | 4 | Other models | Human-GEM, an enzyme-constrained model, iML1515 or similar, each with 8 chains | per model: dimensions, time per iteration, step size, collapsed chains, R-hat; failures are recorded with the message |
@@ -101,6 +115,7 @@ Remaining items of the plan, each of which needs a single chain to run faster or
 3. One implicit step per iteration with persistent momentum, as in the reference; revalidate on the toy polytope (mean 2.862, standard deviation 1.681, correlation -0.119 for `R1`, `R2`).
 4. A dynamic regulariser, dynamic weights and a stall reset, as in the reference.
 5. A relative rule for `fixedWidthTol` as the default (result of package 2).
+6. A reliable step-size rule. The burn-in tuning ends with failure rates from 0 to 0.39 across seeds. Candidates: keep adapting during sampling with a rule that satisfies the reversibility needs (adapt only in burn-in, but over a longer burn-in), freeze at a lower quantile of the second half instead of its mean, or restart a chain whose measured failure rate after burn-in exceeds twice the target. Package 5 supplies the data.
 
 ## Python port
 
