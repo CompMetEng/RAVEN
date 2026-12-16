@@ -46,6 +46,8 @@ function [solutions, info] = sampleCRHMC(model, nSamples, thinning, nBurnin, see
 %     .nDimensions : dimension of the sampled flux polytope
 %     .fixedRxns   : IDs of reactions treated as fixed
 %     .acceptRate  : fraction of accepted trajectories after burn-in
+%     .failRate    : fraction of trajectories rejected because an implicit
+%                    solve did not converge, after burn-in
 %     .stepSize    : integrator step size after tuning
 %     .nSteps      : integrator steps per trajectory
 %
@@ -137,7 +139,10 @@ x = crhmcCenter(x, ctx);
 % ---- Sampler settings ----
 nSteps = 16;                 % integrator steps per trajectory
 eta = 0.1 / sqrt(d) * 2;     % initial step size, tuned during burn-in
-targetAccept = 0.9;
+targetFail = 0.005;         % tolerated rate of non-converged implicit solves
+seenBad = false;
+logEta = zeros(max(nBurnin, 1), 1);
+nBad = 0;
 total = nBurnin + thinning * nSamples;
 solutions = zeros(nRxns, nSamples);
 rec = 0;
@@ -156,7 +161,7 @@ for it = 1:total
     xNew = x; sNew = s; stNew = st;
     ok = true;
     for k = 1:nSteps
-        [xNew, sNew, stNew, ok] = crhmcStep(xNew, sNew, stNew, eta, ctx);
+        [xNew, sNew, stNew, ok, bad] = crhmcStep(xNew, sNew, stNew, eta, ctx);
         if ~ok
             break;
         end
@@ -176,22 +181,39 @@ for it = 1:total
     end
 
     if it <= nBurnin
-        % Dual-averaging-like tuning of the step size towards targetAccept.
-        if ok
-            eta = eta * exp(0.3 * (accProb - targetAccept));
+        % Tune the step size on the rate of implicit solves that do not
+        % converge, which reject a trajectory whose reverse could have
+        % succeeded and so bias the chain (a trajectory that leaves the
+        % polytope is a legitimate rejection). Grow the step until the first
+        % failure, then use a Robbins-Monro rule that settles at targetFail.
+        % The acceptance probability only caps the step from above.
+        if bad
+            if seenBad
+                eta = eta * exp(-(1 - targetFail));
+            else
+                eta = eta * 0.5;
+            end
+            seenBad = true;
         else
-            % A failed implicit solve rejects a trajectory whose reverse
-            % could have succeeded, which biases the chain, so shrink hard.
-            eta = eta * 0.6;
+            if seenBad
+                eta = eta * exp(targetFail);
+            else
+                eta = eta * 1.1;
+            end
+            if ok && accProb < 0.7
+                eta = eta * exp(0.5 * (accProb - 0.7));
+            end
         end
+        logEta(it) = log(eta);
         if it == nBurnin
-            % The tuning settles at the edge where implicit solves start to
-            % fail; cut the step to a third to leave a margin.
-            eta = eta / 3;
+            % Freeze the step at the typical value of the second half of the
+            % burn-in, a little below it for margin.
+            eta = 0.7 * exp(mean(logEta(ceil(nBurnin/2):nBurnin)));
         end
     else
         nTry = nTry + 1;
         nAcc = nAcc + accept;
+        nBad = nBad + bad;
     end
 
     if it > nBurnin && mod(it - nBurnin, thinning) == 0
@@ -207,6 +229,7 @@ end
 
 info.acceptRate = nAcc / max(nTry, 1);
 info.stepSize = eta;
+info.failRate = nBad / max(nTry, 1);
 info.nSteps = nSteps;
 end
 
@@ -402,12 +425,15 @@ kin = s' * t - (ctx.A * t)' * r;
 H = 0.5 * sum(log(st.g)) + 0.5 * st.logdetM + 0.5 * kin;
 end
 
-function [x2, s2, st2, ok] = crhmcStep(x, s, st, eta, ctx)
+function [x2, s2, st2, ok, bad] = crhmcStep(x, s, st, eta, ctx)
 % One generalised leapfrog step (Girolami and Calderhead 2011) with
-% fixed-point solves of the two implicit equations.
+% fixed-point solves of the two implicit equations. ok is false if the step
+% cannot be taken; bad is true if that is because a solve did not converge
+% (as opposed to the end point lying outside the polytope).
 tol = 1e-9;
 maxIter = 50;
 ok = false;
+bad = true;
 x2 = x; s2 = s; st2 = st;
 
 % Half step of the momentum: sh = s - eta/2 * dH/dx(x, sh).
@@ -458,8 +484,10 @@ if ~done
 end
 st2 = crhmcState(xn, ctx, true);
 if ~st2.valid
+    bad = false;
     return;
 end
+bad = false;
 
 % Second half step of the momentum (explicit).
 s2 = sh - 0.5 * eta * crhmcGradX(st2, sh, ctx);

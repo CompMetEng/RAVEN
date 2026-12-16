@@ -39,7 +39,7 @@ Done: `M` is assembled from precomputed row-pair products with one `sparse` call
 
 Ideas, in the order of expected gain:
 
-1. Step size. Tune on the rate of failed implicit solves (aim for below 0.5%) instead of acceptance followed by a division by 3. Count only non-convergence as a failure: a step that leaves the polytope is a legitimate rejection. Validate against the toy polytope in `tSampling.m` after any change.
+1. Step size (done: tuned on the rate of non-converged solves, target 0.5%, step frozen at 0.7 times the geometric mean of the second half of burn-in; toy-polytope chains stay unbiased and the step is 0.05 to 0.15 instead of 0.04). Original idea: tune on the rate of failed implicit solves (aim for below 0.5%) instead of acceptance followed by a division by 3. Count only non-convergence as a failure: a step that leaves the polytope is a legitimate rejection. Validate against the toy polytope in `tSampling.m` after any change.
 2. Fewer factorisations. Replace the fixed-point iteration for the position by a quasi-Newton (Broyden or Anderson) iteration, or use the implicit midpoint rule of the paper, and give the iteration a better start. A tolerance of 1e-7 instead of 1e-9 saved about 15% in a trial but weakens reversibility, so it was not kept.
 3. Leverage scores. Estimate them with a few random probe vectors (Hutchinson) instead of the exact solve with every column, as the reference package does for large models.
 4. Large models. Reuse the symbolic analysis of the sparse Cholesky factorisation (the pattern of `M` never changes), and run several chains in parallel for the effective sample size.
