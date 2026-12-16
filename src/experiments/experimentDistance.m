@@ -1,4 +1,4 @@
-function [rmse, detail] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)
+function [rmse, detail, metrics] = experimentDistance(experimentData, fluxSims, maxGrowthSims, carbonWeights, varargin)
 % experimentDistance  Distance between a model and all measured conditions, as one number.
 %
 % Combines the distance of the flux conditions (experimentData.fluxData) and of the
@@ -38,6 +38,9 @@ function [rmse, detail] = experimentDistance(experimentData, fluxSims, maxGrowth
 % detail : struct
 %     per-condition errors (rmseList of datasetRmse) in the fields fluxData and maxGrowth, for
 %     the data sets that were scored.
+% metrics : struct
+%     R2, fold error and related numbers of each scored data set (datasetMetrics) in the fields
+%     fluxData and maxGrowth, with the values as measured and simulated (not carbon-weighted).
 %
 % Notes
 % -----
@@ -59,7 +62,7 @@ function [rmse, detail] = experimentDistance(experimentData, fluxSims, maxGrowth
 %
 % See also
 % --------
-% datasetRmse, simulateConditions, loadExperimentData
+% datasetRmse, datasetMetrics, simulateConditions, loadExperimentData
 
 p = parseRAVENargs(varargin, {'penalty', 99; 'maxGrowthWeight', 1});
 penalty = p.penalty;
@@ -68,6 +71,7 @@ maxGrowthWeight = p.maxGrowthWeight;
 parts = [];
 weights = [];
 detail = struct();
+metrics = struct();
 if ~isempty(experimentData.fluxData)
     if isempty(fluxSims)
         error('experimentDistance:missingSims', ...
@@ -80,6 +84,7 @@ if ~isempty(experimentData.fluxData)
         weights(end+1) = 1;
     end
     detail.fluxData = perCond;
+    metrics.fluxData = datasetMetrics(experimentData.fluxData, fluxSims, true);
 end
 if ~isempty(experimentData.maxGrowth)
     if isempty(maxGrowthSims)
@@ -93,6 +98,7 @@ if ~isempty(experimentData.maxGrowth)
         weights(end+1) = maxGrowthWeight;
     end
     detail.maxGrowth = perCond;
+    metrics.maxGrowth = datasetMetrics(experimentData.maxGrowth, maxGrowthSims, false);
 end
 if isempty(parts)
     rmse = NaN;

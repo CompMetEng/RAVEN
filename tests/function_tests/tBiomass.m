@@ -76,6 +76,48 @@ classdef tBiomass < RavenTestCase
             testCase.verifyEqual(full(out.S(strcmp(out.mets,'h_c'), 1)), -1, 'AbsTol', 1e-9);
         end
 
+        function scaleBiomassPseudoreactionUsesTheMetaboliteName(testCase)
+            % A component name with an underscore and a product name with a space
+            [m, cfg] = tBiomass.protonToyModel();
+            m.metNames{3} = 'big protein';
+            cfg.components{1}.name = 'big_protein';
+            cfg.components{1}.metabolite_name = 'big protein';
+            out = scaleBiomassPseudoreaction(m, cfg, 'big_protein', 0.5);
+            testCase.verifyEqual(full(out.S(strcmp(out.mets,'prot_c'), 1)), 1);
+            testCase.verifyEqual(full(out.S(strcmp(out.mets,'x_c'), 1)), -0.5, 'AbsTol', 1e-9);
+        end
+
+        function scaleBiomassPseudoreactionScalesLinkedPseudoreactions(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            out = scaleBiomassPseudoreaction(m, cfg, 'backbone', 3);
+            % Substrates times 3, products unchanged; y_c has charge -1, so
+            % H+ becomes -6 in the linked pseudoreaction to keep it neutral.
+            testCase.verifyEqual(full(out.S(:,1)), [-3; 0; 1; 0; 0], 'AbsTol', 1e-9);
+            testCase.verifyEqual(full(out.S(:,2)), [0; -6; 0; -6; 1], 'AbsTol', 1e-9);
+            testCase.verifyEqual(full(sum(out.S .* out.metCharges)), [0 0], 'AbsTol', 1e-9);
+        end
+
+        function getBiomassFractionsIgnoresLinkedPseudoreactions(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.backbone, 1);
+            testCase.verifyEqual(f.total, 1);
+        end
+
+        function scaleBiomassPseudoreactionLinkedAcceptsAStructArray(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            cfg.components{1}.scale_with = [cfg.components{1}.scale_with{:}];
+            out = scaleBiomassPseudoreaction(m, cfg, 'backbone', 3);
+            testCase.verifyEqual(full(out.S(2,2)), -6, 'AbsTol', 1e-9);
+        end
+
+        function scaleBiomassPseudoreactionLinkedMissingPseudoreaction(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            cfg.components{1}.scale_with{1}.pseudoreaction_name = 'no such reaction';
+            testCase.verifyError(@() scaleBiomassPseudoreaction(m, cfg, 'backbone', 3), ...
+                'scaleBiomassPseudoreaction:missingPseudoreaction');
+        end
+
         function scaleBiomassPseudoreactionRefusesMissingProton(testCase)
             [m, cfg] = tBiomass.protonToyModel();
             cfg.proton_met = 'nohydrogen_c';
@@ -258,6 +300,34 @@ classdef tBiomass < RavenTestCase
                 'pseudoreaction_name','protein pseudoreaction','mass_strategy','grams'), ...
                 struct('name','DNA', ...
                 'pseudoreaction_name','DNA pseudoreaction','mass_strategy','grams')};
+        end
+
+        function [m, cfg] = linkedToyModel()
+            % Component 'backbone' (R1: x_c -> lipid backbone, 1 g/gDW) with a linked
+            % pseudoreaction R2: 2 y_c + 2 h_c -> lipid chain. y_c has charge -1.
+            m = struct();
+            m.id        = 'toy';
+            m.rxns      = {'R1';'R2'};
+            m.rxnNames  = {'backbone pseudoreaction';'chain pseudoreaction'};
+            m.mets      = {'x_c';'y_c';'bb_c';'h_c';'ch_c'};
+            m.metNames  = {'x';'y';'lipid backbone';'H+';'lipid chain'};
+            m.metComps  = ones(5,1);
+            m.metCharges= [0;-1;0;1;0];
+            m.comps     = {'c'};
+            m.compNames = {'cytosol'};
+            m.S         = sparse([-1 0; 0 -2; 1 0; 0 -2; 0 1]);
+            m.lb = [0;0]; m.ub = [1000;1000]; m.rev = [0;0]; m.c = [1;0]; m.b = zeros(5,1);
+            m.grRules = {'';''}; m.genes = {}; m.rxnGeneMat = sparse(2,0);
+
+            cfg = struct();
+            cfg.biomass_rxn = 'R1';
+            cfg.proton_met  = 'h_c';
+            cfg.components  = {struct('name','backbone', ...
+                'pseudoreaction_name','backbone pseudoreaction', ...
+                'mass_strategy','grams', ...
+                'metabolite_name','lipid backbone', ...
+                'scale_with',{{struct('pseudoreaction_name','chain pseudoreaction', ...
+                                      'metabolite_name','lipid chain')}})};
         end
 
         function [m, cfg] = protonToyModel()

@@ -32,6 +32,15 @@ function fractions = getBiomassFractions(model, biomassConfig)
 %         pseudoreaction.
 %       - mass_strategy : 'mw', 'mw_minus_2h', 'mw_minus_water' or
 %         'grams' (see Notes).
+%       - metabolite_name : (optional) name of the metabolite that the
+%         pseudoreaction produces, if it is not the component name (for
+%         example 'lipid backbone' for the component lipid_backbone). Used
+%         by scaleBiomassPseudoreaction.
+%       - scale_with : (optional) pseudoreactions that
+%         scaleBiomassPseudoreaction rescales together with this one, but
+%         that do not count in the mass fractions: a struct array (or cell
+%         array of structs) with the fields pseudoreaction_name and
+%         metabolite_name (the produced metabolite).
 %
 % Returns
 % -------
