@@ -232,6 +232,20 @@ classdef tIO < RavenTestCase
             testCase.verifyFalse(isfield(m2, 'metDeltaG'));
         end
 
+        function exportModelWithUnequalSubsystemCounts(testCase)
+            % Reactions with different numbers of subsystems (row cells)
+            % must export to SBML and keep their subsystems.
+            m = testCase.model;
+            m.subSystems = repmat({{'S1'}}, numel(m.rxns), 1);
+            m.subSystems{1} = {'S1','S2'};
+            f = [tempname '.xml'];
+            testCase.addTeardown(@() delete(f));
+            evalc('exportModel(m, f);');
+            evalc('m2 = importModel(f);');
+            testCase.verifyEqual(sort(m2.subSystems{1}(:)), {'S1';'S2'});
+            testCase.verifyEqual(m2.subSystems{2}(:), {'S1'});
+        end
+
         function exportToExcelFormatWritesFile(testCase)
             f = [tempname '.xlsx'];
             testCase.addTeardown(@() delete(f));
