@@ -1,0 +1,553 @@
+function [solutions, info] = sampleCRHMC(model, varargin)
+% sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.
+%
+% Draws near-uniform flux vectors from the flux polytope
+% {v : S*v = 0, lb <= v <= ub}, using Constrained Riemannian Hamiltonian
+% Monte Carlo (Kook, Lee, Narayanan and Shen 2022, NeurIPS, arXiv:2209.04190)
+% as implemented in the MATLAB package PolytopeSampler (Chen et al. 2023,
+% https://github.com/ConstrainedSampler/PolytopeSamplerMatlab, GPL-3.0),
+% which is included in src/external/PolytopeSampler with the changes listed in
+% its README. The chain moves in the subspace S*v = 0 with the Hessian of the
+% logarithmic barrier of the bounds as Riemannian metric, so the step shrinks
+% near a bound and stretches along the long directions of the polytope. The
+% package removes reactions that are fixed by the stoichiometry and the bounds
+% with an interior-point method, tunes the step size and the regularisation
+% while it samples, and stops when the effective sample size reaches nSamples,
+% so the returned columns are close to independent. The method needs neither
+% rounding nor a nullspace basis and works with the sparse stoichiometric
+% matrix, which makes it suited to large and ill-conditioned polytopes such as
+% enzyme-constrained models.
+%
+% Constraints to condition on (for example a biomass lower bound or measured
+% exchange fluxes) are set on the model before the call.
+%
+% Reactions whose flux range is below minFluxWidth (default 1e-6) are fixed
+% before sampling, unless fixing them takes range away from a reaction that is
+% wider than minFluxWidth. A reaction with a range of almost zero slows the
+% sampler down when it is sampled exactly. On yeast-GEM, 17 reactions have a
+% range between 1e-9 and 1e-6 and are coupled to 170 wider reactions (growth
+% among them, with a range of 0.08) through coefficients of about 1e-6. 300
+% steps of the sampler took 13 to 19 s with them free and 3 s with them fixed,
+% but fixing them fixed the 170 wider reactions as well (growth was then
+% sampled as 0).
+% A reaction that is blocked (range below 1e-9) is fixed at once. A
+% reaction with a small range above that is fixed to the end of its range
+% nearest to zero only after a second flux variability analysis of the wider
+% reactions shows that none of them loses range. A reaction that is coupled to
+% a wider one (for example an enzyme usage that is 1e-7 times the flux through
+% its reaction) stays free and is sampled exactly (info.thinFreeRxns). The
+% ranges come from flux variability analysis, which takes two LPs per
+% reaction; pass fluxBounds from an earlier run (info.fluxBounds) to skip the
+% first analysis (the second one still runs when such reactions exist).
+%
+% Parameters
+% ----------
+% model : struct
+%     a model structure. Every reaction must have a finite range, either from
+%     its own bounds or implied by the other constraints.
+%
+% Name-Value Arguments
+% --------------------
+% nSamples : double
+%     number of flux vectors to return, a positive integer (default 1000). The sampler runs until
+%     the estimated effective sample size of every coordinate reaches this
+%     number. The draws that it keeps can be a few percent fewer than
+%     nSamples (info.nSamplesDrawn); at most nSamples columns are returned.
+% seed : double
+%     random seed for reproducibility, a non-negative integer below 2^32
+%     (default: a new seed from the clock and the process, so that runs
+%     differ also between MATLAB sessions; it is returned in info.seed). The
+%     global random stream of the caller is neither used nor changed. The chains
+%     of several workers use independent random streams of this seed. The same
+%     seed gives the same samples only with the same solver files (see the
+%     README of the package).
+% maxTime : double
+%     longest run time of the sampler in seconds (default 3600). If the
+%     effective sample size has not reached nSamples by then, the samples drawn
+%     so far are returned with a warning.
+% nWorkers : double
+%     number of parallel chains of the sampler (default 1). The returned
+%     samples come from all chains. Requires the MATLAB Parallel Computing
+%     Toolbox.
+% minFluxWidth : double
+%     reactions whose flux range (from flux variability analysis) is below
+%     this value are fixed before sampling if that takes no range away from a
+%     wider reaction (see above); a finite non-negative number (default 1e-6).
+%     0 samples the exact polytope, which can be slower when some reactions
+%     have a very small range.
+% fluxBounds : double
+%     nRxns-by-2 matrix of the minimal and maximal flux of every reaction (as
+%     returned by getAllowedBounds, or in info.fluxBounds of an earlier call
+%     with the same constraints; no lower value above its upper value).
+%     Default: calculated with getAllowedBounds when minFluxWidth is above 0.
+% solverThreshold : double
+%     the sampler recomputes a lane of its linear algebra in double-double
+%     precision when the accuracy estimate of the double precision result is
+%     above this value (default 1e-2). A larger value is faster and less
+%     accurate.
+% solverBuild : char
+%     which compiled solver to use: 'auto' (default), 'openmp' or 'serial'.
+%     'openmp' runs the double-double lanes in parallel threads and is
+%     available for Linux. 'serial' is available on every platform. 'auto'
+%     takes 'openmp' where it is available and 'serial' otherwise. Both give
+%     the same numbers bit by bit. The files come from the toolbox-assets
+%     repository (see downloadPolytopeSolver).
+% threads : double
+%     number of threads of the 'openmp' solver build (at most 4, the number of
+%     lanes of the solver). Default: maxNumCompThreads for one worker and 1
+%     for several workers. Ignored by the 'serial' build.
+% maxStep : double
+%     largest number of steps of the sampler (default Inf), for runs of fixed
+%     length.
+% runParallel : logical
+%     run the flux variability analysis of minFluxWidth in parallel (default
+%     true; requires the MATLAB Parallel Computing Toolbox, without it the
+%     analysis runs serially).
+%
+% Returns
+% -------
+% solutions : double
+%     nRxns-by-nSamples matrix of flux vectors.
+% info : struct
+%     nSamplesDrawn (columns drawn before truncation to nSamples), prepareTime,
+%     sampleTime (summed over the workers) and fvaTime in seconds,
+%     nDimensions (dimension of the polytope after the removal of fixed
+%     reactions), rhat (split R-hat of every reaction over the chains, each
+%     chain cut in two halves; below 1.01 means the chains agree), rhatMax
+%     (its maximum), ess (smallest effective sample size over the coordinates
+%     of the reduced polytope, for each chain after thinning), nDraws (draws of each chain before
+%     truncation to nSamples), terminate (1 if the effective sample size was
+%     reached, 2 for maxTime, maxStep or the memory limit, 3 if the step size
+%     became too small, negative if another worker stopped) and
+%     terminateReason ('samples', 'maxTime', 'maxStep', 'memory', 'stepSize' or
+%     'other worker') of each chain, fixedRxns (indices of the reactions
+%     fixed because of minFluxWidth), thinFreeRxns (reactions with a range
+%     below minFluxWidth that stay free because they are coupled to a wider
+%     reaction), fluxBounds (the flux ranges used, empty if minFluxWidth is 0
+%     and none were given), seed (the seed of the sampler), solverBuild
+%     ('openmp' or 'serial') and threads (threads used by the solver).
+%
+% Notes
+% -----
+% The PolytopeSampler code is on the MATLAB path only while this function
+% runs. The sampler needs its compiled mex solver (a sparse Cholesky
+% factorisation); there is no MATLAB version of it. The files are downloaded
+% on first use (downloadPolytopeSolver). If there is no bundle for the platform
+% (Intel macOS, Linux on ARM) or it cannot be downloaded, the function stops
+% with an error that names the cause. Point the environment variable
+% RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle to use files that you
+% have, or compile the solver with RHMC_compile_all (in
+% src/external/PolytopeSampler/resources/code/solver, with a C++ compiler set
+% up for mex); the files compiled into src/external/PolytopeSampler/resources/bin
+% are found by the sampler.
+%
+% The sampler warns if it stopped before nSamples effective samples were
+% reached, if the samples violate a constraint, or if a variable is unbounded
+% (sample:terminate, sample:residual and Polytope:Unbounded). It errors if
+% the model has no feasible flux distribution.
+%
+% Recommended run configuration, from timings on yeast-GEM and an enzyme
+% constrained yeast model. A chain is serial in its main loop; the solver
+% threads speed up only the double-double part. For many chains, run
+% independent chains with one core each (for example one MATLAB process or job
+% per chain with 'threads', 1, or 'nWorkers' with one core per worker) and
+% combine the draws; this gives the most effective samples per core-second. To
+% get one long chain on a large model (several thousand reactions) quickly,
+% use the 'openmp' build with up to 4 threads on 4 cores. Do not ask for more
+% threads or workers than cores: oversubscribed cores slow every chain down.
+% Check info.rhatMax (below 1.01) and info.terminateReason ('samples').
+%
+% Examples
+% --------
+%     solutions = sampleCRHMC(model, 1000, 1);
+%     solutions = randomSampling(model, 1000, 'method', 'crhmc', 'seed', 1);
+%     % exact polytope, reuse of flux ranges
+%     [~, info] = sampleCRHMC(model, 500, 1, 'minFluxWidth', 0);
+%     solutions = sampleCRHMC(model, 500, 2, 'fluxBounds', info.fluxBounds);
+%
+% See also
+% --------
+% randomSampling, sampleCHRR, sampleACHR, getAllowedBounds, downloadPolytopeSolver
+
+p = parseRAVENargs(varargin, {'nSamples',1000; 'seed',[]; 'maxTime',3600; 'nWorkers',1; ...
+    'minFluxWidth',1e-6; 'fluxBounds',[]; 'solverThreshold',1e-2; 'solverBuild','auto'; ...
+    'threads',[]; 'maxStep',Inf; 'runParallel',true});
+nSamples = p.nSamples;
+seed = p.seed;
+maxTime = p.maxTime;
+nWorkers = p.nWorkers;
+if isempty(nSamples); nSamples = 1000; end
+if isempty(maxTime); maxTime = 3600; end
+if isempty(nWorkers); nWorkers = 1; end
+if ~isRealScalar(nSamples) || ~isfinite(nSamples) || nSamples < 1 || nSamples ~= floor(nSamples)
+    error('RAVEN:badInput', 'sampleCRHMC: nSamples must be a positive integer.');
+end
+if ~isempty(seed) && ~(isRealScalar(seed) && seed >= 0 && seed == floor(seed) && seed < 2^32)
+    error('RAVEN:badInput', 'sampleCRHMC: the seed must be a non-negative integer below 2^32.');
+end
+if ~isRealScalar(maxTime) || ~(maxTime > 0)
+    error('RAVEN:badInput', 'sampleCRHMC: maxTime must be a positive number of seconds.');
+end
+if ~isRealScalar(nWorkers) || ~(nWorkers >= 1) || (nWorkers ~= floor(nWorkers))
+    error('RAVEN:badInput', 'sampleCRHMC: nWorkers must be a positive integer.');
+end
+if ~isRealScalar(p.maxStep) || ~(p.maxStep >= 1)
+    error('RAVEN:badInput', 'sampleCRHMC: maxStep must be a number of at least 1 (Inf for no limit).');
+end
+if ~isempty(p.threads) && (~isRealScalar(p.threads) || ~isfinite(p.threads) || p.threads < 1)
+    error('RAVEN:badInput', 'sampleCRHMC: threads must be a finite number of at least 1.');
+end
+if ~isRealScalar(p.minFluxWidth) || ~isfinite(p.minFluxWidth) || p.minFluxWidth < 0
+    error('RAVEN:badInput', 'sampleCRHMC: minFluxWidth must be a finite non-negative number.');
+end
+if ~isRealScalar(p.solverThreshold) || ~(p.solverThreshold >= 0)
+    error('RAVEN:badInput', 'sampleCRHMC: solverThreshold must be a non-negative number.');
+end
+if ~((islogical(p.runParallel) || isnumeric(p.runParallel)) && isscalar(p.runParallel) && ismember(p.runParallel, [0 1]))
+    error('RAVEN:badInput', 'sampleCRHMC: runParallel must be true or false.');
+end
+if ~(ischar(p.solverBuild) || (isstring(p.solverBuild) && isscalar(p.solverBuild))) || ...
+        ~ismember(char(p.solverBuild), {'auto', 'openmp', 'serial'})
+    error('RAVEN:badInput', 'sampleCRHMC: solverBuild must be ''auto'', ''openmp'' or ''serial''.');
+end
+solverBuild = char(p.solverBuild);
+
+nRxns = numel(model.rxns);
+if any(model.lb > model.ub)
+    error('RAVEN:badInput', 'sampleCRHMC: some reactions have a lower bound above the upper bound.');
+end
+if any(~isfinite(model.lb) | ~isfinite(model.ub))
+    error('RAVEN:sampling', ['sampleCRHMC: every reaction needs finite lower and upper bounds. ' ...
+        'Set the unbounded reactions to the largest flux that is possible.']);
+end
+fluxBounds = p.fluxBounds;
+if ~isempty(fluxBounds)
+    if ~isnumeric(fluxBounds) || ~isequal(size(fluxBounds), [nRxns 2]) || any(~isfinite(fluxBounds(:)))
+        error('RAVEN:badInput', 'sampleCRHMC: fluxBounds must be a finite nRxns-by-2 matrix.');
+    end
+    if any(fluxBounds(:, 1) > fluxBounds(:, 2))
+        error('RAVEN:badInput', 'sampleCRHMC: fluxBounds has reactions with a minimal flux above the maximal flux.');
+    end
+end
+
+% the sampler works with S*v = 0; a right-hand side of the mass balances is not used
+lpModel = model;
+if isfield(model, 'b') && any(model.b(:) ~= 0)
+    warning('RAVEN:sampling', 'sampleCRHMC: model.b is not zero. The sampler uses S*v = 0 and ignores model.b.');
+end
+lpModel.b = zeros(size(model.S, 1), 1);
+lpModel.c = zeros(nRxns, 1);
+
+% a feasible flux distribution; the sampler would fail without a clear message
+sol = solveLP(lpModel);
+if isempty(sol.f) || isempty(sol.x) || sol.stat < 0
+    error('RAVEN:sampling', 'sampleCRHMC: the model has no feasible flux distribution with its bounds.');
+end
+
+% fix the reactions with a range below minFluxWidth
+lb = model.lb(:);
+ub = model.ub(:);
+fixedRxns = zeros(0, 1);
+thinFreeRxns = zeros(0, 1);
+fvaTime = 0;
+if p.minFluxWidth > 0
+    if isempty(fluxBounds)
+        t = tic;
+        [minFlux, maxFlux] = getAllowedBounds(lpModel, 'runParallel', p.runParallel);
+        fvaTime = toc(t);
+        fluxBounds = [minFlux(:), maxFlux(:)];
+        if any(~isfinite(fluxBounds(:)))
+            error('RAVEN:sampling', 'sampleCRHMC: the flux ranges of some reactions could not be calculated.');
+        end
+    end
+    [lb, ub, fixedRxns, thinFreeRxns] = fixThinReactions(lpModel, fluxBounds, p.minFluxWidth, p.runParallel);
+end
+
+% Polytope code lives in a folder that genpath skips, so that its generic
+% function names (sample, integrate, ...) do not enter the user's path.
+root = fullfile(findRAVENroot(), 'src', 'external', 'PolytopeSampler', 'resources');
+binRoot = fullfile(root, 'bin');
+[binDir, build, noSolverReason] = selectSolver(solverBuild);
+oldPath = path;
+restorePath = onCleanup(@() path(oldPath));
+addpath(genpath(fullfile(root, 'code')));
+if isfolder(binRoot)
+    addpath(binRoot);
+end
+if ~isempty(binDir)
+    addpath(binDir);
+end
+checkSolver(binDir, noSolverReason);
+
+threads = p.threads;
+if isempty(threads)
+    if nWorkers == 1
+        threads = maxNumCompThreads;
+    else
+        threads = 1;
+    end
+end
+threads = max(1, min(4, floor(threads)));
+if ~strcmp(build, 'openmp')
+    threads = 1;
+end
+if nWorkers > 1 && threads > 1
+    warning('RAVEN:sampling', ['sampleCRHMC: every one of the %d workers opens %d solver threads. ' ...
+        'Keep nWorkers*threads at or below the number of cores.'], nWorkers, threads);
+end
+
+problem = struct('Aeq', sparse(model.S), 'beq', zeros(size(model.S, 1), 1), ...
+    'lb', lb, 'ub', ub);
+opts = default_options();
+opts.seed = seed;
+opts.maxTime = maxTime;
+opts.maxStep = p.maxStep;
+opts.nWorkers = nWorkers;
+opts.solverThreshold = p.solverThreshold;
+opts.threads = threads;
+opts.module = setdiff(opts.module, {'ProgressBar'}, 'stable');
+if nWorkers ~= 1 && isempty(ver('parallel'))
+    warning('RAVEN:sampling', ['sampleCRHMC: the Parallel Computing Toolbox is not available, ' ...
+        'so the sampler runs one chain instead of %d.'], nWorkers);
+end
+
+try
+    out = sample(problem, nSamples, opts);
+catch err
+    error('RAVEN:sampling', 'sampleCRHMC: the sampler failed: %s', err.message);
+end
+
+drawn = size(out.samples, 2);
+reasons = cellstr(out.terminateReason);
+solutions = out.samples(:, 1:min(nSamples, drawn));
+
+info = struct();
+info.nSamplesDrawn = drawn;
+info.prepareTime = out.prepareTime;
+info.sampleTime = out.sampleTime;
+info.fvaTime = fvaTime;
+info.nDimensions = size(out.problem.T, 2);
+if isfield(out, 'summary')
+    info.rhat = out.summary.r_hat(:);
+else
+    info.rhat = ones(nRxns, 1);
+end
+info.rhatMax = max(info.rhat);
+if isfield(out, 'ess')
+    info.ess = out.ess;
+else
+    info.ess = [];
+end
+info.nDraws = out.nDraws;
+info.terminate = out.terminate;
+info.terminateReason = reasons(:)';
+info.fixedRxns = fixedRxns;
+info.thinFreeRxns = thinFreeRxns;
+if isfield(out, 'opts') && isfield(out.opts, 'seed')
+    info.seed = out.opts.seed;
+else
+    info.seed = seed;
+end
+info.fluxBounds = fluxBounds;
+info.solverBuild = build;
+info.threads = threads;
+end
+
+function tf = isRealScalar(x)
+tf = isnumeric(x) && isscalar(x) && isreal(x);
+end
+
+function [binDir, build, reason] = selectSolver(solverBuild)
+% The folder with the mex files of the requested build, and the build. An
+% empty folder means that there are no downloaded or given files; reason says
+% why (the files that were compiled into resources/bin can still be used).
+persistent lastDir
+binDir = '';
+reason = '';
+build = 'serial';
+switch solverBuild
+    case 'openmp'
+        [binDir, reason] = downloadPolytopeSolver('openmp');
+        if isempty(binDir)
+            error('RAVEN:sampling', ['sampleCRHMC: the OpenMP build of the solver is not available: %s. ' ...
+                'Use ''solverBuild'', ''serial'' or ''auto''.'], reason);
+        end
+        build = 'openmp';
+    case 'auto'
+        if isunix && ~ismac
+            binDir = downloadPolytopeSolver('openmp', true);
+        end
+        if ~isempty(binDir)
+            build = 'openmp';
+        else
+            [binDir, reason] = downloadPolytopeSolver('serial');
+        end
+    case 'serial'
+        [binDir, reason] = downloadPolytopeSolver('serial');
+end
+% a mex file that is loaded stays in use until it is cleared, also when the path changes
+if ~strcmp(lastDir, binDir)
+    names = {'cpuInfo'};
+    for k = [0 1 4]
+        for suffix = {'', 'SSE', 'arm', 'native'}
+            names{end+1} = sprintf('PackedChol%d%s', k, suffix{1}); %#ok<AGROW>
+        end
+    end
+    clear(names{:});
+    lastDir = binDir;
+end
+end
+
+function checkSolver(binDir, reason)
+% Stop with a message that names the cause if the compiled solver is missing
+% or cannot be loaded (the sampler would otherwise fail with an error about a
+% missing function). The code of the sampler is on the path here.
+found = ~isempty(binDir);
+if ~found
+    for name = {'PackedChol0', 'PackedChol0SSE', 'PackedChol0native', 'PackedChol0arm'}
+        found = found || exist(name{1}, 'file') == 3;
+    end
+end
+if ~found
+    reason = regexprep(reason, '[.\s]+$', '');
+    if isempty(reason)
+        reason = 'no solver files were found';
+    end
+    error('RAVEN:sampling', ['sampleCRHMC: the compiled solver of the PolytopeSampler is not available: %s. ' ...
+        'Set the environment variable RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle for this platform, ' ...
+        'or compile the solver with RHMC_compile_all (see the help of sampleCRHMC).'], reason);
+end
+try
+    solver = str2func(MexSolver.solverName(0));
+    uid = solver('init', uint64(1), speye(3));
+    solver('delete', uid);
+catch ME
+    where = binDir;
+    if isempty(where)
+        where = 'src/external/PolytopeSampler/resources/bin';
+    end
+    error('RAVEN:sampling', ['sampleCRHMC: the compiled solver of the PolytopeSampler in %s cannot be loaded: %s. ' ...
+        'The files need a matching platform, a recent libstdc++ (GCC 11 or newer on Linux) and glibc 2.29 or newer.'], ...
+        where, strrep(ME.message, newline, ' '));
+end
+end
+
+function [lb, ub, fixedRxns, thinFree] = fixThinReactions(model, fb, minFluxWidth, runParallel)
+% Fix the reactions whose flux range is below minFluxWidth, as far as that takes
+% no range away from a reaction that is wider.
+%
+% A reaction with a range below 1e-9 is blocked and is fixed. A reaction with a
+% range between that and minFluxWidth is fixed to the end of its range nearest to
+% zero (one feasible flux distribution gives consistent values), but only if a
+% flux variability analysis of the wider reactions with it fixed shows that none
+% of them loses range; a reaction that is coupled to a wider one through a small
+% stoichiometric ratio would take its range with it. The analysis stops at the
+% first batch of wider reactions in which one loses range (the narrowest ones and
+% the suspects come first). The reactions that cause a loss are found by splitting
+% the set in halves, and the set that is left is checked over all wider reactions.
+% Reactions that are freed give a larger polytope, so a wider reaction that keeps
+% its range with a set fixed keeps it with a part of the set.
+n = numel(model.rxns);
+lb0 = model.lb(:);
+ub0 = model.ub(:);
+w = fb(:, 2) - fb(:, 1);
+thin = (w < minFluxWidth) & (ub0 > lb0);
+blockedWidth = min(1e-9, minFluxWidth);
+blocked = find(thin & w < blockedWidth);
+cand = find(thin & w >= blockedWidth);
+wide = find((w >= minFluxWidth) & (ub0 > lb0));
+[~, ix] = sort(w(wide));
+wide = wide(ix);                % narrowest first: the most likely to be affected
+nQuick = 25;
+accepted = cand;
+if ~isempty(cand)
+    suspects = zeros(0, 1);     % wider reactions known to lose range with some set
+    for iter = 1:6
+        order = [suspects; wide(~ismember(wide, suspects))];
+        lost = rangeLost(blocked, accepted, order, nQuick);
+        if isempty(lost)
+            break
+        end
+        if isempty(accepted)
+            blocked = zeros(0, 1);   % the blocked reactions themselves take range away
+            break
+        end
+        suspects = [lost; suspects(~ismember(suspects, lost))];
+        resolved = resolve(accepted, suspects);
+        if isequal(resolved, accepted) || iter == 6
+            resolved = zeros(0, 1);     % the effects of the parts add up: leave all of them free
+        end
+        accepted = resolved;
+    end
+end
+fixedRxns = sort([blocked; accepted]);
+thinFree = cand(~ismember(cand, accepted));
+[lb, ub] = pin(fixedRxns);
+
+    function [lbf, ubf] = pin(idx)
+        % fix the reactions idx to the end of their range nearest to zero in one feasible flux distribution
+        lbf = lb0;
+        ubf = ub0;
+        if isempty(idx)
+            return
+        end
+        m = model;
+        m.c = zeros(n, 1);
+        m.c(idx) = -(1 - 2*(sum(fb(idx, :), 2) < 0));
+        s1 = solveLP(m);
+        if isempty(s1.x)
+            m.c(:) = 0;
+            s1 = solveLP(m);
+        end
+        v = min(max(s1.x(idx), lb0(idx)), ub0(idx));
+        lbf(idx) = v;
+        ubf(idx) = v;
+    end
+
+    function lostIdx = rangeLost(set1, set2, check, quick)
+        % The reactions of check (in this order) that lose range when set1 and set2 are
+        % fixed: those among the first quick reactions if there are any, else all.
+        lostIdx = zeros(0, 1);
+        if isempty(check)
+            return
+        end
+        [lbf, ubf] = pin([set1; set2]);
+        m = model;
+        m.lb = lbf;
+        m.ub = ubf;
+        for part = {1:min(quick, numel(check)), quick+1:numel(check)}
+            idx = check(part{1});
+            if isempty(idx)
+                continue
+            end
+            [mn, mx] = getAllowedBounds(m, 'rxns', idx, 'runParallel', runParallel && numel(idx) > 10);
+            loss = w(idx) - (mx(:) - mn(:));
+            loss(~isfinite(loss)) = Inf;
+            hit = loss > 1e-3*w(idx) + 0.1*minFluxWidth;
+            if any(hit)
+                [~, k] = sort(loss(hit), 'descend');
+                hitIdx = idx(hit);
+                lostIdx = hitIdx(k);
+                return
+            end
+        end
+    end
+
+    function acc = resolve(set2, check)
+        % the reactions of set2 (which lose range together) that can be fixed, tested
+        % on the reactions of check
+        if isscalar(set2)
+            acc = zeros(0, 1);
+            return
+        end
+        half = floor(numel(set2)/2);
+        acc = zeros(0, 1);
+        for part = {set2(1:half), set2(half+1:end)}
+            if isempty(rangeLost(blocked, part{1}, check, 10))
+                acc = [acc; part{1}]; %#ok<AGROW>
+            else
+                acc = [acc; resolve(part{1}, check)]; %#ok<AGROW>
+            end
+        end
+    end
+end
