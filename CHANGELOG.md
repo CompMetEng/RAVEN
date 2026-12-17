@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Lipids
+
+* `readLipidConfig` reads the `lipids:` section of a `config.yml` and the tables beside it, and `readLipidProfile` reads the `lipid_conversion:` section. They are the first functions of the conversion between pooled and SLIME lipid models, after raven-toolbox's `lipids` package.
+
+### Model I/O
+
+* `parseYAML` reads a sequence of mappings written as `- key: value`, with the further keys of the item indented under the first one (was: the item was read as the text `key: value`).
+
 ### Annotation
 
 * `assignSBOterms` also assigns SBO:0000243 (Gene) to the genes, as yeast-GEM's `addSBOterms` did. Existing gene SBO terms are kept. Use `struct('assignGenes', false)` to leave the genes as they are.
