@@ -10,6 +10,7 @@
 ### Biomass
 
 * A biomass component can have the optional fields `metabolite_name` (the name of the metabolite its pseudoreaction produces, if it is not the component name) and `scale_with` (pseudoreactions that `scaleBiomassPseudoreaction`, and so `scaleBiomassFraction`, rescale by the same factor but that do not count in the mass fractions, such as the lipid chain next to the lipid backbone).
+* The biomass layout struct can have the optional field `metabolite_mass` (a struct array of `id` and `mass` in g/mol). `getBiomassFractions`, and so `scaleBiomassFraction`, use it instead of the mass from the formula, for metabolites such as a lipid class with R groups, whose formula gives no mass.
 
 ### Breaking changes
 
