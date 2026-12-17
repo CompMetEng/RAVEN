@@ -1,5 +1,5 @@
 classdef tSampling < RavenTestCase
-% tSampling  Tests for the MCMC flux samplers (CHRR, ACHR, MVE) dispatched
+% tSampling  Tests for the MCMC flux samplers (CRHMC, CHRR, ACHR, MVE) dispatched
 % through randomSampling.
 %
 %   The maximum-volume ellipsoid solver is the numerical crux of CHRR, so it is
@@ -165,9 +165,9 @@ classdef tSampling < RavenTestCase
             % fractions of moving steps are 0.99 and 0.96; without one of these
             % three, they drop to 0.6 or below at one of the two noise levels.
             m = testCase.model;
-            evalc('warmup = sampleWarmupPoints(m, ''runParallel'', false);');
             s = rng; testCase.addTeardown(@() rng(s));
             rng(3);
+            evalc('warmup = sampleWarmupPoints(m, ''runParallel'', false);');
             noise = randn(size(warmup));
             sols = sampleACHR(m, 300, 20, warmup + 1e-9*noise, 1);
             testCase.verifyGreaterThan(mean(any(diff(sols, 1, 2) ~= 0, 1)), 0.97);
@@ -276,6 +276,459 @@ classdef tSampling < RavenTestCase
             testCase.verifyNotEqual(s1, s2);
         end
 
+        % ---- CRHMC --------------------------------------------------------
+
+        function sampleCRHMCReturnsSteadyStateWithinBounds(testCase)
+            evalc('[sols, sInfo] = sampleCRHMC(testCase.model, 20, 1, ''runParallel'', false);');
+            nRxns = numel(testCase.model.rxns);
+            testCase.verifyEqual(size(sols, 1), nRxns);
+            testCase.verifyGreaterThan(sInfo.nDimensions, 0);
+            resid = testCase.model.S * sols;
+            testCase.verifyLessThan(max(abs(resid(:))), 1e-6);
+            testCase.verifyGreaterThanOrEqual(min(sols, [], 2), testCase.model.lb - 1e-6);
+            testCase.verifyLessThanOrEqual(max(sols, [], 2), testCase.model.ub + 1e-6);
+        end
+
+        function sampleCRHMCIsUniformOnKnownPolytope(testCase)
+            % R1 and R2 are uniform on [0,6]^2 cut by R1+R2 <= 10 (EX_in).
+            % The exact mean of R1 is 2.862 and its standard deviation 1.681.
+            m = tSampling.parallelModel();
+            evalc('sols = sampleCRHMC(m, 3000, 4, ''runParallel'', false);');
+            testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.2);
+            testCase.verifyEqual(std(sols(2, :)), 1.681, 'AbsTol', 0.12);
+            testCase.verifyEqual(corr(sols(2, :)', sols(3, :)'), -0.119, 'AbsTol', 0.12);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+        end
+
+        function sampleCRHMCHandlesFixedReaction(testCase)
+            m = tSampling.fixedReactionModel();
+            evalc('sols = sampleCRHMC(m, 200, 1, ''runParallel'', false);');
+            testCase.verifyEqual(sols([3 5], :), 700*ones(2, size(sols, 2)), 'AbsTol', 1e-5);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+            testCase.verifyGreaterThan(std(sols(2, :)), 1);
+        end
+
+        function sampleCRHMCReturnsTerminationAndDiagnostics(testCase)
+            m = tSampling.parallelModel();
+            evalc('[sols, sInfo] = sampleCRHMC(m, 1000, 3, ''runParallel'', false);');
+            % the sampler stops when the estimated effective sample size reaches
+            % 1000, so the number of draws can be a few percent below it
+            testCase.verifyEqual(size(sols, 1), 4);
+            testCase.verifyGreaterThan(size(sols, 2), 800);
+            testCase.verifyEqual(sInfo.terminate, 1);
+            testCase.verifyEqual(sInfo.terminateReason, {'samples'});
+            testCase.verifyEqual(numel(sInfo.ess), numel(sInfo.nDraws));
+            testCase.verifyGreaterThan(sum(sInfo.ess), 800);
+            testCase.verifySize(sInfo.rhat, [4 1]);
+            testCase.verifyEqual(sInfo.rhatMax, max(sInfo.rhat));
+            testCase.verifyLessThan(sInfo.rhatMax, 1.05);
+            testCase.verifyEqual(sInfo.nSamplesDrawn, sum(sInfo.nDraws));
+            testCase.verifyEqual(size(sols, 2), min(1000, sum(sInfo.nDraws)));
+            testCase.verifyTrue(ismember(sInfo.solverBuild, {'serial', 'openmp'}));
+        end
+
+        function sampleCRHMCWarnsWhenItStopsEarly(testCase)
+            m = tSampling.parallelModel();
+            testCase.verifyWarning(@() sampleCRHMC(m, 100000, 1, 'maxStep', 300, 'runParallel', false), ...
+                'sample:terminate');
+            warning('off', 'sample:terminate');
+            testCase.addTeardown(@() warning('on', 'sample:terminate'));
+            [~, sInfo] = sampleCRHMC(m, 100000, 1, 'maxStep', 300, 'runParallel', false);
+            testCase.verifyEqual(sInfo.terminateReason, {'maxStep'});
+            testCase.verifyEqual(sInfo.terminate, 2);
+        end
+
+        function sampleCRHMCErrorsOnInfeasibleModel(testCase)
+            % R1 must carry at least 5, but EX_in supplies at most 1
+            m = tSampling.parallelModel();
+            m.ub(1) = 1;
+            m.lb(2) = 5;
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'runParallel', false), 'RAVEN:sampling');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'minFluxWidth', 0), 'RAVEN:sampling');
+        end
+
+        function sampleCRHMCChecksArguments(testCase)
+            m = tSampling.parallelModel();
+            testCase.verifyError(@() sampleCRHMC(m, 5, -1), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'solverBuild', 'gpu'), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'minFluxWidth', -1), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'solverThreshold', -1), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'fluxBounds', zeros(3, 2)), 'RAVEN:badInput');
+        end
+
+        function sampleCRHMCFixesReactionsWithSmallRange(testCase)
+            % TH can carry at most 1e-8; it is fixed to one value that is
+            % feasible, and the others are sampled as without it
+            m = tSampling.thinReactionModel(1e-8);
+            evalc('[sols, sInfo] = sampleCRHMC(m, 500, 2, ''runParallel'', false);');
+            testCase.verifyEqual(sInfo.fixedRxns, 5);
+            testCase.verifyEqual(max(sols(5, :)) - min(sols(5, :)), 0);
+            testCase.verifyGreaterThanOrEqual(sols(5, 1), 0);
+            testCase.verifyLessThanOrEqual(sols(5, 1), 1e-8);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+            testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.35);
+            testCase.verifySize(sInfo.fluxBounds, [5 2]);
+        end
+
+        function sampleCRHMCMinFluxWidthZeroSamplesExactPolytope(testCase)
+            % without the fix, the reaction with the range of 1e-7 moves
+            m = tSampling.thinReactionModel(1e-7);
+            evalc('[sols, sInfo] = sampleCRHMC(m, 500, 2, ''minFluxWidth'', 0, ''runParallel'', false);');
+            testCase.verifyEmpty(sInfo.fixedRxns);
+            testCase.verifyEmpty(sInfo.fluxBounds);
+            testCase.verifyGreaterThan(std(sols(5, :)), 1e-9);
+            testCase.verifyGreaterThanOrEqual(min(sols(5, :)), -1e-9);
+            testCase.verifyLessThanOrEqual(max(sols(5, :)), 1e-7 + 1e-9);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+        end
+
+        function sampleCRHMCUsesGivenFluxBounds(testCase)
+            % the given ranges replace the first flux variability analysis: TH is
+            % fixed by its given range
+            m = tSampling.thinReactionModel(1e-8);
+            [mn, mx] = getAllowedBounds(m, 'runParallel', false);
+            fb = [mn(:), mx(:)];
+            evalc('[sols, sInfo] = sampleCRHMC(m, 200, 1, ''fluxBounds'', fb, ''runParallel'', false);');
+            testCase.verifyEqual(sInfo.fvaTime, 0);
+            testCase.verifyEqual(sInfo.fixedRxns, 5);
+            testCase.verifyEqual(sInfo.fluxBounds, fb);
+            testCase.verifyEqual(max(sols(5, :)) - min(sols(5, :)), 0);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+        end
+
+        function sampleCRHMCDoesNotFixAReactionThatTheGivenRangesCallThin(testCase)
+            % ranges that make the wide R1 look thin would collapse EX_in, R2
+            % and EX_out too: R1 is not fixed
+            m = tSampling.parallelModel();
+            [mn, mx] = getAllowedBounds(m, 'runParallel', false);
+            fb = [mn(:), mx(:)];
+            fb(2, :) = [3 3 + 1e-8];
+            evalc('[sols, sInfo] = sampleCRHMC(m, 300, 1, ''fluxBounds'', fb, ''runParallel'', false);');
+            testCase.verifyEmpty(sInfo.fixedRxns);
+            testCase.verifyEqual(sInfo.thinFreeRxns, 2);
+            testCase.verifyGreaterThan(max(sols(2, :)) - min(sols(2, :)), 4);
+        end
+
+        function sampleCRHMCIsUniformOnKnownPolytopeWithEveryBuild(testCase)
+            m = tSampling.parallelModel();
+            builds = {'serial'};
+            if ~isempty(downloadPolytopeSolver('openmp', true))
+                builds{end+1} = 'openmp';
+            end
+            for b = builds
+                evalc('sols = sampleCRHMC(m, 3000, 4, ''solverBuild'', b{1}, ''runParallel'', false);');
+                testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.2, b{1});
+                testCase.verifyEqual(std(sols(2, :)), 1.681, 'AbsTol', 0.12, b{1});
+                testCase.verifyEqual(corr(sols(2, :)', sols(3, :)'), -0.119, 'AbsTol', 0.12, b{1});
+            end
+        end
+
+        function sampleCRHMCSolverBuildOption(testCase)
+            m = tSampling.parallelModel();
+            evalc('[~, sInfo] = sampleCRHMC(m, 20, 1, ''solverBuild'', ''serial'', ''runParallel'', false);');
+            testCase.verifyEqual(sInfo.solverBuild, 'serial');
+            testCase.verifyEqual(sInfo.threads, 1);
+            if isempty(downloadPolytopeSolver('openmp', true))
+                testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'solverBuild', 'openmp', 'runParallel', false), 'RAVEN:sampling');
+            else
+                evalc('[~, sInfo] = sampleCRHMC(m, 20, 1, ''solverBuild'', ''openmp'', ''threads'', 2, ''runParallel'', false);');
+                testCase.verifyEqual(sInfo.solverBuild, 'openmp');
+                testCase.verifyEqual(sInfo.threads, 2);
+                evalc('[~, sInfo] = sampleCRHMC(m, 20, 1, ''solverBuild'', ''auto'', ''runParallel'', false);');
+                testCase.verifyEqual(sInfo.solverBuild, 'openmp');
+            end
+        end
+
+        function sampleCRHMCSerialAndOpenMPGiveTheSameSamples(testCase)
+            % solverThreshold 0 puts every lane in double-double precision, which
+            % is the part that runs in threads
+            testCase.assumeNotEmpty(downloadPolytopeSolver('openmp', true), 'no OpenMP build for this platform');
+            args = {20, 5, 'maxStep', 150, 'solverThreshold', 0, 'minFluxWidth', 0, 'runParallel', false};
+            evalc('[s1, i1] = sampleCRHMC(testCase.model, args{:}, ''solverBuild'', ''serial'');');
+            evalc('[s2, i2] = sampleCRHMC(testCase.model, args{:}, ''solverBuild'', ''openmp'', ''threads'', 4);');
+            evalc('[s3, i3] = sampleCRHMC(testCase.model, args{:}, ''solverBuild'', ''openmp'', ''threads'', 2);');
+            testCase.verifyEqual(i1.solverBuild, 'serial');
+            testCase.verifyEqual(i2.threads, 4);
+            testCase.verifyEqual(s1, s2);
+            testCase.verifyEqual(s1, s3);
+            testCase.verifyEqual(i1.nDraws, i2.nDraws);
+        end
+
+        function sampleCRHMCSolverThresholdIsUsed(testCase)
+            % A threshold of 0 sends every lane of the solver to double-double
+            % precision and 1e9 none, which are different computations: the same
+            % seed gives different samples (the count of double-double
+            % factorisations is tested in tPolytopeSampler). Both are valid.
+            m = tSampling.parallelModel();
+            evalc('[s1, i1] = sampleCRHMC(m, 200, 3, ''solverThreshold'', 0, ''runParallel'', false);');
+            evalc('[s2, i2] = sampleCRHMC(m, 200, 3, ''solverThreshold'', 1e9, ''runParallel'', false);');
+            evalc('[s3, ~] = sampleCRHMC(m, 200, 3, ''solverThreshold'', 1e9, ''runParallel'', false);');
+            testCase.verifyEqual(s2, s3);
+            testCase.verifyNotEqual(s1, s2);
+            testCase.verifyLessThan(max(abs(m.S * s1), [], 'all'), 1e-6);
+            testCase.verifyLessThan(max(abs(m.S * s2), [], 'all'), 1e-6);
+            testCase.verifyEqual(i1.terminate, 1);
+            testCase.verifyEqual(i2.terminate, 1);
+        end
+
+        function sampleCRHMCWithWorkersUsesIndependentStreams(testCase)
+            testCase.assumeTrue(~isempty(ver('parallel')) && license('test', 'Distrib_Computing_Toolbox'), ...
+                'needs the Parallel Computing Toolbox');
+            m = tSampling.parallelModel();
+            try
+                evalc('[sols, sInfo] = sampleCRHMC(m, 2000, 3, ''nWorkers'', 2, ''runParallel'', false);');
+            catch err
+                testCase.assumeFail(['no parallel pool: ' err.message]);
+            end
+            testCase.addTeardown(@() delete(gcp('nocreate')));
+            testCase.verifyEqual(numel(sInfo.terminate), 2);
+            testCase.verifyEqual(numel(sInfo.terminateReason), 2);
+            % a worker that stops because another one did can have a single chain
+            testCase.verifyGreaterThanOrEqual(numel(sInfo.nDraws), 5);
+            testCase.verifyEqual(size(sols, 2), min(2000, sum(sInfo.nDraws)));
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+            testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.25);
+            % the chains of one worker are independent streams
+            n = sInfo.nDraws;
+            k = min(n(1:2));
+            testCase.verifyNotEqual(sols(2, 1:k), sols(2, n(1) + (1:k)));
+        end
+
+        function downloadPolytopeSolverUsesLocalFolder(testCase)
+            % RAVEN_POLYTOPE_SOLVER_DIR replaces the download, with unpacked files or with the bundle
+            old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
+            testCase.addTeardown(@() setenv('RAVEN_POLYTOPE_SOLVER_DIR', old));
+            d = tempname;
+            mkdir(d);
+            testCase.addTeardown(@() rmdir(d, 's'));
+            setenv('RAVEN_POLYTOPE_SOLVER_DIR', d);
+            testCase.verifyEmpty(downloadPolytopeSolver('serial', true));
+            % a folder without solver files is not used
+            mkdir(fullfile(d, 'serial'));
+            [b, reason] = downloadPolytopeSolver('serial', true);
+            testCase.verifyEmpty(b);
+            testCase.verifyTrue(contains(reason, 'no solver files'));
+            tSampling.fakeSolverFile(fullfile(d, 'serial'));
+            testCase.verifyEqual(downloadPolytopeSolver('serial'), fullfile(d, 'serial'));
+            testCase.verifyError(@() downloadPolytopeSolver('fast'), 'RAVEN:badInput');
+            if isunix && ~ismac
+                src = tempname;
+                mkdir(src);
+                testCase.addTeardown(@() rmdir(src, 's'));
+                tSampling.fakeSolverFile(src);
+                zip(fullfile(d, 'polytopesampler-openmp-f85505c-1-linux-x86_64.zip'), '*', src);
+                clear downloadPolytopeSolver
+                binDir = downloadPolytopeSolver('openmp');
+                testCase.verifyTrue(isfile(fullfile(binDir, 'VERSION')));
+                % the same process uses the same folder, a new session a new one
+                testCase.verifyEqual(downloadPolytopeSolver('openmp'), binDir);
+                clear downloadPolytopeSolver
+                binDir2 = downloadPolytopeSolver('openmp');
+                testCase.verifyNotEqual(binDir2, binDir);
+                rmdir(binDir, 's');
+                rmdir(binDir2, 's');
+            end
+        end
+
+        function downloadPolytopeSolverCorruptLocalBundleGivesEmptyAndWarning(testCase)
+            testCase.assumeTrue(isunix && ~ismac, 'the bundle name is that of Linux');
+            old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
+            testCase.addTeardown(@() setenv('RAVEN_POLYTOPE_SOLVER_DIR', old));
+            d = tempname;
+            mkdir(d);
+            testCase.addTeardown(@() rmdir(d, 's'));
+            fid = fopen(fullfile(d, 'polytopesampler-f85505c-1-linux-x86_64.zip'), 'w');
+            fwrite(fid, uint8(1:200));
+            fclose(fid);
+            setenv('RAVEN_POLYTOPE_SOLVER_DIR', d);
+            clear downloadPolytopeSolver
+            testCase.verifyWarning(@() downloadPolytopeSolver('serial'), 'RAVEN:sampling');
+            clear downloadPolytopeSolver
+            warning('off', 'RAVEN:sampling');
+            testCase.addTeardown(@() warning('on', 'RAVEN:sampling'));
+            [b, reason] = downloadPolytopeSolver('serial');
+            testCase.verifyEmpty(b);
+            testCase.verifyTrue(contains(reason, 'cannot unpack'));
+        end
+
+        function downloadPolytopeSolverIgnoresBlanksAroundTheVariable(testCase)
+            old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
+            testCase.addTeardown(@() setenv('RAVEN_POLYTOPE_SOLVER_DIR', old));
+            d = tempname;
+            mkdir(fullfile(d, 'serial'));
+            testCase.addTeardown(@() rmdir(d, 's'));
+            tSampling.fakeSolverFile(fullfile(d, 'serial'));
+            setenv('RAVEN_POLYTOPE_SOLVER_DIR', ['  ' d '  ']);
+            testCase.verifyEqual(downloadPolytopeSolver('serial', true), fullfile(d, 'serial'));
+        end
+
+        function sampleCRHMCNamesTheCauseWhenTheSolverIsMissing(testCase)
+            % a folder without any bundle: the error names the cause and the variable
+            for name = {'solverBuild', 'serial'; 'solverBuild', 'openmp'}'
+                old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
+                d = tempname;
+                mkdir(d);
+                setenv('RAVEN_POLYTOPE_SOLVER_DIR', d);
+                cleaner = onCleanup(@() tSampling.restoreSolverDir(old, d)); %#ok<NASGU>
+                root = fullfile(findRAVENroot(), 'src', 'external', 'PolytopeSampler', 'resources', 'bin');
+                testCase.assumeEmpty(dir(fullfile(root, 'PackedChol0*')), 'solver files were compiled into the RAVEN folder');
+                warning('off', 'RAVEN:sampling');
+                try
+                    sampleCRHMC(tSampling.parallelModel(), 5, 1, name{:}, 'runParallel', false);
+                    msg = '';
+                catch ME
+                    testCase.verifyEqual(ME.identifier, 'RAVEN:sampling');
+                    msg = ME.message;
+                end
+                warning('on', 'RAVEN:sampling');
+                testCase.verifyTrue(contains(msg, 'RAVEN_POLYTOPE_SOLVER_DIR'), msg);
+                testCase.verifyTrue(contains(msg, 'solver'), msg);
+                clear cleaner
+            end
+        end
+
+        function sampleCRHMCErrorsOnUnboundedPolytope(testCase)
+            m = tSampling.parallelModel();
+            m.ub(:) = Inf;
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'runParallel', false), 'RAVEN:sampling');
+        end
+
+        function sampleCRHMCDoesNotChangeThePath(testCase)
+            before = path;
+            evalc('sampleCRHMC(tSampling.parallelModel(), 10, 1, ''runParallel'', false);');
+            testCase.verifyEqual(path, before);
+            testCase.verifyEmpty(which('Hamiltonian'));
+        end
+
+        function randomSamplingCRHMCDispatch(testCase)
+            evalc('[sols, gr, sInfo] = randomSampling(testCase.model, 10, ''method'', ''crhmc'', ''seed'', 1, ''runParallel'', false);');
+            testCase.verifyEqual(size(sols, 1), numel(testCase.model.rxns));
+            testCase.verifyEmpty(gr);
+            testCase.verifyTrue(isfield(sInfo, 'rhatMax'));
+            testCase.verifyLessThan(max(abs(testCase.model.S * sols), [], 'all'), 1e-6);
+        end
+
+        function randomSamplingCRHMCDeterministic(testCase)
+            m = tSampling.parallelModel();
+            evalc('s1 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 7, ''runParallel'', false);');
+            evalc('s2 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 7, ''runParallel'', false);');
+            evalc('s3 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 8, ''runParallel'', false);');
+            testCase.verifyEqual(s1, s2);
+            testCase.verifyNotEqual(s1, s3);
+        end
+
+        function sampleCRHMCKeepsAThinReactionThatIsCoupledToAWideOne(testCase)
+            % U is 1e-7 times R1 (an enzyme usage). Its range is 6e-7, but fixing it
+            % would fix R1, which can carry up to 6: U stays free, and the
+            % thin reaction TH (no coupling) is fixed
+            m = tSampling.enzymeUsageModel(1e-7);
+            evalc('[sols, sInfo] = sampleCRHMC(m, 600, 1, ''runParallel'', false);');
+            testCase.verifyEmpty(sInfo.fixedRxns);
+            testCase.verifyEqual(sInfo.thinFreeRxns, 5);
+            testCase.verifyLessThan(min(sols(2, :)), 0.5);
+            testCase.verifyGreaterThan(max(sols(2, :)), 5.5);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+        end
+
+        function sampleCRHMCFixesOnlyTheThinReactionsThatAreNotCoupled(testCase)
+            % growth-like marginal: R1 couples to the thin reaction U, and the
+            % independent thin sink TH is fixed while U stays free
+            m = tSampling.enzymeUsageModel(1e-7);
+            m.rxns{end+1, 1} = 'TH';
+            m.rxnNames = m.rxns;
+            m.S(:, end+1) = 0;
+            m.S(1, end) = -1;
+            m.lb(end+1, 1) = 0;
+            m.ub(end+1, 1) = 1e-8;
+            m.rev(end+1, 1) = 0;
+            m.c(end+1, 1) = 0;
+            m.grRules{end+1, 1} = '';
+            m.rxnGeneMat(end+1, :) = 0;
+            evalc('[sols, sInfo] = sampleCRHMC(m, 600, 2, ''runParallel'', false);');
+            testCase.verifyEqual(sInfo.fixedRxns, 6);
+            testCase.verifyEqual(sInfo.thinFreeRxns, 5);
+            testCase.verifyEqual(max(sols(6, :)) - min(sols(6, :)), 0);
+            testCase.verifyLessThan(min(sols(2, :)), 0.5);
+            testCase.verifyGreaterThan(max(sols(2, :)), 5.5);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+        end
+
+        function sampleCRHMCFixesThinReactionsWithAnyPositionOfZero(testCase)
+            % a range above zero, below zero and across zero
+            cases = {[2, 2 + 1e-8, 1], [-2 - 1e-8, -2, -1], [-4e-7, 3e-7, 1], [-3e-7, 4e-7, 1]};
+            for k = 1:numel(cases)
+                c = cases{k};
+                m = tSampling.thinBoundsModel(c(1), c(2), c(3));
+                evalc('[sols, sInfo] = sampleCRHMC(m, 300, 1, ''runParallel'', false);');
+                testCase.verifyEqual(sInfo.fixedRxns, 5, sprintf('case %d', k));
+                testCase.verifyEmpty(sInfo.thinFreeRxns);
+                testCase.verifyEqual(max(sols(5, :)) - min(sols(5, :)), 0);
+                testCase.verifyGreaterThanOrEqual(sols(5, 1), c(1));
+                testCase.verifyLessThanOrEqual(sols(5, 1), c(2));
+                testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+                testCase.verifyLessThan(min(sols(2, :)), 1);
+                testCase.verifyGreaterThan(max(sols(2, :)), 4);
+            end
+        end
+
+        function sampleCRHMCUnseededRunsDiffer(testCase)
+            m = tSampling.parallelModel();
+            before = rng;
+            testCase.addTeardown(@() rng(before));
+            rng(2, 'twister');
+            state = rng;
+            evalc('[s1, i1] = sampleCRHMC(m, 20, [], ''runParallel'', false);');
+            evalc('[s2, i2] = sampleCRHMC(m, 20, [], ''runParallel'', false);');
+            testCase.verifyEqual(rng, state);
+            testCase.verifyNotEqual(s1, s2);
+            testCase.verifyNotEqual(i1.seed, i2.seed);
+            evalc('[s3, i3] = sampleCRHMC(m, 20, i1.seed, ''runParallel'', false);');
+            testCase.verifyEqual(s3, s1);
+        end
+
+        function sampleCRHMCChecksEveryArgument(testCase)
+            m = tSampling.parallelModel();
+            bad = {
+                {0}, {-5}, {2.5}, {NaN}, {[1 2]}, {Inf};
+                };
+            for k = 1:numel(bad)
+                testCase.verifyError(@() sampleCRHMC(m, bad{k}{1}, 1), 'RAVEN:badInput');
+            end
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'nWorkers', 0), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'nWorkers', -1), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'nWorkers', 1.5), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'nWorkers', NaN), 'RAVEN:badInput');
+            for v = {NaN, Inf, 'a', 0, [1 2]}
+                testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'threads', v{1}), 'RAVEN:badInput');
+            end
+            for v = {NaN, 0, -1, 'a'}
+                testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'maxTime', v{1}), 'RAVEN:badInput');
+            end
+            for v = {NaN, 0, 'a', 0.5}
+                testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'maxStep', v{1}), 'RAVEN:badInput');
+            end
+            for v = {Inf, -1, NaN, 'a', [1 2]}
+                testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'minFluxWidth', v{1}), 'RAVEN:badInput');
+            end
+            fb = [m.lb, m.ub];
+            fb(2, :) = [4 3];
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'fluxBounds', fb), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'fluxBounds', zeros(3, 2)), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'runParallel', 'yes'), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'runParallel', NaN), 'RAVEN:badInput');
+            m2 = m;
+            m2.lb(2) = 7;
+            testCase.verifyError(@() sampleCRHMC(m2, 5, 1), 'RAVEN:badInput');
+        end
+
+        function sampleCRHMCWarnsThatTheRightHandSideIsIgnored(testCase)
+            m = tSampling.parallelModel();
+            m.b(1) = 1;
+            testCase.verifyWarning(@() sampleCRHMC(m, 20, 1, 'runParallel', false), 'RAVEN:sampling');
+            evalc('sols = sampleCRHMC(m, 20, 1, ''runParallel'', false);');
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+        end
+
         function randomSamplingUnknownMethodErrors(testCase)
             testCase.verifyError( ...
                 @() randomSampling(testCase.model, 5, 'method', 'gibbs'), ...
@@ -332,6 +785,72 @@ classdef tSampling < RavenTestCase
             m.S(:, end+1) = 0;
             m.lb(end+1, 1) = 0;
             m.ub(end+1, 1) = 10;
+            m.rev(end+1, 1) = 0;
+            m.c(end+1, 1) = 0;
+            m.grRules{end+1, 1} = '';
+            m.rxnGeneMat(end+1, :) = 0;
+        end
+
+        function m = enzymeUsageModel(k)
+            % The parallel model plus an enzyme usage U = k*R1: R1 makes k units of
+            % the metabolite e and U (reaction 5) removes it.
+            m = tSampling.parallelModel();
+            m.mets{end+1, 1} = 'e';
+            m.metNames = m.mets;
+            m.metComps(end+1, 1) = 1;
+            m.metFormulas{end+1, 1} = 'C';
+            m.b(end+1, 1) = 0;
+            m.S(3, 2) = k;
+            m.rxns{end+1, 1} = 'U';
+            m.rxnNames = m.rxns;
+            m.S(3, 5) = -1;
+            m.lb(5, 1) = 0;
+            m.ub(5, 1) = 1000;
+            m.rev(5, 1) = 0;
+            m.c(5, 1) = 0;
+            m.grRules{5, 1} = '';
+            m.rxnGeneMat(5, :) = 0;
+        end
+
+        function m = thinBoundsModel(lb, ub, sgn)
+            % The parallel model plus a reaction TH with the given bounds that
+            % consumes (sgn = 1) or produces (sgn = -1) the metabolite a.
+            m = tSampling.parallelModel();
+            m.rxns{end+1, 1} = 'TH';
+            m.rxnNames = m.rxns;
+            m.S(:, end+1) = [-sgn; 0];
+            m.lb(end+1, 1) = lb;
+            m.ub(end+1, 1) = ub;
+            m.rev(end+1, 1) = 0;
+            m.c(end+1, 1) = 0;
+            m.grRules{end+1, 1} = '';
+            m.rxnGeneMat(end+1, :) = 0;
+        end
+
+        function fakeSolverFile(folder)
+            % files that look like the solver for the checks of downloadPolytopeSolver
+            fid = fopen(fullfile(folder, ['PackedChol0.' mexext]), 'w');
+            fclose(fid);
+            fid = fopen(fullfile(folder, 'VERSION'), 'w');
+            fprintf(fid, 'f85505c-1\n');
+            fclose(fid);
+        end
+
+        function restoreSolverDir(old, d)
+            setenv('RAVEN_POLYTOPE_SOLVER_DIR', old);
+            if isfolder(d)
+                rmdir(d, 's');
+            end
+        end
+
+        function m = thinReactionModel(range)
+            % The parallel model plus a sink TH of a that carries at most range.
+            m = tSampling.parallelModel();
+            m.rxns{end+1, 1} = 'TH';
+            m.rxnNames = m.rxns;
+            m.S(:, end+1) = [-1; 0];
+            m.lb(end+1, 1) = 0;
+            m.ub(end+1, 1) = range;
             m.rev(end+1, 1) = 0;
             m.c(end+1, 1) = 0;
             m.grRules{end+1, 1} = '';
