@@ -38,7 +38,49 @@ classdef tLipids < RavenTestCase
             pick = strcmp({config.chainAbundance.key}, '18:1') ...
                 & strcmp({config.chainAbundance.condition}, 'HIGH');
             testCase.verifyEqual(config.chainAbundance(pick).value, 0.75, 'AbsTol', 1e-15);
-            testCase.verifyEqual(numel(config.classAbundance), 2);
+            testCase.verifyEqual(numel(config.classAbundance), 4);
+        end
+
+        function setLipidCompositionMatchesPython(testCase)
+            % pooled_high.yml is the output of raven_toolbox.lipids.set_lipid_composition
+            % for the condition HIGH.
+            data = fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', 'lipids');
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            expected = readYAMLmodel(fullfile(data, 'pooled_high.yml'));
+            out = setLipidComposition(pooled, config, 'HIGH');
+            testCase.verifyEqual(full(out.S), full(expected.S), 'AbsTol', 1e-12);
+            % the lipid pseudoreaction takes mmol per gDW: abundance / (mass / 1000)
+            col = strcmp(out.rxns, 'r_0003');
+            testCase.verifyEqual(full(out.S(strcmp(out.mets, 's_0008'), col)), 1);
+            testCase.verifyLessThan(full(out.S(strcmp(out.mets, 's_0003'), col)), 0);
+        end
+
+        function setLipidCompositionDefaultsToDefaultCondition(testCase)
+            data = fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', 'lipids');
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            a = setLipidComposition(pooled, config);
+            b = setLipidComposition(pooled, config, 'REF');
+            testCase.verifyEqual(full(a.S), full(b.S));
+        end
+
+        function setLipidCompositionErrorsOnMissingCondition(testCase)
+            data = fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', 'lipids');
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            testCase.verifyError(@() setLipidComposition(pooled, config, 'NOPE'), ...
+                'chainFractions:missingAbundance');
+        end
+
+        function chainFractionsSumToOne(testCase)
+            data = fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', 'lipids');
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            f = chainFractions(config, 'HIGH');
+            testCase.verifyEqual(sum(f), 1, 'AbsTol', 1e-14);
+            % 16:0 (256.414 g/mol) at 0.25 and 18:1 (282.468 g/mol) at 0.75 g/gDW
+            molar = [0.25 / 0.256414, 0.75 / 0.282468];
+            testCase.verifyEqual(f', molar / sum(molar), 'RelTol', 1e-4);
         end
 
         function readLipidConfigErrorsWithoutSection(testCase)

@@ -4,10 +4,11 @@
 
 ### Lipids
 
-* `readLipidConfig` reads the `lipids:` section of a `config.yml` and the tables beside it, and `readLipidProfile` reads the `lipid_conversion:` section. They are the first functions of the conversion between pooled and SLIME lipid models, after raven-toolbox's `lipids` package.
+* `readLipidConfig` reads the `lipids:` section of a `config.yml` and the tables beside it, and `readLipidProfile` reads the `lipid_conversion:` section. `setLipidComposition` sets the lipid composition of a pooled model from the class and chain abundances of a condition. They are the first functions of the conversion between pooled and SLIME lipid models, after raven-toolbox's `lipids` package.
 
 ### Model I/O
 
+* `readYAMLmodel` returns an `S` matrix with one row per metabolite and one column per reaction when the last metabolite or reaction of the file has no coefficients (was: `S` ended at the last row and column that had a coefficient, so it did not match `mets` and `rxns`).
 * `parseYAML` reads a sequence of mappings written as `- key: value`, with the further keys of the item indented under the first one (was: the item was read as the text `key: value`).
 
 ### Annotation

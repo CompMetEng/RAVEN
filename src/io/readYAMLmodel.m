@@ -732,8 +732,10 @@ equations(rxnIdx,:) = '';
 rxnIdx = cell2mat(equations(:,1));
 [~,metIdx] = ismember(equations(:,2),model.mets);
 coeffs = cell2mat(equations(:,3));
-model.S=sparse(max(metIdx),max(rxnIdx));
-linearIndices = sub2ind([max(metIdx), max(rxnIdx)],metIdx,rxnIdx);
+% The size is that of the model, so that a metabolite or reaction without
+% coefficients at the end of the file keeps its row or column.
+model.S=sparse(numel(model.mets),numel(model.rxns));
+linearIndices = sub2ind([numel(model.mets), numel(model.rxns)],metIdx,rxnIdx);
 model.S(linearIndices) = coeffs;
 
 % Convert strings to numeric

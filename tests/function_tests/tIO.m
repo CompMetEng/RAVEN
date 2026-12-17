@@ -188,6 +188,18 @@ classdef tIO < RavenTestCase
             testCase.verifyEqual(out.expected_uptake_count, 15)
         end
 
+        function readYAMLmodelKeepsTrailingUnusedMetabolite(testCase)
+            f = [tempname '.yml'];
+            testCase.addTeardown(@() delete(f));
+            mta.metNames = {'unusedMet'};
+            mta.compartments = {'c'};
+            evalc('m = addMets(testCase.model, mta);');
+            evalc('writeYAMLmodel(m, f);');
+            evalc('m2 = readYAMLmodel(f);');
+            testCase.verifyEqual(size(m2.S), [numel(m2.mets) numel(m2.rxns)]);
+            testCase.verifyEqual(numel(m2.mets), numel(m.mets));
+        end
+
         function parseYAMLReadsSequenceOfMappings(testCase)
             f = [tempname '.yml'];
             testCase.addTeardown(@() delete(f));
