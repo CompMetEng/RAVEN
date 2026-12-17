@@ -135,6 +135,82 @@ classdef tLipids < RavenTestCase
             testCase.verifyError(@() slimer(pooled, config, 'verbose', false), 'slimer:existingIds');
         end
 
+        function readLipidConfigReadsQuotedTableFields(testCase)
+            % Python's csv writer quotes a field with a quote, a tab or a line break
+            folder = tempname;
+            mkdir(fullfile(folder, 'lipids'));
+            testCase.addTeardown(@() rmdir(folder, 's'));
+            copyfile(fullfile(tLipids.dataFolder(testCase), 'config.yml'), folder);
+            copyfile(fullfile(tLipids.dataFolder(testCase), 'lipids', '*.tsv'), ...
+                fullfile(folder, 'lipids'));
+            fid = fopen(fullfile(folder, 'lipids', 'reactions.tsv'), 'w');
+            fprintf(fid, ['parent_rxn\tchains\trxn_id\tname\tgpr\tnote\r\n' ...
+                'r_0002\t16:0;18:1\tr_0002\t"acyl ""A"" (16:0)\tx"\t\t"two\nlines"\r\n' ...
+                '\n']);
+            fclose(fid);
+            config = readLipidConfig(fullfile(folder, 'config.yml'));
+            testCase.verifyEqual(numel(config.reactions), 1);
+            testCase.verifyEqual(config.reactions(1).name, sprintf('acyl "A" (16:0)\tx'));
+            testCase.verifyEqual(config.reactions(1).gpr, '');
+            testCase.verifyEqual(config.reactions(1).note, sprintf('two\nlines'));
+        end
+
+        function slimerRunsWithoutPoolsAndClasses(testCase)
+            % a config that has chains and abundances only: the layer is added, nothing expands
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            config.pools = config.pools([]);
+            config.reactions = config.reactions([]);
+            config.classes = config.classes([]);
+            config.species = config.species([]);
+            for i = 1:numel(config.chains)
+                config.chains(i).acylCoa = {};
+            end
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            out = slimer(pooled, config, 'verbose', false);
+            testCase.verifyTrue(all(ismember({'r_9001', 'r_9002', 'r_9003', 'r_9004'}, out.rxns)));
+            testCase.verifyEqual(numel(out.rxns), numel(pooled.rxns) + 4);
+        end
+
+        function slimerAmbiguityIsStrictByDefault(testCase)
+            % lyso A + lyso B -> diacyl: the chain of the second lyso class at either position
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            config.reactions = config.reactions([]);
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            col = strcmp(pooled.rxns, 'r_0002');
+            pooled.S(:, col) = 0;
+            pooled.S(strcmp(pooled.mets, 's_0001'), col) = -1;
+            pooled.S(strcmp(pooled.mets, 's_0002'), col) = -1;
+            pooled.S(strcmp(pooled.mets, 's_0003'), col) = 1;
+            testCase.verifyError(@() slimer(pooled, config, 'verbose', false), 'slimer:cannotExpand');
+            out = slimer(pooled, config, 'ambiguity', 'first', 'verbose', false);
+            testCase.verifyEqual(nnz(startsWith(out.rxns, 'slr_') | strcmp(out.rxns, 'r_0002')), 4);
+        end
+
+        function lipidMassesAgreeWithBiomassMasses(testCase)
+            % The lipid functions and getBiomassFractions keep separate tables of atomic masses;
+            % the molar chain fractions must come out the same as from the biomass masses.
+            formulas = {'C12H23NO4PS', 'C5H9Fe2K3Na4Cl5Mn6Zn7Ca8Mg9Cu10'};
+            mass = zeros(1, 2);
+            for i = 1:2
+                m.rxns = {'r'}; m.rxnNames = {'x'}; m.mets = {'a'; 'b'};
+                m.metFormulas = {formulas{i}; ''}; m.S = sparse([-1; 1]);
+                cfg.biomass_rxn = 'r'; cfg.proton_met = 'b';
+                cfg.components = {struct('name', 'x', 'pseudoreaction_name', 'x', ...
+                    'mass_strategy', 'mw')};
+                f = getBiomassFractions(m, cfg);
+                mass(i) = f.x * 1000;
+            end
+            config = struct();
+            config.chains = struct('label', {'16:0', '18:1'}, 'formula', formulas);
+            config.chainAbundance = struct('key', {'16:0', '18:1'}, 'condition', {'C', 'C'}, ...
+                'value', {0.3, 0.7});
+            fraction = chainFractions(config, 'C');
+            molar = [0.3 / mass(1), 0.7 / mass(2)];
+            testCase.verifyEqual(fraction', molar / sum(molar), 'RelTol', 1e-12);
+        end
+
         function readLipidConfigErrorsWithoutSection(testCase)
             f = [tempname '.yml'];
             fid = fopen(f, 'w'); fprintf(fid, 'other: 1\n'); fclose(fid);

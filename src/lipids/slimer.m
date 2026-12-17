@@ -61,9 +61,9 @@ if ~isfield(model, 'genes') || ~isfield(model, 'grRules')
     model.rxnGeneMat = sparse(numel(model.rxns), 0);
 end
 st = initialState(model, config, condition, p.ambiguity);
-log = @(varargin) printLog(p.verbose, varargin{:});
+report = @(varargin) printLog(p.verbose, varargin{:});
 timer = tic;
-log('Input: %d reactions, %d metabolites\n', numel(model.rxns), numel(model.mets));
+report('Input: %d reactions, %d metabolites\n', numel(model.rxns), numel(model.mets));
 
 checkIds(st, model);
 st = readPools(st, model);
@@ -72,7 +72,7 @@ if ~isempty(errors)
     error('slimer:cannotExpand', '%d reactions cannot be expanded:\n  %s', ...
         numel(errors), strjoin(errors, '\n  '));
 end
-log('  expanded %d reactions into %d (%.0f s)\n', numel(parents), numel(expansions), toc(timer));
+report('  expanded %d reactions into %d (%.0f s)\n', numel(parents), numel(expansions), toc(timer));
 
 % Attributes of the parents are read before they are removed.
 parentIdx = cellfun(@(id) find(strcmp(model.rxns, id), 1), parents);
@@ -90,9 +90,9 @@ end
 poolRxnIds = cellfun(@(x) x, {st.pool.rxn}, 'UniformOutput', false);
 model = removeReactions(model, [parents(:); poolRxnIds(:)], false, false, false);
 
-log('  species, backbones and removals done (%.0f s)\n', toc(timer));
+report('  species, backbones and removals done (%.0f s)\n', toc(timer));
 model = addExpansions(st, model, parents, parentAttr, expansions);
-log('  expanded reactions added (%.0f s)\n', toc(timer));
+report('  expanded reactions added (%.0f s)\n', toc(timer));
 [model, splitCount] = addLayer(st, model, speciesIds);
 model = setMerge(st, model);
 model = setSboTerms(st, model, speciesIds, backboneTargets);
@@ -104,9 +104,9 @@ candidates = [{st.pool.met}, st.classMetIds];
 used = full(any(model.S ~= 0, 2));
 isOrphan = ismember(model.mets, candidates) & ~used & ~ismember(model.mets, keep);
 model = removeMets(model, model.mets(isOrphan), false, false, false, false);
-log('  removed %d pooling reactions and %d metabolites; added %d species and %d split reactions\n', ...
+report('  removed %d pooling reactions and %d metabolites; added %d species and %d split reactions\n', ...
     numel(poolRxnIds), nnz(isOrphan), numel(speciesIds), splitCount);
-log('Output: %d reactions, %d metabolites\n', numel(model.rxns), numel(model.mets));
+report('Output: %d reactions, %d metabolites\n', numel(model.rxns), numel(model.mets));
 end
 
 function printLog(verbose, varargin)
@@ -129,7 +129,6 @@ for i = 1:numel(config.species)
     labels = [labels, config.species(i).chains(~cellfun(@isempty, config.species(i).chains))]; %#ok<AGROW>
 end
 st.universe = unique(labels, 'stable');
-st.metIndex = containers.Map(model.mets, num2cell(1:numel(model.mets)));
 % species of chain-specific classes: by (class, comp, chains) and by (class, comp)
 st.speciesKey = containers.Map('KeyType', 'char', 'ValueType', 'double');
 st.domain = containers.Map('KeyType', 'char', 'ValueType', 'any');
@@ -255,7 +254,10 @@ for p = 1:numel(cfg.pools)
     st.pool(end+1) = struct('kind', pool.kind, 'comp', pool.comp, 'met', pool.met, ...
         'rxn', pool.rxn, 'labels', {labels}, 'ids', {ids(order)});
 end
-st.poolIndex = containers.Map({st.pool.met}, num2cell(1:numel(st.pool)));
+st.poolIndex = containers.Map('KeyType', 'char', 'ValueType', 'double');
+for i = 1:numel(st.pool)
+    st.poolIndex(st.pool(i).met) = i;
+end
 st.fixed = containers.Map('KeyType', 'char', 'ValueType', 'char');
 for kind = {'acyl_coa', 'fatty_acid'}
     map = labelOf.(kind{1});
@@ -398,7 +400,9 @@ end
 
 function solutions = balanced(st, parts) %#ok<INUSL>
 % All assignments (option index per part, one row per assignment) whose chains balance, in the
-% order of the Python implementation: the parts with fewest options vary slowest.
+% order of the Python implementation: the parts with fewest options vary slowest. The
+% combinations of all but the last part are built one option of the slowest part at a time, so
+% that the memory use is that of the remaining parts.
 nU = size(parts(1).optVec, 2);
 fixedVec = zeros(1, nU);
 free = [];
@@ -417,29 +421,61 @@ end
 free = free(order);
 rest = free(1:end-1);
 last = free(end);
+[uniqueLast, ~, group] = unique(parts(last).optVec, 'rows');
+
+blocks = {};
+if isempty(rest)
+    blocks{1} = matchBlock(parts, rest, last, zeros(1, 0), fixedVec, uniqueLast, group);
+else
+    first = rest(1);
+    tail = rest(2:end);
+    size1 = 1;
+    for i = tail
+        size1 = size1 * size(parts(i).optVec, 1);
+    end
+    if size1 * nU > 5e7
+        error('slimer:tooManyCombinations', ...
+            'too many chain combinations to balance in one reaction (%g)', size1);
+    end
+    for o = 1:size(parts(first).optVec, 1)
+        [combos, totals] = productOf(parts, tail, fixedVec + parts(first).optVec(o, :));
+        combos = [repmat(o, size(combos, 1), 1), combos];
+        blocks{end+1} = matchBlock(parts, rest, last, combos, totals, uniqueLast, group); %#ok<AGROW>
+    end
+end
+if ~isempty(blocks)
+    solutions = vertcat(blocks{:});
+end
+end
+
+function [combos, totals] = productOf(parts, indices, startTotal)
+% Option indices and chain totals of all combinations of the parts, the first part slowest.
 combos = zeros(1, 0);
-totals = fixedVec;
-for i = rest
+totals = startTotal;
+for i = indices
     nOpt = size(parts(i).optVec, 1);
     nCombos = size(combos, 1);
     combos = [repelem(combos, nOpt, 1), repmat((1:nOpt)', nCombos, 1)];
     totals = repelem(totals, nOpt, 1) + repmat(parts(i).optVec, nCombos, 1);
 end
-need = -totals;
-[uniqueLast, ~, group] = unique(parts(last).optVec, 'rows');
-[found, where] = ismember(need, uniqueLast, 'rows');
+end
+
+function rows = matchBlock(parts, rest, last, combos, totals, uniqueLast, group)
+% The assignments of a block of combinations whose chains the last part balances.
+[found, where] = ismember(-totals, uniqueLast, 'rows');
 rowsOut = {};
 for c = find(found)'
-    js = find(group == where(c))';
-    for j = js
+    for j = find(group == where(c))'
         assignment = ones(1, numel(parts));
         assignment(rest) = combos(c, :);
         assignment(last) = j;
         rowsOut{end+1} = assignment; %#ok<AGROW>
     end
 end
-if ~isempty(rowsOut)
-    solutions = vertcat(rowsOut{:});
+if isempty(rowsOut)
+    rows = zeros(0, numel(parts));
+else
+    rows = vertcat(rowsOut{:});
 end
 end
 
@@ -559,11 +595,8 @@ for r = 1:numel(rows)
         if isempty(w)
             continue;
         end
-        for s = 1:size(solutions, 1)
-            if match(s) && ~isequal(parts(i).optChains{solutions(s, i)}, wantedChains{w})
-                match(s) = false;
-            end
-        end
+        optionMatches = cellfun(@(c) isequal(c, wantedChains{w}), parts(i).optChains);
+        match = match & optionMatches(solutions(:, i))';
     end
     if ~any(match)
         error('slimer:noMatch', ['the mapping of %s in exceptions.tsv matches no balanced ' ...
@@ -639,7 +672,9 @@ for i = 1:numel(cfg.species)
     add.metCharges(end+1, 1) = charge;
 end
 ids = add.mets';
-model = addMets(model, add, false);
+if ~isempty(ids)
+    model = addMets(model, add, false);
+end
 end
 
 function [model, targets] = makeBackbones(st, model)
@@ -724,7 +759,7 @@ for i = 1:n
         add.rxnNotes{i} = cfg.reactions(e.rowIdx).note;
     end
 end
-model = addRxns(model, add);
+model = addRxns(model, add, 'allowNewGenes', true);
 model = setExactCoefficients(model, add.rxns, add.mets, add.stoichCoeffs);
 end
 
@@ -737,7 +772,10 @@ hplus = containers.Map('KeyType', 'char', 'ValueType', 'char');
 for k = find(strcmp(model.metNames, 'H+'))'
     hplus(model.comps{model.metComps(k)}) = model.mets{k};
 end
-cNames = containers.Map(model.comps, model.compNames);
+cNames = containers.Map(model.comps, model.comps);
+if isfield(model, 'compNames') && numel(model.compNames) == numel(model.comps)
+    cNames = containers.Map(model.comps, model.compNames);
+end
 
 % split reactions (before the backbone and chain metabolites exist: they are added with the
 % layer, and the split reactions need their ids only)
@@ -869,7 +907,9 @@ model.S(strcmp(model.mets, layer.chain_met), j) = -1;
 model.rxnNames{j} = 'lipid pseudoreaction - merge';
 model.lb(j) = 0;
 model.ub(j) = 1000;
-model.rev(j) = 0;
+if isfield(model, 'rev')
+    model.rev(j) = 0;
+end
 end
 
 function model = setExactCoefficients(model, rxnIds, metsOfRxn, coeffsOfRxn)
