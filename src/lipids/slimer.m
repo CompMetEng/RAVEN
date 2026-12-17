@@ -78,14 +78,14 @@ log('  expanded %d reactions into %d (%.0f s)\n', numel(parents), numel(expansio
 parentIdx = cellfun(@(id) find(strcmp(model.rxns, id), 1), parents);
 parentAttr = struct('rxnNames', {model.rxnNames(parentIdx)}, ...
     'lb', model.lb(parentIdx), 'ub', model.ub(parentIdx));
-for f = {'subSystems', 'grRules', 'rxnNotes', 'eccodes', 'rxnReferences', 'rxnConfidenceScores'}
+for f = {'subSystems', 'grRules', 'rxnNotes', 'eccodes', 'rxnReferences', 'rxnConfidenceScores', 'rxnMiriams'}
     if isfield(model, f{1}) && numel(model.(f{1})) == numel(model.rxns)
         parentAttr.(f{1}) = model.(f{1})(parentIdx);
     end
 end
 
 [model, speciesIds] = makeSpecies(st, model);
-model = makeBackbones(st, model);
+[model, backboneTargets] = makeBackbones(st, model);
 
 poolRxnIds = cellfun(@(x) x, {st.pool.rxn}, 'UniformOutput', false);
 model = removeReactions(model, [parents(:); poolRxnIds(:)], false, false, false);
@@ -95,6 +95,7 @@ model = addExpansions(st, model, parents, parentAttr, expansions);
 log('  expanded reactions added (%.0f s)\n', toc(timer));
 [model, splitCount] = addLayer(st, model, speciesIds);
 model = setMerge(st, model);
+model = setSboTerms(st, model, speciesIds, backboneTargets);
 
 % Pool metabolites and class metabolites that no reaction uses any more.
 keep = [{st.config.classes.backboneMet}, {st.config.classes.biomassMet}, ...
@@ -641,7 +642,7 @@ ids = add.mets';
 model = addMets(model, add, false);
 end
 
-function model = makeBackbones(st, model)
+function [model, targets] = makeBackbones(st, model)
 cfg = st.config;
 targets = {};
 names = {};
@@ -685,7 +686,7 @@ if numel(unique({expansions.id})) < n || any(ismember({expansions.id}, model.rxn
 end
 add = struct('rxns', {{expansions.id}'}, 'mets', {cell(n, 1)}, 'stoichCoeffs', {cell(n, 1)}, ...
     'rxnNames', {cell(n, 1)}, 'lb', zeros(n, 1), 'ub', zeros(n, 1));
-optional = {'subSystems', 'grRules', 'rxnNotes', 'eccodes', 'rxnReferences'};
+optional = {'subSystems', 'grRules', 'rxnNotes', 'eccodes', 'rxnReferences', 'rxnMiriams'};
 for f = optional
     if isfield(parentAttr, f{1})
         add.(f{1}) = cell(n, 1);
@@ -880,4 +881,28 @@ for i = 1:numel(rxnIds)
     model.S(:, rxnIdx(i)) = 0;
     model.S(metIdx, rxnIdx(i)) = coeffsOfRxn{i}(:);
 end
+end
+
+function model = setSboTerms(st, model, speciesIds, backboneTargets)
+% SBO terms of the objects that slimer creates or renames, as in the Python implementation:
+% species SBO:0000247, backbone and chain metabolites SBO:0000649, SLIME reactions SBO:0000395
+% and the exchanges of the layer SBO:0000632. They are stored as MIRIAM annotations.
+if ~isfield(model, 'metMiriams') || ~isfield(model, 'rxnMiriams')
+    return;
+end
+cfg = st.config;
+layer = cfg.slimeLayer;
+metIds = unique([backboneTargets, {layer.backbone_met, layer.chain_met}, {cfg.chains.chainMet}], 'stable');
+splitIds = {};
+for i = 1:numel(cfg.species)
+    if isSplit(st, cfg.species(i))
+        splitIds{end+1} = splitId(st, cfg.species(i)); %#ok<AGROW>
+    end
+end
+model = editMiriam(model, 'met', speciesIds, 'sbo', 'SBO:0000247', 'replace');
+model = editMiriam(model, 'met', metIds, 'sbo', 'SBO:0000649', 'replace');
+model = editMiriam(model, 'rxn', [splitIds, {layer.backbone_rxn, layer.chain_rxn}], 'sbo', ...
+    'SBO:0000395', 'replace');
+model = editMiriam(model, 'rxn', {layer.backbone_exchange, layer.chain_exchange}, 'sbo', ...
+    'SBO:0000632', 'replace');
 end
