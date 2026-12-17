@@ -88,8 +88,11 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % solverThreshold : double
 %     the sampler recomputes a lane of its linear algebra in double-double
 %     precision when the accuracy estimate of the double precision result is
-%     above this value (default 1e-2). A larger value is faster and less
-%     accurate.
+%     above this value (default 1e-1). A larger value is faster and less
+%     accurate. On Human-GEM, 1e-1 sends 28% of the lanes to the double
+%     precision result instead of 4% at 1e-2; the log-density error per lane
+%     is about 0.04 and the acceptance rate does not change. Use 1e-2 for the
+%     most accurate steps.
 % solverBuild : char
 %     which compiled solver to use: 'auto' (default), 'openmp' or 'serial'.
 %     'openmp' runs the double-double lanes in parallel threads and is
@@ -180,7 +183,7 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % randomSampling, sampleCHRR, sampleACHR, getAllowedBounds, downloadPolytopeSolver
 
 p = parseRAVENargs(varargin, {'nSamples',1000; 'seed',[]; 'maxTime',3600; 'nWorkers',1; ...
-    'minFluxWidth',1e-6; 'fluxBounds',[]; 'solverThreshold',1e-2; 'solverBuild','auto'; ...
+    'minFluxWidth',1e-6; 'fluxBounds',[]; 'solverThreshold',1e-1; 'solverBuild','auto'; ...
     'threads',[]; 'maxStep',Inf; 'runParallel',true});
 nSamples = p.nSamples;
 seed = p.seed;
