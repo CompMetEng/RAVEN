@@ -99,8 +99,10 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 %     [chrr] the diagnostics from sampleCHRR, including mveConverged (whether
 %     the maximum-volume ellipsoid rounding reached tolerance). [crhmc] the
 %     diagnostics from sampleCRHMC, including the split R-hat (rhat, rhatMax), the
-%     effective sample size of each chain (ess) and why the sampler stopped
-%     (terminateReason). Empty
+%     effective sample size of each chain (ess), the draws of each chain in
+%     solutions (nReturned), the dimension of the sampled polytope (dimension,
+%     which assumes that the remaining equality constraints have full rank)
+%     and why the sampler stopped (terminateReason). Empty
 %     ([]) for the 'achr' and 'randomObjective' methods.
 %
 % Notes

@@ -1,6 +1,6 @@
 # PolytopeSampler
 
-Modified copy of the MATLAB package [PolytopeSamplerMatlab](https://github.com/ConstrainedSampler/PolytopeSamplerMatlab) (commit f85505c, 5 October 2024) by Yunbum Kook, Yin Tat Lee, Ruoqi Shen, Santosh Vempala, Hongyu Chen and colleagues, licensed under the GNU General Public License v3 (see `LICENSE`). It implements constrained Riemannian Hamiltonian Monte Carlo (Kook et al. 2022, arXiv:2209.04190; Chen et al. 2023).
+Modified copy of the MATLAB package [PolytopeSamplerMatlab](https://github.com/ConstrainedSampler/PolytopeSamplerMatlab) (commit f85505c, 5 October 2024) by Yunbum Kook, Yin Tat Lee, Ruoqi Shen, Santosh Vempala, Hongyu Chen and colleagues, licensed under the GNU General Public License v3 (see `LICENSE`). It implements constrained Riemannian Hamiltonian Monte Carlo (Kook, Lee, Shen and Vempala 2022, arXiv:2202.01908; Chen et al. 2023).
 
 RAVEN uses it through `sampleCRHMC` and `randomSampling(model, n, 'method', 'crhmc')`. The package sits in `resources/` so that MATLAB's `genpath` does not put its generic function names (`sample`, `integrate`, ...) on the user's path; `sampleCRHMC` adds it for the duration of a call.
 

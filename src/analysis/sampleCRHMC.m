@@ -3,7 +3,7 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %
 % Draws near-uniform flux vectors from the flux polytope
 % {v : S*v = 0, lb <= v <= ub}, using Constrained Riemannian Hamiltonian
-% Monte Carlo (Kook, Lee, Narayanan and Shen 2022, NeurIPS, arXiv:2209.04190)
+% Monte Carlo (Kook, Lee, Shen and Vempala 2022, NeurIPS, arXiv:2202.01908)
 % as implemented in the MATLAB package PolytopeSampler (Chen et al. 2023,
 % https://github.com/ConstrainedSampler/PolytopeSamplerMatlab, GPL-3.0),
 % which is included in src/external/PolytopeSampler with the changes listed in
@@ -49,15 +49,18 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % Name-Value Arguments
 % --------------------
 % nSamples : double
-%     number of flux vectors to return, a positive integer (default 1000). The sampler runs until
-%     the estimated effective sample size of every coordinate reaches this
-%     number. The draws that it keeps can be a few percent fewer than
-%     nSamples (info.nSamplesDrawn), in which case all of them are returned;
-%     if there are more (several chains each draw until the effective sample
-%     size of every chain is reached), exactly nSamples columns are returned and
-%     every chain contributes the same number of draws (info.nReturned), evenly
-%     spaced over its length in draw order. The columns of one chain are
-%     consecutive.
+%     number of flux vectors to return, a positive integer (default 1000). The
+%     sampler runs until the estimated effective sample sizes of all chains
+%     (lanes and workers) together exceed this number (each chain then holds
+%     about nSamples divided by the number of chains effective draws). The
+%     draws that it keeps can be a few percent fewer than nSamples
+%     (info.nSamplesDrawn), in which case all of them are returned; if there
+%     are more, exactly nSamples columns are returned, and the number of
+%     draws of the chains (info.nReturned) differs by at most one: a chain
+%     with fewer draws returns all of them and the other chains share the
+%     rest. If nSamples is below the number of chains, only some chains
+%     contribute. The draws of a chain are evenly spaced over its length, in
+%     draw order, and the columns of one chain are consecutive.
 % seed : double
 %     random seed for reproducibility, a non-negative integer below 2^32
 %     (default: a new seed from the clock and the process, so that runs
@@ -89,10 +92,13 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     the sampler recomputes a lane of its linear algebra in double-double
 %     precision when the accuracy estimate of the double precision result is
 %     above this value (default 1e-1). A larger value is faster and less
-%     accurate. On Human-GEM, 1e-1 sends 28% of the lanes to the double
-%     precision result instead of 4% at 1e-2; the log-density error per lane
-%     is about 0.04 and the acceptance rate does not change. Use 1e-2 for the
-%     most accurate steps.
+%     accurate. On Human-GEM, 1e-1 lets 28% of the lanes use the double
+%     precision result instead of 4% at 1e-2; the log-density error over all
+%     lanes is about 0.04 (standard deviation) and the acceptance rate does
+%     not change. On ecYeastGEM the accuracy estimates of all lanes are above
+%     both values, so every lane is recomputed in double-double precision at
+%     1e-2 and at 1e-1, and the value changes nothing. Use 1e-2 for the most
+%     accurate steps.
 % solverBuild : char
 %     which compiled solver to use: 'auto' (default), 'openmp' or 'serial'.
 %     'openmp' runs the double-double lanes in parallel threads and is
@@ -123,11 +129,13 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     reactions, not the dimension of the polytope: it ignores the equality
 %     constraints that remain), dimension (nDimensions minus the rank of the
 %     remaining equality constraints, the dimension of the polytope that is
-%     sampled), rhat (split R-hat of every reaction over the chains, each
-%     chain cut in two halves; below 1.01 means the chains agree), rhatMax
-%     (its maximum), ess (smallest effective sample size over the coordinates
-%     of the reduced polytope, for each chain, calculated from the returned
-%     draws), nDraws (draws of each chain, after thinning by the sampler and
+%     sampled; this assumes that the remaining equality constraints have full
+%     rank), rhat (split R-hat of every reaction over the chains, each
+%     chain cut in two halves; below 1.01 means the chains agree; it uses all
+%     drawn columns, also those that are not returned), rhatMax (its
+%     maximum), ess (smallest effective sample size over the free reactions,
+%     for each chain, calculated from the returned draws when fewer than
+%     the drawn ones are returned), nDraws (draws of each chain, after thinning by the sampler and
 %     before the selection of nSamples), nReturned (draws of each chain in
 %     solutions), terminate (1 if the effective sample size was
 %     reached, 2 for maxTime, maxStep or the memory limit, 3 if the step size
