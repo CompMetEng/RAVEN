@@ -83,6 +83,58 @@ classdef tLipids < RavenTestCase
             testCase.verifyEqual(f', molar / sum(molar), 'RelTol', 1e-4);
         end
 
+        function slimerMatchesPython(testCase)
+            % slime.yml is the output of raven_toolbox.lipids.slimer on pooled.yml.
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            expected = readYAMLmodel(fullfile(data, 'slime.yml'));
+            out = slimer(pooled, config, 'verbose', false);
+            report = diffModels(out, expected);
+            testCase.verifyTrue(report.equal, strjoin(report.differences, newline));
+        end
+
+        function slimerExpandsByChainBalance(testCase)
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            out = slimer(readYAMLmodel(fullfile(data, 'pooled.yml')), config, 'verbose', false);
+            testCase.verifyFalse(ismember('r_0001', out.rxns));      % the pooling reaction
+            testCase.verifyFalse(ismember('s_0004', out.mets));      % the pooled acyl-CoA
+            % the acylation has one expansion per diacyl configuration, named by the table
+            testCase.verifyTrue(ismember('r_0002', out.rxns));
+            expanded = startsWith(out.rxns, 'slr_') | strcmp(out.rxns, 'r_0002');
+            testCase.verifyEqual(nnz(expanded), 4);
+            testCase.verifyEqual(out.rxnNames{strcmp(out.rxns, 'r_0002')}, 'acylation (16:0;18:1)');
+            met = strcmp(out.mets, 'slm_0003_160_181');
+            testCase.verifyEqual(out.metFormulas{met}, 'C36H64');
+            testCase.verifyEqual(out.metNames{strcmp(out.mets, 'slm_0001_181')}, 'lyso A (18:1)');
+        end
+
+        function slimerMatchesPythonOnYeastGEM(testCase)
+            % LIPIDS_PARITY_DIR holds config.yml (with its tables), pooled.yml and slime.yml, the
+            % pooled yeast-GEM model and the SLIME model that raven_toolbox.lipids.slimer builds
+            % from it.
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            config = readLipidConfig(fullfile(dataDir, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            expected = readYAMLmodel(fullfile(dataDir, 'slime.yml'));
+            out = slimer(pooled, config, 'verbose', false);
+            report = diffModels(out, expected, 'maxPerCategory', 10);
+            testCase.verifyTrue(report.equal, strjoin(report.differences, newline));
+        end
+
+        function slimerRefusesExistingCreatedIds(testCase)
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            mta.mets = {'slm_0003_160_181'};
+            mta.metNames = {'taken'};
+            mta.compartments = {'c'};
+            pooled = addMets(pooled, mta);
+            testCase.verifyError(@() slimer(pooled, config, 'verbose', false), 'slimer:existingIds');
+        end
+
         function readLipidConfigErrorsWithoutSection(testCase)
             f = [tempname '.yml'];
             fid = fopen(f, 'w'); fprintf(fid, 'other: 1\n'); fclose(fid);
@@ -113,6 +165,10 @@ classdef tLipids < RavenTestCase
     end
 
     methods (Static, Access = private)
+        function d = dataFolder(testCase)
+            d = fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', 'lipids');
+        end
+
         function f = configFile(testCase)
             f = fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', ...
                 'lipids', 'config.yml');

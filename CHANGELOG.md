@@ -4,7 +4,7 @@
 
 ### Lipids
 
-* `readLipidConfig` reads the `lipids:` section of a `config.yml` and the tables beside it, and `readLipidProfile` reads the `lipid_conversion:` section. `setLipidComposition` sets the lipid composition of a pooled model from the class and chain abundances of a condition. They are the first functions of the conversion between pooled and SLIME lipid models, after raven-toolbox's `lipids` package.
+* `readLipidConfig` reads the `lipids:` section of a `config.yml` and the tables beside it, and `readLipidProfile` reads the `lipid_conversion:` section. `setLipidComposition` sets the lipid composition of a pooled model from the class and chain abundances of a condition, and `slimer` converts a pooled lipid model into the SLIME model: it finds the chain-specific reactions by balancing the acyl chains of each reaction, with the reactions that the balance leaves ambiguous decided in the exceptions table of the config (`'ambiguity','first'` takes the first expansion instead of stopping). They are the first functions of the conversion between pooled and SLIME lipid models, after raven-toolbox's `lipids` package.
 
 ### Model I/O
 
