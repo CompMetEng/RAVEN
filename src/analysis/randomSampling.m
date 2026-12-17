@@ -78,6 +78,14 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % seed : double
 %     random seed for reproducibility. If empty, the current MATLAB random
 %     state is used (default empty).
+% maxTime, nWorkers, solverBuild, threads, solverThreshold, minFluxWidth, fluxBounds, maxStep :
+%     [crhmc] passed to sampleCRHMC under the same name, where they are
+%     described (longest run time in seconds, default 3600; number of parallel
+%     chains; compiled solver build; solver threads; double-double threshold of
+%     the solver; flux range below which reactions are fixed; given flux
+%     ranges; largest number of steps). Empty (default) uses the default of
+%     sampleCRHMC. For the other methods they are ignored with a warning
+%     (RAVEN:ignoredArgument). 'seed' and 'runParallel' are passed as well.
 %
 % Returns
 % -------
@@ -124,7 +132,9 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % --------
 % sampleACHR, sampleCHRR, sampleCRHMC, sampleMaxVolEllipse
 
-p=parseRAVENargs(varargin, {'nSamples',[]; 'replaceBoundsWithInf',[]; 'supressErrors',[]; 'runParallel',[]; 'goodRxns',[]; 'minFlux',[]; 'nObjectives',[]; 'seed',[]; 'method',[]; 'thinning',[]; 'nBurnin',[]});
+p=parseRAVENargs(varargin, {'nSamples',[]; 'replaceBoundsWithInf',[]; 'supressErrors',[]; 'runParallel',[]; 'goodRxns',[]; 'minFlux',[]; 'nObjectives',[]; 'seed',[]; 'method',[]; 'thinning',[]; 'nBurnin',[]; ...
+    'maxTime',[]; 'nWorkers',[]; 'solverBuild',[]; 'threads',[]; 'solverThreshold',[]; ...
+    'minFluxWidth',[]; 'fluxBounds',[]; 'maxStep',[]});
 nSamples=p.nSamples;
 replaceBoundsWithInf=p.replaceBoundsWithInf;
 supressErrors=p.supressErrors;
@@ -136,6 +146,7 @@ seed=p.seed;
 method=p.method;
 thinning=p.thinning;
 nBurnin=p.nBurnin;
+crhmcNames={'maxTime','nWorkers','solverBuild','threads','solverThreshold','minFluxWidth','fluxBounds','maxStep'};
 info=[]; %only populated by the 'chrr' and 'crhmc' methods
 if isempty(nSamples)
     nSamples=1000;
@@ -149,6 +160,13 @@ end
 % interior, implemented in sampleACHR / sampleCHRR / sampleCRHMC. 'randomObjective' is the
 % random-objective vertex method (Bordel 2010), implemented below; goodRxns is
 % meaningful only for that method (empty otherwise).
+if ~strcmpi(method, 'crhmc')
+    given = crhmcNames(cellfun(@(n) ~isempty(p.(n)), crhmcNames));
+    if ~isempty(given)
+        warning('RAVEN:ignoredArgument', ['randomSampling: %s only apply to the ''crhmc'' method ' ...
+            'and are ignored.'], strjoin(given, ', '));
+    end
+end
 switch lower(method)
     case 'achr'
         solutions = sampleACHR(model, nSamples, thinning, [], seed);
@@ -166,6 +184,11 @@ switch lower(method)
         crhmcArgs = {};
         if ~isempty(runParallel)
             crhmcArgs = {'runParallel', runParallel};
+        end
+        for k = 1:numel(crhmcNames)
+            if ~isempty(p.(crhmcNames{k}))
+                crhmcArgs = [crhmcArgs, {crhmcNames{k}, p.(crhmcNames{k})}]; %#ok<AGROW>
+            end
         end
         [solutions, info] = sampleCRHMC(model, nSamples, seed, crhmcArgs{:});
         goodRxns = [];

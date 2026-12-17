@@ -52,7 +52,12 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     number of flux vectors to return, a positive integer (default 1000). The sampler runs until
 %     the estimated effective sample size of every coordinate reaches this
 %     number. The draws that it keeps can be a few percent fewer than
-%     nSamples (info.nSamplesDrawn); at most nSamples columns are returned.
+%     nSamples (info.nSamplesDrawn), in which case all of them are returned;
+%     if there are more (several chains each draw until the effective sample
+%     size of every chain is reached), exactly nSamples columns are returned and
+%     every chain contributes the same number of draws (info.nReturned), evenly
+%     spaced over its length in draw order. The columns of one chain are
+%     consecutive.
 % seed : double
 %     random seed for reproducibility, a non-negative integer below 2^32
 %     (default: a new seed from the clock and the process, so that runs
@@ -109,14 +114,19 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % solutions : double
 %     nRxns-by-nSamples matrix of flux vectors.
 % info : struct
-%     nSamplesDrawn (columns drawn before truncation to nSamples), prepareTime,
+%     nSamplesDrawn (columns drawn before the selection of nSamples), prepareTime,
 %     sampleTime (summed over the workers) and fvaTime in seconds,
-%     nDimensions (dimension of the polytope after the removal of fixed
-%     reactions), rhat (split R-hat of every reaction over the chains, each
+%     nDimensions (the number of free variables after the removal of fixed
+%     reactions, not the dimension of the polytope: it ignores the equality
+%     constraints that remain), dimension (nDimensions minus the rank of the
+%     remaining equality constraints, the dimension of the polytope that is
+%     sampled), rhat (split R-hat of every reaction over the chains, each
 %     chain cut in two halves; below 1.01 means the chains agree), rhatMax
 %     (its maximum), ess (smallest effective sample size over the coordinates
-%     of the reduced polytope, for each chain after thinning), nDraws (draws of each chain before
-%     truncation to nSamples), terminate (1 if the effective sample size was
+%     of the reduced polytope, for each chain, calculated from the returned
+%     draws), nDraws (draws of each chain, after thinning by the sampler and
+%     before the selection of nSamples), nReturned (draws of each chain in
+%     solutions), terminate (1 if the effective sample size was
 %     reached, 2 for maxTime, maxStep or the memory limit, 3 if the step size
 %     became too small, negative if another worker stopped) and
 %     terminateReason ('samples', 'maxTime', 'maxStep', 'memory', 'stepSize' or
@@ -319,7 +329,21 @@ end
 
 drawn = size(out.samples, 2);
 reasons = cellstr(out.terminateReason);
-solutions = out.samples(:, 1:min(nSamples, drawn));
+nDraws = out.nDraws(:)';
+if sum(nDraws) ~= drawn
+    nDraws = drawn; % one block of draws (single point polytope)
+end
+% The columns of out.samples come chain by chain (lane by lane and worker by
+% worker). When more than nSamples were drawn, every chain contributes the same
+% number of draws (spread evenly over its length, in draw order) so that no
+% chain is cut off.
+cols = selectDraws(nDraws, nSamples);
+solutions = out.samples(:, cols);
+edges = [0, cumsum(nDraws)];
+nReturned = zeros(1, numel(nDraws));
+for c = 1:numel(nDraws)
+    nReturned(c) = nnz(cols > edges(c) & cols <= edges(c+1));
+end
 
 info = struct();
 info.nSamplesDrawn = drawn;
@@ -327,6 +351,7 @@ info.prepareTime = out.prepareTime;
 info.sampleTime = out.sampleTime;
 info.fvaTime = fvaTime;
 info.nDimensions = size(out.problem.T, 2);
+info.dimension = size(out.problem.T, 2) - size(out.problem.A, 1);
 if isfield(out, 'summary')
     info.rhat = out.summary.r_hat(:);
 else
@@ -338,7 +363,11 @@ if isfield(out, 'ess')
 else
     info.ess = [];
 end
+if ~isempty(info.ess) && numel(cols) < drawn
+    info.ess = returnedESS(out.problem.T, solutions, nReturned);
+end
 info.nDraws = out.nDraws;
+info.nReturned = nReturned;
 info.terminate = out.terminate;
 info.terminateReason = reasons(:)';
 info.fixedRxns = fixedRxns;
@@ -351,6 +380,56 @@ end
 info.fluxBounds = fluxBounds;
 info.solverBuild = build;
 info.threads = threads;
+end
+
+function cols = selectDraws(nDraws, nSamples)
+% Column indices of the nSamples draws to return from chains that made nDraws
+% draws each, concatenated in chain order. Every chain returns the same number
+% of draws, except that a chain with fewer draws returns all of its own and
+% the others share the rest; within a chain the draws are evenly spaced.
+% Everything is returned if there are at most nSamples draws.
+total = sum(nDraws);
+if total <= nSamples
+    cols = 1:total;
+    return
+end
+[~, order] = sort(nDraws, 'ascend');
+quota = zeros(size(nDraws));
+remaining = nSamples;
+for k = 1:numel(order)
+    c = order(k);
+    quota(c) = min(nDraws(c), floor(remaining / (numel(order) - k + 1)));
+    remaining = remaining - quota(c);
+end
+edges = [0, cumsum(nDraws)];
+cols = zeros(1, nSamples);
+pos = 0;
+for c = 1:numel(nDraws)
+    q = quota(c);
+    if q > 0
+        cols(pos+1:pos+q) = edges(c) + floor(((1:q) - 0.5) * nDraws(c) / q) + 1;
+        pos = pos + q;
+    end
+end
+cols = cols(1:pos);
+end
+
+function ess = returnedESS(T, solutions, nReturned)
+% Smallest effective sample size over the free variables for each chain of the
+% returned draws (one row of the flux vectors for every free variable).
+[row, col] = find(T);
+[~, first] = unique(col, 'first');
+rows = row(first);
+edges = [0, cumsum(nReturned)];
+ess = zeros(1, numel(nReturned));
+for c = 1:numel(nReturned)
+    n = nReturned(c);
+    if n < 4
+        ess(c) = n;
+    else
+        ess(c) = min(effective_sample_size(solutions(rows, edges(c)+1:edges(c+1))));
+    end
+end
 end
 
 function tf = isRealScalar(x)

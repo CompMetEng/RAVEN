@@ -486,6 +486,9 @@ classdef tSampling < RavenTestCase
             % a worker that stops because another one did can have a single chain
             testCase.verifyGreaterThanOrEqual(numel(sInfo.nDraws), 5);
             testCase.verifyEqual(size(sols, 2), min(2000, sum(sInfo.nDraws)));
+            % every chain of both workers contributes
+            testCase.verifyEqual(sum(sInfo.nReturned), size(sols, 2));
+            testCase.verifyGreaterThan(min(sInfo.nReturned(sInfo.nDraws > 0)), 0);
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
             testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.25);
             % the chains of one worker are independent streams
@@ -615,6 +618,51 @@ classdef tSampling < RavenTestCase
             evalc('s3 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 8, ''runParallel'', false);');
             testCase.verifyEqual(s1, s2);
             testCase.verifyNotEqual(s1, s3);
+        end
+
+        function randomSamplingCRHMCForwardsTheSamplerOptions(testCase)
+            m = tSampling.parallelModel();
+            evalc('[~, ~, i1] = randomSampling(m, 100000, ''method'', ''crhmc'', ''seed'', 1, ''runParallel'', false, ''maxStep'', 200, ''solverBuild'', ''serial'', ''threads'', 1, ''solverThreshold'', 1e-1, ''minFluxWidth'', 0, ''nWorkers'', 1, ''maxTime'', 600);');
+            testCase.verifyEqual(i1.terminateReason, {'maxStep'});
+            testCase.verifyEqual(i1.solverBuild, 'serial');
+            testCase.verifyEmpty(i1.thinFreeRxns);
+            testCase.verifyEmpty(i1.fixedRxns);
+            fb = [0 10; 0 6; 0 6; 0 10];
+            evalc('[~, ~, i2] = randomSampling(m, 50, ''method'', ''crhmc'', ''seed'', 1, ''runParallel'', false, ''fluxBounds'', fb);');
+            testCase.verifyEqual(i2.fluxBounds, fb);
+            % the options reach the argument checks of sampleCRHMC
+            testCase.verifyError(@() randomSampling(m, 10, 'method', 'crhmc', 'maxTime', -1), 'RAVEN:badInput');
+            testCase.verifyError(@() randomSampling(m, 10, 'method', 'crhmc', 'nWorkers', 0), 'RAVEN:badInput');
+            testCase.verifyError(@() randomSampling(m, 10, 'method', 'crhmc', 'solverThreshold', -1), 'RAVEN:badInput');
+        end
+
+        function randomSamplingIgnoresCRHMCOptionsForOtherMethods(testCase)
+            m = tSampling.parallelModel();
+            testCase.verifyWarning(@() randomSampling(m, 10, 'method', 'achr', 'seed', 1, 'maxTime', 5), 'RAVEN:ignoredArgument');
+            testCase.verifyWarningFree(@() randomSampling(m, 10, 'method', 'achr', 'seed', 1));
+        end
+
+        function sampleCRHMCReturnsExactlyNSamplesFromEveryChain(testCase)
+            m = tSampling.parallelModel();
+            evalc('[s1, i1] = sampleCRHMC(m, 40, 5, ''runParallel'', false);');
+            evalc('[s2, i2] = sampleCRHMC(m, 40, 5, ''runParallel'', false);');
+            testCase.verifyGreaterThan(i1.nSamplesDrawn, 40);
+            testCase.verifyEqual(size(s1, 2), 40);
+            testCase.verifyEqual(sum(i1.nReturned), 40);
+            testCase.verifyEqual(numel(i1.nReturned), numel(i1.nDraws));
+            testCase.verifyGreaterThan(min(i1.nReturned(i1.nDraws > 0)), 0);
+            testCase.verifyLessThanOrEqual(i1.nReturned, i1.nDraws);
+            testCase.verifyEqual(numel(i1.ess), numel(i1.nDraws));
+            testCase.verifyEqual(s1, s2);
+            testCase.verifyEqual(i1.nReturned, i2.nReturned);
+        end
+
+        function sampleCRHMCDimensionIsTheDimensionOfThePolytope(testCase)
+            m = tSampling.parallelModel();
+            evalc('[~, sInfo] = sampleCRHMC(m, 20, 1, ''runParallel'', false);');
+            % R1 and R2 are free, EX_in and EX_out follow from them
+            testCase.verifyEqual(sInfo.dimension, 2);
+            testCase.verifyGreaterThanOrEqual(sInfo.nDimensions, sInfo.dimension);
         end
 
         function sampleCRHMCKeepsAThinReactionThatIsCoupledToAWideOne(testCase)
