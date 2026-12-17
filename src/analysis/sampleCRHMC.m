@@ -333,14 +333,11 @@ end
 drawn = size(out.samples, 2);
 reasons = cellstr(out.terminateReason);
 nDraws = out.nDraws(:)';
-if sum(nDraws) ~= drawn
-    nDraws = drawn; % one block of draws (single point polytope)
-end
 % The columns of out.samples come chain by chain (lane by lane and worker by
-% worker). When more than nSamples were drawn, every chain contributes the same
-% number of draws (spread evenly over its length, in draw order) so that no
-% chain is cut off.
-cols = selectDraws(nDraws, nSamples);
+% worker). When more than nSamples were drawn, the chains contribute the same
+% number of draws, up to one (spread evenly over its length, in draw order)
+% so that no chain is cut off; see selectCRHMCDraws.
+cols = selectCRHMCDraws(nDraws, nSamples);
 solutions = out.samples(:, cols);
 edges = [0, cumsum(nDraws)];
 nReturned = zeros(1, numel(nDraws));
@@ -385,44 +382,16 @@ info.solverBuild = build;
 info.threads = threads;
 end
 
-function cols = selectDraws(nDraws, nSamples)
-% Column indices of the nSamples draws to return from chains that made nDraws
-% draws each, concatenated in chain order. Every chain returns the same number
-% of draws, except that a chain with fewer draws returns all of its own and
-% the others share the rest; within a chain the draws are evenly spaced.
-% Everything is returned if there are at most nSamples draws.
-total = sum(nDraws);
-if total <= nSamples
-    cols = 1:total;
-    return
-end
-[~, order] = sort(nDraws, 'ascend');
-quota = zeros(size(nDraws));
-remaining = nSamples;
-for k = 1:numel(order)
-    c = order(k);
-    quota(c) = min(nDraws(c), floor(remaining / (numel(order) - k + 1)));
-    remaining = remaining - quota(c);
-end
-edges = [0, cumsum(nDraws)];
-cols = zeros(1, nSamples);
-pos = 0;
-for c = 1:numel(nDraws)
-    q = quota(c);
-    if q > 0
-        cols(pos+1:pos+q) = edges(c) + floor(((1:q) - 0.5) * nDraws(c) / q) + 1;
-        pos = pos + q;
-    end
-end
-cols = cols(1:pos);
-end
-
 function ess = returnedESS(T, solutions, nReturned)
 % Smallest effective sample size over the free variables for each chain of the
 % returned draws (one row of the flux vectors for every free variable).
 [row, col] = find(T);
 [~, first] = unique(col, 'first');
 rows = row(first);
+if isempty(rows)
+    ess = nReturned; % no free variables: nothing to estimate
+    return
+end
 edges = [0, cumsum(nReturned)];
 ess = zeros(1, numel(nReturned));
 for c = 1:numel(nReturned)

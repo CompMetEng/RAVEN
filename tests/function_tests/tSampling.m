@@ -657,6 +657,49 @@ classdef tSampling < RavenTestCase
             testCase.verifyEqual(i1.nReturned, i2.nReturned);
         end
 
+        function selectCRHMCDrawsReturnsEverythingWhenThereAreFewDraws(testCase)
+            testCase.verifyEqual(selectCRHMCDraws([3 4], 7), 1:7);
+            testCase.verifyEqual(selectCRHMCDraws([3 4], 10), 1:7);
+            testCase.verifyEqual(selectCRHMCDraws([0 0], 5), zeros(1, 0));
+        end
+
+        function selectCRHMCDrawsSharesTheQuotaOfAShortChain(testCase)
+            % chain 1 has 4 draws and returns all of them, the others return 5, 5 and 6
+            cols = selectCRHMCDraws([4 10 10 10], 20);
+            testCase.verifyEqual(cols, [1 2 3 4, 6 8 10 12 14, 16 18 20 22 24, 25 27 29 30 32 34]);
+        end
+
+        function selectCRHMCDrawsGivesEqualChainsQuotasThatDifferByOne(testCase)
+            % quotas 2, 3 and 3, evenly spaced in every chain
+            cols = selectCRHMCDraws([3 3 3], 8);
+            testCase.verifyEqual(cols, [1 3, 4 5 6, 7 8 9]);
+        end
+
+        function selectCRHMCDrawsWithFewerSamplesThanChainsUsesTheLastChains(testCase)
+            testCase.verifyEqual(selectCRHMCDraws([5 5 5 5], 2), [13 18]);
+        end
+
+        function selectCRHMCDrawsSkipsAChainWithoutDraws(testCase)
+            testCase.verifyEqual(selectCRHMCDraws([0 5], 3), [1 3 5]);
+        end
+
+        function selectCRHMCDrawsKeepsTheDrawOrderAndTheQuotasWithinOne(testCase)
+            nDraws = [7 20 20 20 20 9];
+            cols = selectCRHMCDraws(nDraws, 50);
+            testCase.verifyEqual(numel(cols), 50);
+            testCase.verifyTrue(all(diff(cols) > 0));
+            testCase.verifyGreaterThanOrEqual(cols(1), 1);
+            testCase.verifyLessThanOrEqual(cols(end), sum(nDraws));
+            edges = [0, cumsum(nDraws)];
+            n = zeros(size(nDraws));
+            for c = 1:numel(nDraws)
+                n(c) = nnz(cols > edges(c) & cols <= edges(c+1));
+            end
+            testCase.verifyEqual(n, [7 8 9 9 9 8]);
+            full = n < nDraws; % chains that are not short of draws
+            testCase.verifyLessThanOrEqual(max(n(full)) - min(n(full)), 1);
+        end
+
         function sampleCRHMCDimensionIsTheDimensionOfThePolytope(testCase)
             m = tSampling.parallelModel();
             evalc('[~, sInfo] = sampleCRHMC(m, 20, 1, ''runParallel'', false);');
