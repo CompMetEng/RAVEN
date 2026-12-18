@@ -147,7 +147,7 @@ for i = 1:numel(config.species)
     if strcmp(s.lipidClass, st.faClass)
         continue;
     end
-    st.speciesKey([s.lipidClass '|' s.comp '|' chainsToText(s.chains)]) = i;
+    st.speciesKey([s.lipidClass '|' s.comp '|' strjoin(s.chains, ';')]) = i;
     k = [s.lipidClass '|' s.comp];
     if isKey(st.domain, k)
         st.domain(k) = [st.domain(k), i];
@@ -188,7 +188,7 @@ function id = speciesId(st, s)
 if ~isempty(s.metId)
     id = s.metId;
 else
-    id = sprintf('slm_%s_%s', idNumber(s.parentMet), chainCode(s.chains, st.config));
+    id = sprintf('slm_%s_%s', regexprep(s.parentMet, '^[^_]*_', ''), chainCode(s.chains, st.config));
 end
 end
 
@@ -196,7 +196,7 @@ function id = splitId(st, s)
 if ~isempty(s.splitRxnId)
     id = s.splitRxnId;
 else
-    id = sprintf('sls_%s_%s', idNumber(s.parentMet), chainCode(s.chains, st.config));
+    id = sprintf('sls_%s_%s', regexprep(s.parentMet, '^[^_]*_', ''), chainCode(s.chains, st.config));
 end
 end
 
@@ -336,7 +336,7 @@ for j = 1:numel(model.rxns)
             e.rowIdx = 0;
             codes = cellfun(@(t) chainCode(chainsFromText(t), st.config), strsplit(e.key, '|', ...
                 'CollapseDelimiters', false), 'UniformOutput', false);
-            e.id = sprintf('slr_%s_%s', idNumber(rxnId), strjoin(codes, '_'));
+            e.id = sprintf('slr_%s_%s', regexprep(rxnId, '^[^_]*_', ''), strjoin(codes, '_'));
         end
         e.parent = rxnId;
         expansions(end+1) = e; %#ok<AGROW>
@@ -522,7 +522,7 @@ for i = 1:numel(parts)
     end
     chains = parts(i).optChains{assignment(i)};
     n = nnz(~cellfun(@isempty, chains));
-    text = chainsToText(chains);
+    text = strjoin(chains, ';');
     if n > width
         width = n;
         configs = {text};
@@ -574,7 +574,7 @@ for k = 1:numel(uniqueKeys)
         if strcmp(st.ambiguity, 'strict')
             shown = cell(1, min(3, numel(same)));
             for s = 1:numel(shown)
-                texts = arrayfun(@(i) chainsToText(parts(i).optChains{kept(same(s), i)}), ...
+                texts = arrayfun(@(i) strjoin(parts(i).optChains{kept(same(s), i)}, ';'), ...
                     1:numel(parts), 'UniformOutput', false);
                 shown{s} = strjoin(texts, ' | ');
             end
@@ -638,7 +638,7 @@ for i = 1:numel(parts)
     switch p.kind
         case 'lipid'
             s = st.config.species(st.speciesKey([st.config.classes(p.clsIdx).name '|' p.comp '|' ...
-                chainsToText(chains)]));
+                strjoin(chains, ';')]));
             metId = speciesId(st, s);
         case {'acyl_coa', 'fatty_acid'}
             metId = p.ids{strcmp(p.labels, chains{1})};
@@ -676,7 +676,7 @@ for i = 1:numel(cfg.species)
     end
     formula = s.formula;
     if isempty(formula)
-        formula = toSpecificFormula(cls.formula, s.chains(~cellfun(@isempty, s.chains)));
+        formula = formulaChains(cls.formula, s.chains(~cellfun(@isempty, s.chains)), 'specific');
     end
     add.mets{end+1, 1} = speciesId(st, s);
     add.metNames{end+1, 1} = name;
@@ -947,4 +947,54 @@ model = editMiriam(model, 'rxn', [splitIds, {layer.backbone_rxn, layer.chain_rxn
     'SBO:0000395', 'replace');
 model = editMiriam(model, 'rxn', {layer.backbone_exchange, layer.chain_exchange}, 'sbo', ...
     'SBO:0000632', 'replace');
+end
+
+function code = chainCode(chains, config)
+% chainCode  Id code of a chain configuration, for example {'16:0','18:1'} gives '160_181'.
+%
+% An unoccupied position gives '0'. A chain takes the code of its entry in the config when it
+% has one, otherwise two digits for the carbons and the number of double bonds.
+
+parts = cell(1, numel(chains));
+for i = 1:numel(chains)
+    label = chains{i};
+    if isempty(label)
+        parts{i} = '0';
+        continue;
+    end
+    k = find(strcmp({config.chains.label}, label), 1);
+    if ~isempty(k) && ~isempty(config.chains(k).code)
+        parts{i} = config.chains(k).code;
+    else
+        n = sscanf(label, '%d:%d');
+        parts{i} = sprintf('%02d%d', n(1), n(2));
+    end
+end
+code = strjoin(parts, '_');
+end
+
+function tf = chainsCompatible(x, y)
+% chainsCompatible  Whether the configuration with fewer chains keeps its chains at their
+% positions in the other one.
+if nnz(~cellfun(@isempty, x)) > nnz(~cellfun(@isempty, y))
+    [x, y] = deal(y, x);
+end
+tf = true;
+for i = 1:numel(x)
+    if ~isempty(x{i}) && (i > numel(y) || ~strcmp(y{i}, x{i}))
+        tf = false;
+        return;
+    end
+end
+end
+
+function model = setExactCoefficients(model, rxnIds, metsOfRxn, coeffsOfRxn)
+% addRxns writes the coefficients through an equation text, which keeps only some digits.
+% The added reactions get the coefficients as they are.
+[~, rxnIdx] = ismember(rxnIds, model.rxns);
+for i = 1:numel(rxnIds)
+    [~, metIdx] = ismember(metsOfRxn{i}, model.mets);
+    model.S(:, rxnIdx(i)) = 0;
+    model.S(metIdx, rxnIdx(i)) = coeffsOfRxn{i}(:);
+end
 end

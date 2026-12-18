@@ -28,3 +28,12 @@ for i = 1:numel(tokens)
     counts = addCount(counts, tokens{i}{1}, n);
 end
 end
+
+function counts = addCount(counts, element, n)
+% addCount  Add n atoms of an element to a struct of element counts.
+if isfield(counts, element)
+    counts.(element) = counts.(element) + n;
+else
+    counts.(element) = n;
+end
+end

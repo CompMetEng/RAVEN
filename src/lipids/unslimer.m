@@ -315,7 +315,7 @@ for kk = 1:2
         else
             exLabel = faLabel(exampleId);
         end
-        generic = toGenericFormula(model.metFormulas{example}, {exLabel});
+        generic = formulaChains(model.metFormulas{example}, {exLabel}, 'generic');
         if strcmp(kind, 'fatty_acid') && ~isempty(faIdx) && strcmp(comp, 'c')
             id = inv.classes(faIdx).biomassMet;
             metEdits(end+1) = struct('id', id, 'name', template.(kind){1}, 'formula', generic, ...
@@ -375,7 +375,7 @@ poolRxnStruct = struct('rxns', {{poolRxns.id}'}, 'rxnNames', {{poolRxns.name}'},
     'lb', -1000 * ones(numel(poolRxns), 1), 'ub', 1000 * ones(numel(poolRxns), 1));
 poolRxnStruct = fillRxnFields(model, poolRxnStruct, numel(poolRxns));
 model = addRxns(model, poolRxnStruct);
-model = setExactCoefficients(model, poolRxnStruct.rxns, poolRxnStruct.mets, poolRxnStruct.stoichCoeffs);
+model = setColumns(model, poolRxnStruct.rxns, poolRxnStruct.mets, poolRxnStruct.stoichCoeffs);
 rxnIdx = indexMap(model.rxns);
 
 % --- rewrite the lipid reactions -----------------------------------------------------------------
@@ -489,7 +489,8 @@ for k = 1:nGroups
     memberIdx = cellfun(@(id) find(strcmp({original.id}, id), 1), members);
     names = cell(1, numel(members));
     for q = 1:numel(members)
-        nm = stripChainAnnotation(original(memberIdx(q)).name);
+        nm = regexprep(original(memberIdx(q)).name, '\s*\((?:\d+-)?\d+:\d+(?:,\s*(?:\d+-)?\d+:\d+)*\)', '');
+        nm = strtrim(regexprep(nm, '\s{2,}', ' '));
         for s = 1:numel(lookupSpecies)
             nm = strrep(nm, lookupSpecies{s}, lookupClass{s});
         end
@@ -553,7 +554,8 @@ end
 % --- lipid pseudoreaction ------------------------------------------------------------------------
 meanR = 0;
 for i = 1:numel(inv.chains)
-    meanR = meanR + fraction(i) * formulaMass(acylR(inv.chains(i).label));
+    n = sscanf(inv.chains(i).label, '%d:%d');   % the alkyl part R of C:D is C(C-1) H(2(C-1)+1-2D)
+    meanR = meanR + fraction(i) * formulaMass(struct('C', n(1) - 1, 'H', 2 * (n(1) - 1) + 1 - 2 * n(2)));
 end
 jMerge = rxnIdx(layer.merge_rxn);
 mergeIds = {};
@@ -847,7 +849,7 @@ width = max(cellfun(@(c) nnz(~cellfun(@isempty, c)), configs));
 texts = {};
 for i = 1:numel(configs)
     if nnz(~cellfun(@isempty, configs{i})) == width
-        t = chainsToText(configs{i});
+        t = strjoin(configs{i}, ';');
         if ~ismember(t, texts)
             texts{end+1} = t; %#ok<AGROW>
         end
@@ -898,7 +900,7 @@ for n = order
         if isKey(speciesById, id)
             s = species(speciesById(id));
             if ~strcmp(s.lipidClass, faClass)
-                items{end+1} = sprintf('%s=%s', s.parentMet, chainsToText(s.chains)); %#ok<AGROW>
+                items{end+1} = sprintf('%s=%s', s.parentMet, strjoin(s.chains, ';')); %#ok<AGROW>
             else
                 poolIdx = find(strcmp({pools.kind}, 'fatty_acid') & strcmp({pools.comp}, s.comp), 1);
                 items{end+1} = sprintf('%s=%s', pools(poolIdx).met, s.chains{1}); %#ok<AGROW>
@@ -1054,7 +1056,7 @@ for ci = 1:numel(classNames)
     generic = cell(1, numel(memberIdx));
     for q = 1:numel(memberIdx)
         s = species(memberIdx(q));
-        generic{q} = toGenericFormula(model.metFormulas{metIdx(s.metId)}, s.chains(~cellfun(@isempty, s.chains)));
+        generic{q} = formulaChains(model.metFormulas{metIdx(s.metId)}, s.chains(~cellfun(@isempty, s.chains)), 'generic');
     end
     classFormula = firstMost(generic);
     for q = 1:numel(memberIdx)
@@ -1154,4 +1156,47 @@ add.metNames = add.mets;
 model = addMets(model, add, false);
 [~, idx] = ismember(add.mets, model.mets);
 model.metNames(idx) = names;
+end
+
+function parsed = parseSpeciesName(name)
+% parseSpeciesName  Split a species name with a chain annotation into class, style and chains.
+%
+% 'phosphatidylcholine (1-16:0, 2-18:1, 4-16:1)' gives the class 'phosphatidylcholine', the
+% style 'positional' and the chains {'16:0','18:1','','16:1'}; '1-monoglyceride (16:0)' gives
+% the style 'single' and the chains {'16:0'}.
+%
+% Parameters
+% ----------
+% name : char
+%     metabolite name.
+%
+% Returns
+% -------
+% parsed : struct
+%     struct with the fields cls, style and chains, or [] when the name has no chain
+%     annotation.
+
+parsed = [];
+tokens = regexp(name, '^(.*?)\s*\(([^()]*\d+:\d+[^()]*)\)$', 'tokens', 'once');
+if isempty(tokens)
+    return;
+end
+parts = strtrim(strsplit(tokens{2}, ','));
+if numel(parts) == 1 && ~isempty(regexp(parts{1}, '^\d+:\d+$', 'once'))
+    parsed = struct('cls', tokens{1}, 'style', 'single', 'chains', {parts});
+    return;
+end
+positions = zeros(1, numel(parts));
+labels = cell(1, numel(parts));
+for i = 1:numel(parts)
+    p = regexp(parts{i}, '^(\d+)-(\d+:\d+)$', 'tokens', 'once');
+    if isempty(p)
+        return;
+    end
+    positions(i) = str2double(p{1});
+    labels{i} = p{2};
+end
+chains = repmat({''}, 1, max(positions));
+chains(positions) = labels;
+parsed = struct('cls', tokens{1}, 'style', 'positional', 'chains', {chains});
 end
