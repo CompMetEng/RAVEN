@@ -26,6 +26,10 @@ function model = slimer(model, config, varargin)
 %     the config leave ambiguous; 'first' takes the first expansion.
 % verbose : logical
 %     true to print a summary (default true).
+% plan : logical
+%     true to return, instead of the model, a struct with the expansions that the balance gives
+%     for each reaction and the reactions that it cannot expand; the model is not changed. unslimer
+%     uses it to find the reactions that need rows in exceptions.tsv (default false).
 %
 % Returns
 % -------
@@ -43,11 +47,11 @@ function model = slimer(model, config, varargin)
 
 condition = '';
 if ~isempty(varargin) && (ischar(varargin{1}) || isstring(varargin{1})) ...
-        && ~ismember(char(varargin{1}), {'ambiguity', 'verbose'})
+        && ~ismember(char(varargin{1}), {'ambiguity', 'verbose', 'plan'})
     condition = char(varargin{1});
     varargin(1) = [];
 end
-p = parseRAVENargs(varargin, {'ambiguity', 'strict'; 'verbose', true});
+p = parseRAVENargs(varargin, {'ambiguity', 'strict'; 'verbose', true; 'plan', false});
 if ~ismember(p.ambiguity, {'strict', 'first'})
     error('slimer:badAmbiguity', 'ambiguity must be ''strict'' or ''first''');
 end
@@ -61,6 +65,12 @@ if ~isfield(model, 'genes') || ~isfield(model, 'grRules')
     model.rxnGeneMat = sparse(numel(model.rxns), 0);
 end
 st = initialState(model, config, condition, p.ambiguity);
+if p.plan
+    st = readPools(st, model);
+    [~, expansions, ~, failed] = expandAll(st, model);
+    model = struct('parents', {{expansions.parent}}, 'keys', {{expansions.key}}, 'failed', {failed});
+    return;
+end
 report = @(varargin) printLog(p.verbose, varargin{:});
 timer = tic;
 report('Input: %d reactions, %d metabolites\n', numel(model.rxns), numel(model.mets));
@@ -268,8 +278,9 @@ end
 end
 
 %% Step 3: expansion --------------------------------------------------------------------------------
-function [parents, expansions, errors] = expandAll(st, model)
+function [parents, expansions, errors, failed] = expandAll(st, model)
 parents = {};
+failed = {};
 expansions = struct('stoichIds', {}, 'stoichCoeffs', {}, 'key', {}, 'parent', {}, 'rowIdx', {}, 'id', {});
 errors = {};
 skipIds = [st.layerRxns, {st.pool.rxn}];
@@ -290,6 +301,7 @@ for j = 1:numel(model.rxns)
     if isempty(solutions)
         errors{end+1} = sprintf('%s (%s): the chains do not balance; add it to exceptions.tsv', ...
             rxnId, model.rxnNames{j}); %#ok<AGROW>
+        failed{end+1} = rxnId; %#ok<AGROW>
         continue;
     end
     try
@@ -302,6 +314,7 @@ for j = 1:numel(model.rxns)
     catch err
         if startsWith(err.identifier, 'slimer:')
             errors{end+1} = err.message; %#ok<AGROW>
+            failed{end+1} = rxnId; %#ok<AGROW>
             continue;
         end
         rethrow(err);
@@ -909,17 +922,6 @@ model.lb(j) = 0;
 model.ub(j) = 1000;
 if isfield(model, 'rev')
     model.rev(j) = 0;
-end
-end
-
-function model = setExactCoefficients(model, rxnIds, metsOfRxn, coeffsOfRxn)
-% addRxns writes the coefficients through an equation text, which keeps only some digits.
-% The added reactions get the coefficients as they are.
-[~, rxnIdx] = ismember(rxnIds, model.rxns);
-for i = 1:numel(rxnIds)
-    [~, metIdx] = ismember(metsOfRxn{i}, model.mets);
-    model.S(:, rxnIdx(i)) = 0;
-    model.S(metIdx, rxnIdx(i)) = coeffsOfRxn{i}(:);
 end
 end
 

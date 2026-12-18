@@ -238,9 +238,113 @@ classdef tLipids < RavenTestCase
             testCase.verifyError(@() readLipidProfile(f), 'readLipidProfile:noSection');
         end
 
+        function writeLipidConfigRoundTrips(testCase)
+            folder = tempname;
+            mkdir(folder);
+            cleanup = onCleanup(@() rmdir(folder, 's'));
+            copyfile(tLipids.configFile(testCase), fullfile(folder, 'config.yml'));
+            config = readLipidConfig(tLipids.configFile(testCase));
+            writeLipidConfig(config, fullfile(folder, 'config.yml'));
+            testCase.verifyEqual(readLipidConfig(fullfile(folder, 'config.yml')), config);
+            % the profile section is kept as it was
+            testCase.verifyEqual(readLipidProfile(fullfile(folder, 'config.yml')), ...
+                readLipidProfile(tLipids.configFile(testCase)));
+            text = fileread(fullfile(folder, 'config.yml'));
+            testCase.verifyEqual(numel(strfind(text, 'lipids:')), 1);
+            testCase.verifyTrue(contains(text, 'label: "16:0"'));
+        end
+
+        function writeLipidConfigAppendsAndQuotesFields(testCase)
+            folder = tempname;
+            mkdir(folder);
+            cleanup = onCleanup(@() rmdir(folder, 's'));
+            config = readLipidConfig(tLipids.configFile(testCase));
+            config.reactions(1).name = sprintf('a "quoted"\tname, with comma');
+            config.reactions(1).note = 'line one';
+            f = fullfile(folder, 'config.yml');
+            fid = fopen(f, 'w'); fprintf(fid, 'other: 1\n'); fclose(fid);
+            writeLipidConfig(config, f);
+            text = fileread(f);
+            testCase.verifyTrue(startsWith(text, sprintf('other: 1\nlipids:')));
+            back = readLipidConfig(f);
+            testCase.verifyEqual(back.reactions(1).name, config.reactions(1).name);
+            testCase.verifyEqual(back, config);
+        end
+
+        function unslimerRefusesModelWithoutLayer(testCase)
+            model = readYAMLmodel(fullfile(tLipids.dataFolder(testCase), 'slime.yml'));
+            model = removeReactions(model, 'r_9001');
+            profile = readLipidProfile(tLipids.configFile(testCase));
+            testCase.verifyError(@() unslimer(model, profile, 'REF', 'verbose', false), ...
+                'unslimer:missingLayer');
+        end
+
+        function unslimerRoundTripsYeastGEM(testCase)
+            % LIPIDS_TEST_MODEL is the published SLIME model of yeast-GEM and LIPIDS_PARITY_DIR a
+            % folder with a config.yml that holds its profile. The model is converted to a pooled model and expanded
+            % again: the coefficients agree within 1e-3, except the four reactions of
+            % phosphatidylcholine whose published coefficients differ by 16 g/mol of chain mass,
+            % and a second conversion gives the same pooled model exactly.
+            modelFile = getenv('LIPIDS_TEST_MODEL');
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(modelFile, 'LIPIDS_TEST_MODEL is not set');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            published = readYAMLmodel(modelFile);
+            profile = readLipidProfile(fullfile(dataDir, 'config.yml'));
+            [pooled, config] = unslimer(published, profile, 'REF', 'verbose', false);
+            again = slimer(pooled, config, 'REF', 'verbose', false);
+            [~, ia, ib] = intersect(published.rxns, again.rxns);
+            [~, ma, mb] = intersect(published.mets, again.mets);
+            testCase.verifyEqual(numel(ma), numel(again.mets));
+            difference = full(abs(published.S(ma, ia) - again.S(mb, ib)));
+            [~, columns] = find(difference > 1e-3);
+            testCase.verifyEqual(sort(published.rxns(ia(unique(columns))))', ...
+                {'r_3990', 'r_3991', 'r_3994', 'r_3995'});
+            testCase.verifyEqual(nnz((published.S(ma, ia) ~= 0) ~= (again.S(mb, ib) ~= 0)), 0);
+            [pooled2, config2] = unslimer(again, profile, 'REF', 'verbose', false);
+            testCase.verifyEqual(sort(pooled2.rxns), sort(pooled.rxns));
+            [~, ia, ib] = intersect(pooled.rxns, pooled2.rxns);
+            [~, ma, mb] = intersect(pooled.mets, pooled2.mets);
+            testCase.verifyLessThan(max(max(full(abs(pooled.S(ma, ia) - pooled2.S(mb, ib))))), 1e-9);
+            testCase.verifyEqual(numel(config2.exceptions), numel(config.exceptions));
+        end
+
+        function unslimerMatchesPythonOnYeastGEM(testCase)
+            % LIPIDS_PARITY_DIR holds the config.yml (with its tables) and pooled.yml that the
+            % Python unslimer wrote from the model of LIPIDS_TEST_MODEL.
+            modelFile = getenv('LIPIDS_TEST_MODEL');
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(modelFile, 'LIPIDS_TEST_MODEL is not set');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            profile = readLipidProfile(fullfile(dataDir, 'config.yml'));
+            [pooled, config] = unslimer(readYAMLmodel(modelFile), profile, 'REF', 'verbose', false);
+            expected = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            report = diffModels(pooled, expected, 'maxPerCategory', 10);
+            testCase.verifyTrue(report.equal, strjoin(report.differences, newline));
+            testCase.verifyEqual(tLipids.normalised(config), ...
+                tLipids.normalised(readLipidConfig(fullfile(dataDir, 'config.yml'))));
+        end
+
     end
 
     methods (Static, Access = private)
+        function c = normalised(c)
+            % the orders that the two implementations do not share: rows of the abundance
+            % tables, the participants of a mapping and the configurations of a reaction row
+            for f = {'classAbundance', 'chainAbundance'}
+                [~, order] = sort(strcat({c.(f{1}).key}, '|', {c.(f{1}).condition}));
+                c.(f{1}) = c.(f{1})(order);
+            end
+            for i = 1:numel(c.reactions)
+                c.reactions(i).chains = strjoin(sort(strsplit(c.reactions(i).chains, '|')), '|');
+            end
+            for i = 1:numel(c.exceptions)
+                c.exceptions(i).mapping = strjoin(sort(strsplit(c.exceptions(i).mapping, ',')), ',');
+            end
+            [~, order] = sort(strcat({c.exceptions.parentRxn}, '|', {c.exceptions.mapping}));
+            c.exceptions = c.exceptions(order);
+        end
+
         function d = dataFolder(testCase)
             d = fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', 'lipids');
         end
