@@ -279,6 +279,48 @@ classdef tLipids < RavenTestCase
                 'unslimer:missingLayer');
         end
 
+        function slimerMatchesRowsByParticipantsNotByOrder(testCase)
+            % The order of the rows of reactions.tsv does not change which expansion gets which
+            % row. LIPIDS_PARITY_DIR holds config.yml (with its tables) and pooled.yml.
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            config = readLipidConfig(fullfile(dataDir, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            reference = slimer(pooled, config, 'verbose', false);
+            rng = RandStream('mt19937ar', 'Seed', 7);
+            shuffled = config;
+            shuffled.reactions = config.reactions(randperm(rng, numel(config.reactions)));
+            built = slimer(pooled, shuffled, 'verbose', false);
+            [found, idx] = ismember(reference.rxns, built.rxns);
+            testCase.verifyTrue(all(found));
+            testCase.verifyEqual(built.rxnNames(idx), reference.rxnNames);
+            testCase.verifyEqual(built.grRules(idx), reference.grRules);
+            testCase.verifyEqual(full(built.S(:, idx)), full(reference.S));
+            % without participants the rows go out in the order of the table, as before
+            for i = 1:numel(shuffled.reactions)
+                shuffled.reactions(i).participants = '';
+            end
+            built = slimer(pooled, shuffled, 'verbose', false);
+            [~, idx] = ismember(reference.rxns, built.rxns);
+            testCase.verifyNotEqual(full(built.S(:, idx)), full(reference.S));
+        end
+
+        function unslimerStripsTheNamesThatSlimerGenerates(testCase)
+            % An expansion without a row is named with its chains, such as '(16:0;18:1)'.
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            config = readLipidConfig(fullfile(dataDir, 'config.yml'));
+            profile = readLipidProfile(fullfile(dataDir, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            parents = {config.reactions.parentRxn};
+            single = find(cellfun(@(p) nnz(strcmp(parents, p)) == 1, parents), 3);
+            config.reactions(single) = [];
+            slime = slimer(pooled, config, 'verbose', false);
+            testCase.verifyTrue(any(startsWith(slime.rxns, 'slr_')));
+            back = unslimer(slime, profile, 'REF', 'verbose', false);
+            testCase.verifyEqual(numel(back.rxns), numel(pooled.rxns));
+        end
+
         function unslimerRoundTripsYeastGEM(testCase)
             % LIPIDS_TEST_MODEL is the published SLIME model of yeast-GEM and LIPIDS_PARITY_DIR a
             % folder with a config.yml that holds its profile. The model is converted to a pooled model and expanded
@@ -337,6 +379,7 @@ classdef tLipids < RavenTestCase
             end
             for i = 1:numel(c.reactions)
                 c.reactions(i).chains = strjoin(sort(strsplit(c.reactions(i).chains, '|')), '|');
+                c.reactions(i).participants = strjoin(sort(strsplit(c.reactions(i).participants, ',')), ',');
             end
             for i = 1:numel(c.exceptions)
                 c.exceptions(i).mapping = strjoin(sort(strsplit(c.exceptions(i).mapping, ',')), ',');

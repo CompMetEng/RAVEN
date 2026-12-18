@@ -30,7 +30,8 @@ function config = readLipidConfig(configYml)
 %     - species : struct array with lipidClass, comp, chains (cell, '' for an unoccupied
 %       position), parentMet, metId, name, formula and splitRxnId.
 %     - reactions : struct array with parentRxn, chains (char, as in the table), rxnId,
-%       name, gpr and note.
+%       name, gpr, note and participants (the met=chains items of every class and pool
+%       participant, separated by commas; '' when the table has no such column).
 %     - exceptions : struct array with parentRxn, action and mapping.
 %     - unexpanded : struct array with lipidClass, comp and met.
 %     - classAbundance, chainAbundance : struct array with key (class or chain label),
@@ -105,8 +106,8 @@ for i = 1:numel(config.species)
     config.species(i).chains = chainsFromText(config.species(i).chains);
 end
 config.reactions = renameRows(readTsv(fullfile(tables, 'reactions.tsv')), ...
-    {'parent_rxn', 'chains', 'rxn_id', 'name', 'gpr', 'note'}, ...
-    {'parentRxn', 'chains', 'rxnId', 'name', 'gpr', 'note'});
+    {'parent_rxn', 'chains', 'rxn_id', 'name', 'gpr', 'note', 'participants'}, ...
+    {'parentRxn', 'chains', 'rxnId', 'name', 'gpr', 'note', 'participants'});
 config.exceptions = renameRows(readTsv(fullfile(tables, 'exceptions.tsv')), ...
     {'parent_rxn', 'action', 'mapping'}, {'parentRxn', 'action', 'mapping'});
 config.unexpanded = renameRows(readTsv(fullfile(tables, 'unexpanded.tsv')), ...

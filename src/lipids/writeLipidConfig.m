@@ -123,8 +123,10 @@ writeTsv(fullfile(tables, 'species.tsv'), ...
     [c(sp, 'lipidClass'), c(sp, 'comp'), chainTexts, c(sp, 'parentMet'), c(sp, 'metId'), ...
     c(sp, 'name'), c(sp, 'formula'), c(sp, 'splitRxnId')]);
 rx = config.reactions;
-writeTsv(fullfile(tables, 'reactions.tsv'), {'parent_rxn', 'chains', 'rxn_id', 'name', 'gpr', 'note'}, ...
-    [c(rx, 'parentRxn'), c(rx, 'chains'), c(rx, 'rxnId'), c(rx, 'name'), c(rx, 'gpr'), c(rx, 'note')]);
+writeTsv(fullfile(tables, 'reactions.tsv'), ...
+    {'parent_rxn', 'chains', 'rxn_id', 'name', 'gpr', 'note', 'participants'}, ...
+    [c(rx, 'parentRxn'), c(rx, 'chains'), c(rx, 'rxnId'), c(rx, 'name'), c(rx, 'gpr'), c(rx, 'note'), ...
+    c(rx, 'participants')]);
 ex = config.exceptions;
 writeTsv(fullfile(tables, 'exceptions.tsv'), {'parent_rxn', 'action', 'mapping'}, ...
     [c(ex, 'parentRxn'), c(ex, 'action'), c(ex, 'mapping')]);
@@ -137,8 +139,10 @@ end
 
 function out = column(s, name)
 % the values of one field of a struct array as a column cell; empty when there are none
-if isempty(s) || ~isfield(s, name)
+if isempty(s)
     out = cell(0, 1);
+elseif ~isfield(s, name)
+    out = repmat({''}, numel(s), 1);
 else
     out = {s.(name)}';
 end

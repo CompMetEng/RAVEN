@@ -168,9 +168,15 @@ st.layerRxns = [{config.classes.transportRxn}, {config.pooledBiomassRxn}];
 st.layerRxns = st.layerRxns(~cellfun(@isempty, st.layerRxns));
 % rows of reactions.tsv by parent and configuration
 st.rowKey = cell(numel(config.reactions), 1);
+st.rowParticipants = cell(numel(config.reactions), 1);
 for i = 1:numel(config.reactions)
     r = config.reactions(i);
     st.rowKey{i} = [r.parentRxn '#' normaliseKey(strsplit(r.chains, '|', 'CollapseDelimiters', false))];
+    % a row with participants belongs to the expansion that has them, whatever its place in the table
+    st.rowParticipants{i} = '';
+    if isfield(r, 'participants') && ~isempty(r.participants)
+        st.rowParticipants{i} = [r.parentRxn '#' normaliseKey(strsplit(r.participants, ',', 'CollapseDelimiters', false))];
+    end
 end
 st.exceptions = config.exceptions;
 end
@@ -281,7 +287,8 @@ end
 function [parents, expansions, errors, failed] = expandAll(st, model)
 parents = {};
 failed = {};
-expansions = struct('stoichIds', {}, 'stoichCoeffs', {}, 'key', {}, 'parent', {}, 'rowIdx', {}, 'id', {});
+expansions = struct('stoichIds', {}, 'stoichCoeffs', {}, 'key', {}, 'participants', {}, 'parent', {}, ...
+    'rowIdx', {}, 'id', {});
 errors = {};
 skipIds = [st.layerRxns, {st.pool.rxn}];
 for j = 1:numel(model.rxns)
@@ -323,13 +330,19 @@ for j = 1:numel(model.rxns)
     used = containers.Map('KeyType', 'char', 'ValueType', 'double');
     for a = 1:size(chosen, 1)
         e = expandOne(st, model, j, parts, chosen(a, :));
-        rowsOfKey = find(strcmp(st.rowKey, [rxnId '#' e.key]));
+        exact = find(strcmp(st.rowParticipants, [rxnId '#' e.participants]), 1);
+        % the rows without participants go to the other expansions of the key in the order of the table
+        rowsOfKey = find(strcmp(st.rowKey, [rxnId '#' e.key]) & cellfun(@isempty, st.rowParticipants));
         n = 0;
         if isKey(used, e.key)
             n = used(e.key);
         end
         used(e.key) = n + 1;
-        if n < numel(rowsOfKey)
+        if ~isempty(exact)
+            used(e.key) = n;
+            e.rowIdx = exact;
+            e.id = st.config.reactions(e.rowIdx).rxnId;
+        elseif n < numel(rowsOfKey)
             e.rowIdx = rowsOfKey(n + 1);
             e.id = st.config.reactions(e.rowIdx).rxnId;
         else
@@ -650,8 +663,16 @@ for i = 1:numel(parts)
 end
 [ids, ~, g] = unique(ids, 'stable');
 coeffs = accumarray(g(:), coeffs(:))';
+items = {};
+for i = 1:numel(parts)
+    p = parts(i);
+    if strcmp(p.kind, 'fixed')
+        continue;
+    end
+    items{end+1} = [p.met '=' strjoin(p.optChains{assignment(i)}, ';')]; %#ok<AGROW>
+end
 e = struct('stoichIds', {ids}, 'stoichCoeffs', coeffs, 'key', keyOf(parts, assignment), ...
-    'parent', '', 'rowIdx', 0, 'id', '');
+    'participants', normaliseKey(items), 'parent', '', 'rowIdx', 0, 'id', '');
 end
 
 %% Species and layer -------------------------------------------------------------------------------

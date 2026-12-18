@@ -489,7 +489,7 @@ for k = 1:nGroups
     memberIdx = cellfun(@(id) find(strcmp({original.id}, id), 1), members);
     names = cell(1, numel(members));
     for q = 1:numel(members)
-        nm = regexprep(original(memberIdx(q)).name, '\s*\((?:\d+-)?\d+:\d+(?:,\s*(?:\d+-)?\d+:\d+)*\)', '');
+        nm = regexprep(original(memberIdx(q)).name, '\s*\((?:\d+-)?\d+:\d+(?:[,;|]\s*(?:\d+-)?\d+:\d+)*\)', '');
         nm = strtrim(regexprep(nm, '\s{2,}', ' '));
         for s = 1:numel(lookupSpecies)
             nm = strrep(nm, lookupSpecies{s}, lookupClass{s});
@@ -632,7 +632,8 @@ config.species = species(order);
 
 nonFaIds = speciesIds(nonFa);
 speciesById = containers.Map(speciesIds, num2cell(1:numel(species)));
-reactionRows = struct('parentRxn', {}, 'chains', {}, 'rxnId', {}, 'name', {}, 'gpr', {}, 'note', {});
+reactionRows = struct('parentRxn', {}, 'chains', {}, 'rxnId', {}, 'name', {}, 'gpr', {}, 'note', {}, ...
+    'participants', {});
 for n = 1:numel(original)
     if ~any(ismember(original(n).stoichIds, nonFaIds))
         continue;
@@ -653,7 +654,9 @@ for n = 1:numel(original)
     end
     reactionRows(end+1) = struct('parentRxn', parent, ...
         'chains', reactionChains(original(n).stoichIds, species, speciesById), ...
-        'rxnId', original(n).id, 'name', original(n).name, 'gpr', gpr, 'note', note); %#ok<AGROW>
+        'rxnId', original(n).id, 'name', original(n).name, 'gpr', gpr, 'note', note, ...
+        'participants', strjoin(sort(participantItems(original(n).stoichIds, species, speciesById, ...
+        poolOf, coaLabel, faLabel, pools)), ',')); %#ok<AGROW>
 end
 [~, order] = sort(strcat({reactionRows.parentRxn}, char(1), {reactionRows.rxnId}));
 config.reactions = reactionRows(order);
@@ -894,30 +897,36 @@ for n = order
     if ~ismember(parent, differing) || ~any(ismember(stoichIds, nonFaIds))
         continue;
     end
-    items = {};
-    for k = 1:numel(stoichIds)
-        id = stoichIds{k};
-        if isKey(speciesById, id)
-            s = species(speciesById(id));
-            if ~strcmp(s.lipidClass, faClass)
-                items{end+1} = sprintf('%s=%s', s.parentMet, strjoin(s.chains, ';')); %#ok<AGROW>
-            else
-                poolIdx = find(strcmp({pools.kind}, 'fatty_acid') & strcmp({pools.comp}, s.comp), 1);
-                items{end+1} = sprintf('%s=%s', pools(poolIdx).met, s.chains{1}); %#ok<AGROW>
-            end
-        elseif isKey(poolOf, id)
-            if isKey(coaLabel, id)
-                label = coaLabel(id);
-            else
-                label = faLabel(id);
-            end
-            items{end+1} = sprintf('%s=%s', poolOf(id), label); %#ok<AGROW>
-        end
-    end
+    items = participantItems(stoichIds, species, speciesById, poolOf, coaLabel, faLabel, pools);
     rows(end+1) = struct('parentRxn', parent, 'action', 'map', 'mapping', strjoin(items, ',')); %#ok<AGROW>
 end
 report('  %d pooled reactions expand differently from the input and get %d rows in exceptions.tsv\n', ...
     numel(differing), numel(rows));
+end
+
+function items = participantItems(stoichIds, species, speciesById, poolOf, coaLabel, faLabel, pools)
+% The met=chains items of the class and pool participants of a chain-specific reaction.
+faClass = 'fatty acid';
+items = {};
+for k = 1:numel(stoichIds)
+    id = stoichIds{k};
+    if isKey(speciesById, id)
+        s = species(speciesById(id));
+        if ~strcmp(s.lipidClass, faClass)
+            items{end+1} = sprintf('%s=%s', s.parentMet, strjoin(s.chains, ';')); %#ok<AGROW>
+        else
+            poolIdx = find(strcmp({pools.kind}, 'fatty_acid') & strcmp({pools.comp}, s.comp), 1);
+            items{end+1} = sprintf('%s=%s', pools(poolIdx).met, s.chains{1}); %#ok<AGROW>
+        end
+    elseif isKey(poolOf, id)
+        if isKey(coaLabel, id)
+            label = coaLabel(id);
+        else
+            label = faLabel(id);
+        end
+        items{end+1} = sprintf('%s=%s', poolOf(id), label); %#ok<AGROW>
+    end
+end
 end
 
 function text = normalisedChains(text)
