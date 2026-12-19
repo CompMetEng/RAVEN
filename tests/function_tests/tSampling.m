@@ -752,6 +752,30 @@ classdef tSampling < RavenTestCase
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
         end
 
+        function sampleCRHMCKeepsManyCoupledThinReactionsFreeAndFixesTheSink(testCase)
+            % 30 enzyme usages (each 1e-7 times a wide reaction) and an independent
+            % thin sink: more wide reactions than are checked in one batch
+            m = tSampling.manyEnzymeUsagesModel(30, 1e-7);
+            evalc('[sols, sInfo] = sampleCRHMC(m, 200, 1, ''runParallel'', false, ''maxTime'', 120);');
+            testCase.verifyEqual(sInfo.fixedRxns, numel(m.rxns));
+            testCase.verifyEqual(sInfo.thinFreeRxns, (33:62)');
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+        end
+
+        function sampleCRHMCFindsTheSameThinReactionsWithWorkers(testCase)
+            testCase.assumeTrue(~isempty(ver('parallel')) && license('test', 'Distrib_Computing_Toolbox'), ...
+                'needs the Parallel Computing Toolbox');
+            m = tSampling.manyEnzymeUsagesModel(30, 1e-7);
+            try
+                evalc('[~, sInfo] = sampleCRHMC(m, 20, 1, ''runParallel'', true, ''maxStep'', 2);');
+            catch err
+                testCase.assumeFail(['no parallel pool: ' err.message]);
+            end
+            testCase.addTeardown(@() delete(gcp('nocreate')));
+            testCase.verifyEqual(sInfo.fixedRxns, numel(m.rxns));
+            testCase.verifyEqual(sInfo.thinFreeRxns, (33:62)');
+        end
+
         function sampleCRHMCFixesThinReactionsWithAnyPositionOfZero(testCase)
             % a range above zero, below zero and across zero
             cases = {[2, 2 + 1e-8, 1], [-2 - 1e-8, -2, -1], [-4e-7, 3e-7, 1], [-3e-7, 4e-7, 1]};
@@ -909,6 +933,26 @@ classdef tSampling < RavenTestCase
             m.c(5, 1) = 0;
             m.grRules{5, 1} = '';
             m.rxnGeneMat(5, :) = 0;
+        end
+
+        function m = manyEnzymeUsagesModel(N, k)
+            % Reactions: EX_in (1), R_i (2..N+1, in [0, 6]), EX_out (N+2), U_i = k*R_i
+            % (N+3..2N+2, in [0, 6k]) and a thin sink TH of a (2N+3, up to 1e-8).
+            % The order of the reactions in the output: EX_in, R_i, EX_out, U_i, TH.
+            nR = 2*N + 3;
+            S = zeros(N + 2, nR);
+            S(1, 1) = 1;                      % a is made by EX_in
+            S(1, 2:N+1) = -1;                 % and used by R_i
+            S(1, nR) = -1;                    % and by TH
+            S(2, 2:N+1) = 1;                  % b is made by R_i
+            S(2, N+2) = -1;                   % and used by EX_out
+            for i = 1:N
+                S(2+i, 1+i) = k;              % e_i is made by R_i
+                S(2+i, N+2+i) = -1;           % and used by U_i
+            end
+            lb = zeros(nR, 1);
+            ub = [6*N + 1; 6*ones(N, 1); 1000; 6*k*ones(N, 1); 1e-8];
+            m = tSampling.modelFromMatrix(S, lb, ub);
         end
 
         function m = thinBoundsModel(lb, ub, sgn)

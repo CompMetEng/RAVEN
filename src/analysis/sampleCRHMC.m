@@ -563,12 +563,16 @@ thinFree = cand(~ismember(cand, accepted));
         ubf(idx) = v;
     end
 
-    function lostIdx = rangeLost(set1, set2, check, quick)
+    function lostIdx = rangeLost(set1, set2, check, quick, anyOnly)
         % The reactions of check (in this order) that lose range when set1 and set2 are
         % fixed: those among the first quick reactions if there are any, else all.
+        % With anyOnly the search may stop at the first loss that is found.
         lostIdx = zeros(0, 1);
         if isempty(check)
             return
+        end
+        if nargin < 5
+            anyOnly = false;
         end
         [lbf, ubf] = pin([set1; set2]);
         m = model;
@@ -579,10 +583,9 @@ thinFree = cand(~ismember(cand, accepted));
             if isempty(idx)
                 continue
             end
-            [mn, mx] = getAllowedBounds(m, 'rxns', idx, 'runParallel', runParallel && numel(idx) > 10);
-            loss = w(idx) - (mx(:) - mn(:));
-            loss(~isfinite(loss)) = Inf;
-            hit = loss > 1e-3*w(idx) + 0.1*minFluxWidth;
+            tol = 1e-3*w(idx) + 0.1*minFluxWidth;
+            loss = rangeLoss(m, idx, fb(idx, :), tol, runParallel && numel(idx) > 10, anyOnly);
+            hit = loss > tol;
             if any(hit)
                 [~, k] = sort(loss(hit), 'descend');
                 hitIdx = idx(hit);
@@ -602,11 +605,114 @@ thinFree = cand(~ismember(cand, accepted));
         half = floor(numel(set2)/2);
         acc = zeros(0, 1);
         for part = {set2(1:half), set2(half+1:end)}
-            if isempty(rangeLost(blocked, part{1}, check, 10))
+            if isempty(rangeLost(blocked, part{1}, check, 10, true))
                 acc = [acc; part{1}]; %#ok<AGROW>
             else
                 acc = [acc; resolve(part{1}, check)]; %#ok<AGROW>
             end
         end
     end
+end
+
+function loss = rangeLoss(model, idx, fb0, tol, runParallel, anyOnly)
+% Range that the reactions idx lose in model compared with the ranges fb0
+% (minimal and maximal flux before). The value is exact for every reaction
+% that loses more than tol; for the others it is at most tol.
+%
+% A flux variability analysis takes two linear programs per reaction. Here
+% every solution is also inspected: a reaction that is within a twentieth of
+% tol of its old minimum or maximum in it has that end verified, and the
+% program for that end is skipped. The verified end of a reaction is solved
+% after all if the loss of the other end plus the slack could exceed tol. The
+% programs continue from the basis of the previous one. The reactions are
+% split over the workers; every worker inspects the solutions of its own.
+k = numel(idx);
+loss = zeros(k, 1);
+nW = parallelWorkersRAVEN(runParallel);
+nChunk = 1;
+if nW > 0
+    pool = gcp;                 % starts the pool if there is none
+    nChunk = max(1, min(k, pool.NumWorkers));
+end
+pos = cell(nChunk, 1);
+for c = 1:nChunk
+    pos{c} = c:nChunk:k;      % keeps the order within the chunk
+end
+parts = cell(nChunk, 1);
+model.c = zeros(numel(model.rxns), 1);
+parfor (c = 1:nChunk, nW)
+    parts{c} = rangeLossChunk(model, idx(pos{c}), fb0(pos{c}, :), tol(pos{c}), anyOnly);
+end
+for c = 1:nChunk
+    loss(pos{c}) = parts{c};
+end
+end
+
+function [loss, nSolved] = rangeLossChunk(model, idx, fb0, tol, anyOnly)
+k = numel(idx);
+nSolved = 0;
+loss = zeros(k, 1);
+slack = 0.05*tol;
+okMin = false(k, 1);
+okMax = false(k, 1);
+hs = [];
+for a = 1:k
+    lossEnd = NaN(1, 2);        % loss at the maximum and at the minimum, NaN if verified
+    failed = false;
+    for e = [1 2]
+        if (e == 1 && okMax(a)) || (e == 2 && okMin(a))
+            continue
+        end
+        [x, hs] = solveEnd(model, idx, idx(a), 3 - 2*e, hs);
+        nSolved = nSolved + 1;
+        if isempty(x)
+            failed = true;
+            break
+        end
+        if e == 1
+            lossEnd(1) = fb0(a, 2) - x(a);
+        else
+            lossEnd(2) = x(a) - fb0(a, 1);
+        end
+        okMax = okMax | x >= fb0(:, 2) - slack;
+        okMin = okMin | x <= fb0(:, 1) + slack;
+    end
+    if failed
+        loss(a) = Inf;
+    else
+        unknown = isnan(lossEnd);
+        if nnz(unknown) == 1 && sum(lossEnd(~unknown)) + slack(a) > tol(a)
+            % the verified end could decide the sum: solve it as well
+            e = find(unknown);
+            [x, hs] = solveEnd(model, idx, idx(a), 3 - 2*e, hs);
+            nSolved = nSolved + 1;
+            if isempty(x)
+                lossEnd(e) = Inf;
+            elseif e == 1
+                lossEnd(1) = fb0(a, 2) - x(a);
+            else
+                lossEnd(2) = x(a) - fb0(a, 1);
+            end
+        end
+        loss(a) = sum(lossEnd, 'omitnan');
+        if ~isfinite(loss(a))
+            loss(a) = Inf;
+        end
+    end
+    if anyOnly && loss(a) > tol(a)
+        return
+    end
+end
+end
+
+function [x, hs] = solveEnd(model, idx, j, sgn, hs)
+% maximum (sgn 1) or minimum (sgn -1) of reaction j; x holds the fluxes of idx
+model.c(j) = sgn;
+[sol, hsNew] = solveLP(model, [], [], hs);
+if isempty(sol.f) || isempty(sol.x)
+    x = [];
+    return
+end
+hs = hsNew;
+x = sol.x(idx);
 end
