@@ -10,6 +10,13 @@ function [model, config] = unslimer(model, profile, varargin)
 % reactions that the balance of the chains alone does not expand as the SLIME model has them.
 % The Python counterpart is raven_toolbox.lipids.unslimer.
 %
+% unslimer is meant to be run once, to derive the pooled model and the config from a SLIME model.
+% The conversion is not reproducible in every case: expanding the result again with slimer gives
+% back the SLIME model only where the chain balance and the rows of the exceptions table decide
+% every expansion. Where a SLIME model has reactions that the balance cannot tell apart and that
+% no exception covers, reactions with different names can collapse into one pooled reaction, and
+% unslimer stops with an error that lists them.
+%
 % Parameters
 % ----------
 % model : struct
