@@ -4,6 +4,15 @@ classdef tLipids < RavenTestCase
 %   The fixture in test_data/lipids is a toy pooled model with two lyso classes, one
 %   diacyl class and one acylation reaction, with its lipid config and profile.
 
+    methods (TestMethodSetup)
+
+        function silenceChainBalanceWarning(testCase)
+            % the abundances of the toy fixture do not balance; the tests that look at the warning switch it on
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('slimer:chainBalance'));
+        end
+
+    end
+
     methods (Test)
 
         function readLipidConfigReadsSectionAndTables(testCase)
@@ -322,6 +331,50 @@ classdef tLipids < RavenTestCase
             [found, idx] = ismember(reference.rxns, built.rxns);
             testCase.verifyTrue(all(found));
             testCase.verifyEqual(full(built.S(:, idx)), full(reference.S));
+        end
+
+        function unslimerReusesClassMetabolitesThatSkippedReactionsKeep(testCase)
+            % A reaction that slimer skips keeps its pooled metabolites; unslimer adds no copies.
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            config = readLipidConfig(fullfile(dataDir, 'config.yml'));
+            profile = readLipidProfile(fullfile(dataDir, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            for parent = {'r_3160', 'r_3372', 'r_3845'}
+                config.exceptions(end+1) = struct('parentRxn', parent{1}, 'action', 'skip', ...
+                    'mapping', '');
+            end
+            slime = slimer(pooled, config, 'verbose', false);
+            back = unslimer(slime, profile, 'REF', 'verbose', false);
+            testCase.verifyEqual(numel(back.mets), numel(pooled.mets));
+            testCase.verifyEqual(numel(back.rxns), numel(pooled.rxns));
+            describe = @(m, j) sort(strcat(m.metNames(m.S(:, j) ~= 0), '|', ...
+                m.comps(m.metComps(m.S(:, j) ~= 0)), '|', ...
+                arrayfun(@(c) sprintf('%.6f', c), full(m.S(m.S(:, j) ~= 0, j)), 'UniformOutput', false)));
+            [~, idx] = ismember(pooled.rxns, back.rxns);
+            for j = 1:numel(pooled.rxns)
+                if ~isequal(describe(pooled, j), describe(back, idx(j)))
+                    testCase.verifyFail(['reaction differs: ' pooled.rxns{j}]);
+                end
+            end
+        end
+
+        function slimerWarnsWhenChainAndClassAbundancesDisagree(testCase)
+            % The chain abundances must supply the chains that the class abundances need.
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            config = readLipidConfig(fullfile(dataDir, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            [supply, demand] = chainBalance(config, 'REF');
+            testCase.verifyLessThan(abs(supply / demand - 1), 0.005);
+            warning('on', 'slimer:chainBalance');
+            lastwarn('');
+            slimer(pooled, config, 'verbose', false);
+            testCase.verifyEmpty(lastwarn);
+            for i = find(strcmp({config.chainAbundance.condition}, 'REF'))
+                config.chainAbundance(i).value = 1.02 * config.chainAbundance(i).value;
+            end
+            testCase.verifyWarning(@() slimer(pooled, config, 'verbose', false), 'slimer:chainBalance');
         end
 
         function unslimerStripsTheNamesThatSlimerGenerates(testCase)

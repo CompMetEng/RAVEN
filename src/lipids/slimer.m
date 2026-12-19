@@ -76,6 +76,16 @@ timer = tic;
 report('Input: %d reactions, %d metabolites\n', numel(model.rxns), numel(model.mets));
 
 checkIds(st, model);
+[supply, demand] = chainBalance(config, condition);
+if demand > 0
+    difference = supply / demand - 1;
+    report('  chains supplied by the chain abundances: %+.2f %% of those the classes need\n', 100 * difference);
+    if abs(difference) > 0.005
+        warning('slimer:chainBalance', ['the chain abundances of ''%s'' supply %.4g mmol/gDW of chains ' ...
+            'and the class abundances need %.4g (%+.2f %%); the SLIME model can only grow when the two ' ...
+            'agree within a few tenths of a percent'], condition, supply, demand, 100 * difference);
+    end
+end
 st = readPools(st, model);
 [parents, expansions, errors] = expandAll(st, model);
 if ~isempty(errors)

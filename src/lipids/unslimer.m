@@ -194,6 +194,21 @@ for k = order'
     end
 end
 
+% a class metabolite that slimer left in place, because a skipped reaction still uses it, is the
+% class metabolite of its compartment already
+leftPooled = containers.Map('KeyType', 'char', 'ValueType', 'char');
+isOutside = ~ismember(model.rxns, [slimeRxnIds(:); layerRxnIds(:)]);
+for i = find(ismember(model.metNames, classNames))'
+    id = model.mets{i};
+    if ismember(id, [{species.metId}, {kept.id}, layerValues]) || ~any(model.S(i, isOutside))
+        continue;
+    end
+    key = [model.metNames{i} char(1) compOf(model, id)];
+    if ~isKey(leftPooled, key)
+        leftPooled(key) = id;
+    end
+end
+
 classMet = containers.Map('KeyType', 'char', 'ValueType', 'char');   % class|comp -> id
 newMets = struct('mets', {{}}, 'metNames', {{}}, 'compartments', {{}}, 'metFormulas', {{}}, ...
     'metCharges', []);
@@ -203,7 +218,12 @@ for k = 1:numel(neededPairs)
     c = inv.classes(strcmp(classNames, cls));
     row = find(strcmp({kept.cls}, cls) & strcmp({kept.comp}, comp), 1);
     z = mostCommon(charge(cls));
-    if isempty(row)
+    if isempty(row) && isKey(leftPooled, [cls char(1) comp])
+        id = leftPooled([cls char(1) comp]);
+        j = metIdx(id);
+        model.metFormulas{j} = c.formula;
+        model.metCharges(j) = z;
+    elseif isempty(row)
         [id, nextId] = takeId(nextId, 's');
         newMets.mets{end+1, 1} = id;
         newMets.metNames{end+1, 1} = cls;
