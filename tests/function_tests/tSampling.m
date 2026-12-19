@@ -388,6 +388,33 @@ classdef tSampling < RavenTestCase
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
         end
 
+        function getAllowedBoundsVerifyEndsKeepsTheRanges(testCase)
+            % skipping the programs of ends that a solution has at the model
+            % bound saves programs and changes no end by more than 1e-8
+            m = testCase.model;
+            m.b = zeros(numel(m.mets), 1);
+            idx = 1:min(150, numel(m.rxns));
+            [mn0, mx0, ~, n0] = getAllowedBounds(m, 'rxns', idx, 'runParallel', false);
+            [mn1, mx1, fl1, n1] = getAllowedBounds(m, 'rxns', idx, 'runParallel', false, 'verifyEnds', true);
+            testCase.verifyEqual(n0, 2*numel(idx));
+            testCase.verifyLessThan(n1, n0);
+            testCase.verifyEqual(mn1, mn0, 'AbsTol', 1e-8);
+            testCase.verifyEqual(mx1, mx0, 'AbsTol', 1e-8);
+            testCase.verifyEqual(size(fl1), [numel(idx) 2]);
+            % an end that is skipped is the model bound
+            skipped = abs(mn1 - mn0) > 0;
+            testCase.verifyTrue(all(mn1(skipped) == m.lb(idx(skipped))));
+        end
+
+        function getAllowedBoundsVerifyEndsOnAKnownModel(testCase)
+            % EX_in and EX_out are at their lower bound 0 in the first solution
+            m = tSampling.parallelModel();
+            [mn, mx, ~, n] = getAllowedBounds(m, 'runParallel', false, 'verifyEnds', true);
+            testCase.verifyEqual(mn, [0; 0; 0; 0], 'AbsTol', 1e-9);
+            testCase.verifyEqual(mx, [10; 6; 6; 10], 'AbsTol', 1e-9);
+            testCase.verifyLessThan(n, 8);
+        end
+
         function sampleCRHMCUsesGivenFluxBounds(testCase)
             % the given ranges replace the first flux variability analysis: TH is
             % fixed by its given range
