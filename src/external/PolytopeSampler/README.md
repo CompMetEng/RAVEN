@@ -16,12 +16,23 @@ The toolbox-assets bundles contain the GPL licence text and a note on where the 
 
 The random sketch of the leverage scores is seeded differently in the Linux builds (`seed + lane` for every lane, see below) and in the upstream macOS and Windows files. The same seed therefore gives different samples on Linux and on macOS or Windows. Within one set of files a seed gives the same samples. Without a seed, `sample` draws one from the clock and the process id (not from the global random stream).
 
+## C interface and shared library
+
+`resources/code/solver/PackedCholC.cpp` exposes the commands of the mex solver (`init`, `solve`, `decompose`, `leverageScoreComplement`, `logdet`, `diagL`, `L`, `setAccuracyTarget`, `getDecomposeCount`, `setThreads`, `getThreads`, `hasOpenMP`, `delete`) as C functions, declared in `resources/code/solver/polytope_solver_c.h`. It calls the same templated solver as `PackedChol.cpp` and needs no MATLAB headers. It is compiled into a shared library with `-DSIMD_LEN=0`, `1` or `4` together with `qd/*.cc` and `PolytopeCpuC.cpp` (the feature detection), and loaded from Python with `ctypes`; the build script is `scripts/build_polytope_library.py` in toolbox-assets. The mex build does not use these two files.
+
+- Functions: `polytope_solver_new`, `_delete`, `_dims`, `_set_accuracy_target`, `_decompose`, `_solve`, `_leverage_score_complement`, `_logdet`, `_diag_l`, `_l_nnz`, `_get_l`, `_get_decompose_count`, `_set_threads`, `_get_threads`, `_info` (SIMD length, number of lanes, OpenMP), `_abi_version`, and `polytope_cpu_features` and `polytope_cpu_supports_avx2` (processor detection of `cpuInfo`, as a bit mask).
+- Sparse matrices are in compressed sparse column form with 64-bit signed indices (`int64_t`, like the indices of the mex build), `col_ptr` of length `n + 1`, `row_idx` and `values` of length `col_ptr[n]`, row indices strictly increasing inside a column.
+- Dense arrays are `double` in the memory order of the mex arrays: with 4 lanes the entry of lane `l` at position `j` is at `l + 4 * j` (the `k` by `n` column-major array of MATLAB); with SIMD length 0 or 1 the array is a plain vector. Input and output arrays need no alignment; the library copies them to aligned buffers.
+- Every function that can fail returns 0 or an error code (1 invalid argument, 2 wrong call order or failed internal check, 3 out of memory, 4 other exception, 5 unknown exception) and writes a message into a buffer of the caller (`err`, `err_len`; `err` may be `NULL`). No C++ exception leaves the library.
+- A handle is used by one thread at a time. The files with AVX2 names are built with `-mavx2 -mfma`; `polytope_cpu_features` and `polytope_cpu_supports_avx2` are compiled without AVX flags in every file, so a caller can load an SSE file first, ask whether the AVX2 files can run, and load one of them.
+
 ## Changes to the upstream code
 
 The upstream code is GPL v3, and the changes are stated here as the licence requires. All changes were made on 17 December 2026 by the RAVEN maintainers.
 
 `code/solver` (C++):
 - `PackedCSparse/FloatArray.h`: includes `immintrin.h` only on x86 processors, so the solver compiles on Apple silicon (without AVX the lanes are plain C++ arrays).
+- `PackedCholC.cpp`, `PolytopeCpuC.cpp`, `polytope_solver_c.h` (new): the C interface of the solver for shared libraries and its feature detection, described in the section above. The mex files are built from the same sources as before and do not use them.
 - `PackedCSparse/PackedChol.h`, `PackedChol.cpp`: the lanes whose double-Cholesky accuracy estimate is above `solverThreshold` are recomputed in double-double precision in parallel with OpenMP (`decompose`, `solve`, `leverageScoreComplement` and its sketched variant). Each lane has its own work caches, the results are written to the output after the parallel region, and an exception inside a parallel region is caught there and thrown again after it. New mex commands: `setThreads` (threads for these lanes, at most the number of lanes), `getThreads` and `hasOpenMP`. The random sketch of the sketched leverage score uses a separate seed (`seed + lane`) for every lane. Without OpenMP the code is the serial version of the same computation.
 
 `code` (MATLAB):
