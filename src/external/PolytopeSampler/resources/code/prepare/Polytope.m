@@ -196,9 +196,44 @@ classdef Polytope < handle
             if (any(o.center > o.barrier.ub) || any(o.center < o.barrier.lb))
                error('Polytope:Infeasible', 'The algorithm cannot find a feasible point.');
             end
+            o.refine_center();
          end
       end
       
+      function refine_center(o)
+         % The centre has to satisfy A x = b. For a polytope that is extremely thin in
+         % some directions the linear solve is not accurate and the centre misses the
+         % equality constraints by a large amount. A few refinement steps repair a
+         % small miss; if the miss stays large, the solver cannot sample this domain
+         % and the sampler stops here instead of returning draws off the domain.
+         if isempty(o.A)
+            return
+         end
+         [~, hess] = o.lewis_center_oracle(o.center, o.w);
+         x = o.center;
+         rel = Inf;
+         for iter = 0:5
+            r = o.b - o.A*x;
+            rel = max(abs(r) ./ (1 + abs(o.b) + abs(o.A)*abs(x)));
+            if rel <= 1e-10 || iter == 5
+               break
+            end
+            solver = Solver(o.A, 'doubledouble');
+            solver.setScale(1./hess);
+            xNew = x + (o.A' * solver.solve(r))./hess;
+            if any(xNew >= o.barrier.ub | xNew <= o.barrier.lb)
+               break
+            end
+            x = xNew;
+         end
+         if rel > 1e-6
+            error('Polytope:Numerical', ['The domain is so thin in some directions that the solver cannot keep the ' ...
+               'equality constraints (the centre misses them by %.1e relative to the size of the terms). ' ...
+               'The ratio of the largest to the smallest width of the variables is %.1e.'], rel, max(o.width)/max(min(o.width), eps));
+         end
+         o.center = x;
+      end
+
       function w = estimate_width(o, x)
          % Compute the width of the Dikin ellipse of the polytope:
          % w_i = sqrt(ei' H^{-1/2} (I - P) H^(-1/2} ei)

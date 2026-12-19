@@ -50,6 +50,24 @@ classdef tPolytopeSampler < RavenTestCase
             testCase.verifyEqual(err.identifier, 'Polytope:Infeasible');
         end
 
+        function centerRefinementRepairsASmallMissOfTheEqualityConstraints(testCase)
+            pol = testCase.polytopeWithEqualities();
+            testCase.assumeNotEmpty(pol.A);
+            pol.center = pol.center + 1e-3 * ones(size(pol.center));
+            testCase.assumeTrue(all(pol.center < pol.barrier.ub & pol.center > pol.barrier.lb));
+            testCase.assumeGreaterThan(max(abs(pol.A*pol.center - pol.b)), 1e-6);
+            pol.refine_center();
+            testCase.verifyLessThan(max(abs(pol.A*pol.center - pol.b)), 1e-9);
+        end
+
+        function centerRefinementStopsWhenTheCenterCannotMeetTheConstraints(testCase)
+            % the right-hand side asks for a point far outside the bounds
+            pol = testCase.polytopeWithEqualities();
+            testCase.assumeNotEmpty(pol.A);
+            pol.b(1) = pol.b(1) + 1e3;
+            testCase.verifyError(@() pol.refine_center(), 'Polytope:Numerical');
+        end
+
         function consistentDependentRowsAreAccepted(testCase)
             P = struct('Aeq', sparse([1 1 0; 2 2 0; 0 1 1]), 'beq', [1; 2; 0.5], 'lb', [0;0;0], 'ub', [5;5;5]);
             [o, txt, err] = testCase.runSampler(P, 100);
@@ -427,6 +445,16 @@ classdef tPolytopeSampler < RavenTestCase
     end
 
     methods (Access = private)
+
+        function pol = polytopeWithEqualities(testCase)
+            % six variables in [0, 5] and three independent equalities
+            P = struct('Aeq', sparse([1 1 0 0 0 0; 0 1 1 0 1 0; 0 0 0 1 1 1]), 'beq', [3; 4; 5], ...
+                'lb', zeros(6, 1), 'ub', 5*ones(6, 1));
+            opts = Setfield(testCase.base, struct('seed', 1));
+            opts.presolve.logFunc = @(tag, msg) 0;
+            pol = Polytope(P, opts);
+        end
+
         function [o, txt, err] = runSampler(testCase, P, N, varargin)
             a = struct(varargin{:});
             if ~isfield(a, 'seed')
