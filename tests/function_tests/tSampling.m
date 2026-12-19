@@ -429,6 +429,30 @@ classdef tSampling < RavenTestCase
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
         end
 
+        function sampleCRHMCFreesOnlyTheBlockedReactionThatTakesRangeAway(testCase)
+            % T is reported as blocked but is coupled to the wide W by 1e-8: fixing
+            % it would take the range of EX_in and W. T2 is a true thin reaction of
+            % the same kind. T is freed alone; the three blocked B reactions stay fixed.
+            m = tSampling.coupledBlockedModel();
+            fb = [zeros(9, 1), 10*ones(9, 1)];
+            fb([3 6], 2) = [0; 1e-7];
+            fb(7:9, :) = 0;
+            evalc('[~, sInfo] = sampleCRHMC(m, 200, 1, ''fluxBounds'', fb, ''runParallel'', false);');
+            testCase.verifyEqual(sInfo.fixedRxns(:)', 7:9);
+            testCase.verifyEqual(sInfo.thinFreeRxns(:)', [3 6]);
+        end
+
+        function sampleCRHMCClampsTheMaximumToTheMinimumAndAcceptsItsOwnRanges(testCase)
+            m = tSampling.thinReactionModel(1e-8);
+            evalc('[~, sInfo] = sampleCRHMC(m, 100, 1, ''runParallel'', false);');
+            testCase.verifyGreaterThanOrEqual(sInfo.fluxBounds(:, 2), sInfo.fluxBounds(:, 1));
+            % the ranges are accepted again, also with a maximum equal to a minimum
+            fb = sInfo.fluxBounds;
+            fb(5, 2) = fb(5, 1);
+            evalc('[~, sInfo2] = sampleCRHMC(m, 100, 1, ''fluxBounds'', fb, ''runParallel'', false);');
+            testCase.verifyEqual(sInfo2.fluxBounds, fb);
+        end
+
         function sampleCRHMCDoesNotFixAReactionThatTheGivenRangesCallThin(testCase)
             % ranges that make the wide R1 look thin would collapse EX_in, R2
             % and EX_out too: R1 is not fixed
@@ -1136,6 +1160,32 @@ classdef tSampling < RavenTestCase
             if isfolder(d)
                 rmdir(d, 's');
             end
+        end
+
+        function m = coupledBlockedModel()
+            % EX_in -> a -> W -> 1e-8 c -> T, the same with 2, and three reactions
+            % B1..B3 that only produce a metabolite (blocked)
+            m = struct();
+            m.id       = 'coupled';
+            m.rxns     = {'EX_in';'W';'T';'EX_in2';'W2';'T2';'B1';'B2';'B3'};
+            m.rxnNames = m.rxns;
+            m.mets     = {'a';'c';'a2';'c2';'m1';'m2';'m3'};
+            m.metNames = m.mets;
+            m.metComps = ones(7, 1);
+            m.comps    = {'c'};
+            m.compNames= {'cytosol'};
+            S = zeros(7, 9);
+            S(1, 1) = 1;  S(1, 2) = -1;  S(2, 2) = 1e-8;  S(2, 3) = -1;
+            S(3, 4) = 1;  S(3, 5) = -1;  S(4, 5) = 1e-8;  S(4, 6) = -1;
+            S(5, 7) = 1;  S(6, 8) = 1;   S(7, 9) = 1;
+            m.S = sparse(S);
+            m.lb  = zeros(9, 1);
+            m.ub  = 10*ones(9, 1);
+            m.rev = zeros(9, 1);
+            m.c   = zeros(9, 1);
+            m.b   = zeros(7, 1);
+            m.genes = {}; m.grRules = repmat({''}, 9, 1); m.rxnGeneMat = sparse(9, 0);
+            m.metFormulas = repmat({'C'}, 7, 1);
         end
 
         function m = thinReactionModel(range)
