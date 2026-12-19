@@ -21,6 +21,12 @@
 * A biomass component can have the optional fields `metabolite_name` (the name of the metabolite its pseudoreaction produces, if it is not the component name) and `scale_with` (pseudoreactions that `scaleBiomassPseudoreaction`, and so `scaleBiomassFraction`, rescale by the same factor but that do not count in the mass fractions, such as the lipid chain next to the lipid backbone).
 * The biomass layout struct can have the optional field `metabolite_mass` (a struct array of `id` and `mass` in g/mol). `getBiomassFractions`, and so `scaleBiomassFraction`, use it instead of the mass from the formula, for metabolites such as a lipid class with R groups, whose formula gives no mass.
 
+### Solvers
+
+* New: `downloadRavenSolver` downloads the MEX interface of GLPK or SCIP from toolbox-assets.
+* `downloadRavenSolver` fetches the bundle of the current platform (Linux x86_64, macOS Apple silicon, macOS Intel or Windows x86_64) into `src/external/GLPKmex` or `src/external/scip` when the compiled file for the MATLAB in use is missing, and verifies the checksum as `fetchToolboxAsset` does.
+* `setRavenSolver('scip')` uses a SCIP interface on the MATLAB path and otherwise downloads the interface with `downloadRavenSolver` on every platform (was: the interface was downloaded on Windows only, from a RAVEN 2.8.6 release asset, and an error was raised on Linux and macOS).
+
 ### Breaking changes
 
 * New: `loadDeltaG` and `saveDeltaG` (the new names of `loadDeltaGCSV` and `saveDeltaGCSV`, which are removed) read and write the `metDeltaG` and `rxnDeltaG` fields as tab-delimited files by default, with the header `id`, `deltaG` (was: comma-delimited, with the header `Var1`, `Var2`). A file with the extension `.csv` is comma-delimited, and `delimiter` sets any other delimiter. The options are `metFile` and `rxnFile` (were: `metCsv` and `rxnCsv`). Reading takes the first two columns whatever their header.
