@@ -117,6 +117,22 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     run the flux variability analysis of minFluxWidth in parallel (default
 %     true; requires the MATLAB Parallel Computing Toolbox, without it the
 %     analysis runs serially).
+% fallback : logical
+%     if the exact treatment of thin reactions that are coupled to wider ones
+%     (they stay free, see above) makes the problem numerically unsamplable,
+%     redo the run with these reactions fixed (default true). The condition is
+%     the error of the sampler that the flux ranges are too small or too
+%     different for the solver (Polytope:Numerical), or draws that miss the
+%     mass balances by more than 1e-4 of the size of the terms. The reactions
+%     are then fixed to the end of their range nearest to zero in one feasible
+%     flux distribution, as for minFluxWidth above, the run is repeated (with
+%     the same maxTime), the draws are checked again, and a warning with the
+%     identifier RAVEN:sampling names the number of fixed reactions. The
+%     reactions that are coupled to them can lose range in this run (the
+%     draws are skewed), and info.fallback is true. With false, the function
+%     stops with an error after the first failure, so that only the exact
+%     treatment is used. If the repeated run fails as well, the function
+%     stops with an error that gives both reasons.
 %
 % Returns
 % -------
@@ -146,7 +162,11 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     below minFluxWidth that stay free because they are coupled to a wider
 %     reaction), fluxBounds (the flux ranges used, empty if minFluxWidth is 0
 %     and none were given), seed (the seed of the sampler), solverBuild
-%     ('openmp' or 'serial') and threads (threads used by the solver).
+%     ('openmp' or 'serial') and threads (threads used by the solver),
+%     fallback (true if the run was repeated with the thin reactions fixed, see
+%     the option fallback) and fallbackReason (why the first run failed, empty
+%     if there was no fallback). With a fallback, fixedRxns and thinFreeRxns
+%     describe the repeated run (no reaction stays free as a thin one).
 %
 % Notes
 % -----
@@ -166,8 +186,10 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % reached, if the samples violate a constraint, or if a variable is unbounded
 % (sample:terminate, sample:residual and Polytope:Unbounded). It errors if
 % the model has no feasible flux distribution, and if the flux ranges are so
-% small or so different that the solver cannot keep the mass balances (the
-% draws are not returned then).
+% small or so different that the solver cannot keep the mass balances even
+% after the fallback (the draws are not returned then). It warns (with the
+% identifier RAVEN:sampling) if it had to fix thin reactions that are coupled
+% to wider ones to get draws.
 %
 % Recommended run configuration, from timings on yeast-GEM and an enzyme
 % constrained yeast model. A chain is serial in its main loop; the solver
@@ -194,7 +216,7 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 
 p = parseRAVENargs(varargin, {'nSamples',1000; 'seed',[]; 'maxTime',3600; 'nWorkers',1; ...
     'minFluxWidth',1e-6; 'fluxBounds',[]; 'solverThreshold',1e-1; 'solverBuild','auto'; ...
-    'threads',[]; 'maxStep',Inf; 'runParallel',true});
+    'threads',[]; 'maxStep',Inf; 'runParallel',true; 'fallback',true; 'testInject',{}});
 nSamples = p.nSamples;
 seed = p.seed;
 maxTime = p.maxTime;
@@ -234,6 +256,14 @@ if ~(ischar(p.solverBuild) || (isstring(p.solverBuild) && isscalar(p.solverBuild
     error('RAVEN:badInput', 'sampleCRHMC: solverBuild must be ''auto'', ''openmp'' or ''serial''.');
 end
 solverBuild = char(p.solverBuild);
+if ~((islogical(p.fallback) || isnumeric(p.fallback)) && isscalar(p.fallback) && ismember(p.fallback, [0 1]))
+    error('RAVEN:badInput', 'sampleCRHMC: fallback must be true or false.');
+end
+useFallback = logical(p.fallback);
+inject = p.testInject; % for the tests: failure to inject into the attempts, e.g. {'numerical', ''}
+if ischar(inject)
+    inject = {inject};
+end
 
 nRxns = numel(model.rxns);
 if any(model.lb > model.ub)
@@ -334,30 +364,33 @@ if nWorkers ~= 1 && isempty(ver('parallel'))
         'so the sampler runs one chain instead of %d.'], nWorkers);
 end
 
-try
-    out = sample(problem, nSamples, opts);
-catch err
-    msg = err.message;
-    if strcmp(err.identifier, 'Polytope:Numerical')
-        msg = [msg ' The flux ranges of the model are extremely small or very different between reactions' ...
-            ' (for example a reaction that is forced to carry a flux at the edge of what the others allow).'];
-        if ~isempty(thinFreeRxns)
-            msg = [msg sprintf(' %d reactions with a range below minFluxWidth stay free, because fixing them would take range from wider reactions.', ...
-                numel(thinFreeRxns))];
+fallback = false;
+fallbackReason = '';
+[out, reason] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, getInject(inject, 1));
+if ~isempty(reason)
+    if ~useFallback || isempty(thinFreeRxns)
+        if ~useFallback && ~isempty(thinFreeRxns)
+            reason = [reason ' The fallback that fixes the thin reactions is switched off.'];
         end
+        error('RAVEN:sampling', 'sampleCRHMC: %s', reason);
     end
-    error('RAVEN:sampling', 'sampleCRHMC: the sampler failed: %s', msg);
-end
-
-% samples that miss the mass balances are not returned
-resid = 0;
-for first = 1:1000:size(out.samples, 2)
-    B = out.samples(:, first:min(first+999, end));
-    resid = max(resid, max(abs(model.S*B) ./ (1 + abs(model.S)*abs(B)), [], 'all'));
-end
-if resid > 1e-4
-    error('RAVEN:sampling', ['sampleCRHMC: the draws miss the mass balances (largest residual %.1e relative to the size of the terms). ' ...
-        'The solver cannot keep the constraints for this model; the flux ranges are probably extremely small or very different between reactions.'], resid);
+    % the old rule: fix the thin reactions at the end of their range nearest to
+    % zero in one feasible flux distribution, and sample again
+    fallback = true;
+    fallbackReason = reason;
+    nFixedNow = numel(thinFreeRxns);
+    fixedRxns = sort([fixedRxns; thinFreeRxns]);
+    thinFreeRxns = zeros(0, 1);
+    [problem.lb, problem.ub] = pinAtVertex(lpModel, fluxBounds, fixedRxns);
+    warning('RAVEN:sampling', ['sampleCRHMC: sampling with %d thin reactions that are coupled to wider reactions left free failed: %s ' ...
+        'The run is repeated with them fixed to the end of their range nearest to zero in one feasible flux distribution. ' ...
+        'Reactions that are coupled to them can lose range, so the draws are skewed. ' ...
+        'Use ''fallback'', false to keep the exact treatment and stop with an error instead.'], nFixedNow, reason);
+    [out, reason2] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, getInject(inject, 2));
+    if ~isempty(reason2)
+        error('RAVEN:sampling', ['sampleCRHMC: sampling failed with the thin reactions free and after fixing them. ' ...
+            'First run: %s Second run, with %d thin reactions fixed: %s'], reason, nFixedNow, reason2);
+    end
 end
 
 drawn = size(out.samples, 2);
@@ -402,6 +435,8 @@ info.terminate = out.terminate;
 info.terminateReason = reasons(:)';
 info.fixedRxns = fixedRxns;
 info.thinFreeRxns = thinFreeRxns;
+info.fallback = fallback;
+info.fallbackReason = fallbackReason;
 if isfield(out, 'opts') && isfield(out.opts, 'seed')
     info.seed = out.opts.seed;
 else
@@ -410,6 +445,55 @@ end
 info.fluxBounds = fluxBounds;
 info.solverBuild = build;
 info.threads = threads;
+end
+
+function mode = getInject(inject, k)
+% the failure to inject into attempt k (tests only), '' for none
+mode = '';
+if numel(inject) >= k
+    mode = inject{k};
+end
+end
+
+function [out, reason] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, inject)
+% Run the sampler and check the draws against S*v = 0. reason is empty if
+% there are draws, otherwise it says why there are none (a numerical failure
+% of the sampler or draws that miss the mass balances). Other errors of the
+% sampler are raised.
+out = [];
+reason = '';
+try
+    if strcmp(inject, 'numerical')
+        error('Polytope:Numerical', 'Injected numerical failure.');
+    end
+    out = sample(problem, nSamples, opts);
+catch err
+    if ~strcmp(err.identifier, 'Polytope:Numerical')
+        error('RAVEN:sampling', 'sampleCRHMC: the sampler failed: %s', err.message);
+    end
+    msg = [err.message ' The flux ranges of the model are extremely small or very different between reactions' ...
+        ' (for example a reaction that is forced to carry a flux at the edge of what the others allow).'];
+    if ~isempty(thinFreeRxns)
+        msg = [msg sprintf(' %d reactions with a range below minFluxWidth stay free, because fixing them would take range from wider reactions.', ...
+            numel(thinFreeRxns))];
+    end
+    reason = ['the sampler failed: ' msg];
+    return
+end
+if strcmp(inject, 'residual')
+    out.samples(1, :) = out.samples(1, :) + 1;
+end
+% samples that miss the mass balances are not returned
+resid = 0;
+for first = 1:1000:size(out.samples, 2)
+    B = out.samples(:, first:min(first+999, end));
+    resid = max(resid, max(abs(model.S*B) ./ (1 + abs(model.S)*abs(B)), [], 'all'));
+end
+if resid > 1e-4
+    reason = sprintf(['the draws miss the mass balances (largest residual %.1e relative to the size of the terms). ' ...
+        'The solver cannot keep the constraints for this model; the flux ranges are probably extremely small or very different between reactions.'], resid);
+    out = [];
+end
 end
 
 function ess = returnedESS(T, solutions, nReturned)
@@ -566,23 +650,7 @@ thinFree = cand(~ismember(cand, accepted));
 [lb, ub] = pin(fixedRxns);
 
     function [lbf, ubf] = pin(idx)
-        % fix the reactions idx to the end of their range nearest to zero in one feasible flux distribution
-        lbf = lb0;
-        ubf = ub0;
-        if isempty(idx)
-            return
-        end
-        m = model;
-        m.c = zeros(n, 1);
-        m.c(idx) = -(1 - 2*(sum(fb(idx, :), 2) < 0));
-        s1 = solveLP(m);
-        if isempty(s1.x)
-            m.c(:) = 0;
-            s1 = solveLP(m);
-        end
-        v = min(max(s1.x(idx), lb0(idx)), ub0(idx));
-        lbf(idx) = v;
-        ubf(idx) = v;
+        [lbf, ubf] = pinAtVertex(model, fb, idx);
     end
 
     function lostIdx = rangeLost(set1, set2, check, quick, anyOnly)
@@ -634,6 +702,27 @@ thinFree = cand(~ismember(cand, accepted));
             end
         end
     end
+end
+
+function [lbf, ubf] = pinAtVertex(model, fb, idx)
+% Fix the reactions idx to the end of their range nearest to zero in one
+% feasible flux distribution, clipped to the bounds.
+lbf = model.lb(:);
+ubf = model.ub(:);
+if isempty(idx)
+    return
+end
+m = model;
+m.c = zeros(numel(model.rxns), 1);
+m.c(idx) = -(1 - 2*(sum(fb(idx, :), 2) < 0));
+s1 = solveLP(m);
+if isempty(s1.x)
+    m.c(:) = 0;
+    s1 = solveLP(m);
+end
+v = min(max(s1.x(idx), lbf(idx)), ubf(idx));
+lbf(idx) = v;
+ubf(idx) = v;
 end
 
 function loss = rangeLoss(model, idx, fb0, tol, runParallel, anyOnly)

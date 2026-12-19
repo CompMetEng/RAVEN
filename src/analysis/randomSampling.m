@@ -78,12 +78,13 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % seed : double
 %     random seed for reproducibility. If empty, the current MATLAB random
 %     state is used (default empty).
-% maxTime, nWorkers, solverBuild, threads, solverThreshold, minFluxWidth, fluxBounds, maxStep :
+% maxTime, nWorkers, solverBuild, threads, solverThreshold, minFluxWidth, fluxBounds, maxStep, fallback :
 %     [crhmc] passed to sampleCRHMC under the same name, where they are
 %     described (longest run time in seconds, default 3600; number of parallel
 %     chains; compiled solver build; solver threads; double-double threshold of
 %     the solver; flux range below which reactions are fixed; given flux
-%     ranges; largest number of steps). Empty (default) uses the default of
+%     ranges; largest number of steps; repeat the run with coupled thin
+%     reactions fixed if the exact treatment fails numerically). Empty (default) uses the default of
 %     sampleCRHMC. For the other methods they are ignored with a warning
 %     (RAVEN:ignoredArgument). 'seed' and 'runParallel' are passed as well.
 %
@@ -136,7 +137,7 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 
 p=parseRAVENargs(varargin, {'nSamples',[]; 'replaceBoundsWithInf',[]; 'supressErrors',[]; 'runParallel',[]; 'goodRxns',[]; 'minFlux',[]; 'nObjectives',[]; 'seed',[]; 'method',[]; 'thinning',[]; 'nBurnin',[]; ...
     'maxTime',[]; 'nWorkers',[]; 'solverBuild',[]; 'threads',[]; 'solverThreshold',[]; ...
-    'minFluxWidth',[]; 'fluxBounds',[]; 'maxStep',[]});
+    'minFluxWidth',[]; 'fluxBounds',[]; 'maxStep',[]; 'fallback',[]});
 nSamples=p.nSamples;
 replaceBoundsWithInf=p.replaceBoundsWithInf;
 supressErrors=p.supressErrors;
@@ -148,7 +149,7 @@ seed=p.seed;
 method=p.method;
 thinning=p.thinning;
 nBurnin=p.nBurnin;
-crhmcNames={'maxTime','nWorkers','solverBuild','threads','solverThreshold','minFluxWidth','fluxBounds','maxStep'};
+crhmcNames={'maxTime','nWorkers','solverBuild','threads','solverThreshold','minFluxWidth','fluxBounds','maxStep','fallback'};
 info=[]; %only populated by the 'chrr' and 'crhmc' methods
 if isempty(nSamples)
     nSamples=1000;
