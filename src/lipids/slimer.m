@@ -595,6 +595,16 @@ chosen = zeros(0, numel(parts));
 for k = 1:numel(uniqueKeys)
     members = find(g2 == k)';
     same = members(keptViol(members) == min(keptViol(members)));
+    % the order of the equal solutions is that of the search, which follows the order of the
+    % model; sorting them by their chains makes 'first' the same for every ordering
+    texts = cell(1, numel(same));
+    for s = 1:numel(same)
+        items = arrayfun(@(i) [parts(i).met '=' strjoin(parts(i).optChains{kept(same(s), i)}, ';')], ...
+            1:numel(parts), 'UniformOutput', false);
+        texts{s} = strjoin(sort(items), '|');
+    end
+    [~, order] = sort(texts);
+    same = same(order);
     allowed = max(1, nnz(strcmp(st.rowKey, [rxnId '#' uniqueKeys{k}])));
     if numel(same) > allowed
         if strcmp(st.ambiguity, 'strict')
