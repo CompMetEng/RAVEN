@@ -99,7 +99,7 @@ classdef tPolytopeSampler < RavenTestCase
 
         function terminateFieldsWhenEnoughSamples(testCase)
             P = tPolytopeSampler.triangleBox();
-            [o, txt, err] = testCase.runSampler(P, 20000);
+            [o, txt, err] = testCase.runSampler(P, 20000, 'maxTime', 600);
             testCase.verifyEmpty(err);
             testCase.verifyEqual(o.terminate, 1);
             testCase.verifyEqual(o.terminateReason, 'samples');
