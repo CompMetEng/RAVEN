@@ -213,8 +213,14 @@ classdef tSampling < RavenTestCase
                  0   0       0  1 -1];
             m = tSampling.modelFromMatrix(S, zeros(5, 1), [10; 6; 6; 1000; 1000]);
             evalc('warmup = sampleWarmupPoints(m, ''runParallel'', false);');
-            testCase.verifyWarning(@() sampleACHR(m, 500, 100, warmup, 1), ...
-                'sampleACHR:steadyStateNotRestored');
+            % How well the correction works depends on the arithmetic of the
+            % platform: the warning must be issued exactly when a recorded sample
+            % misses S*v = 0 by more than 1e-9 (relative to max(1, max(abs(v)))).
+            lastwarn('');
+            evalc('sol = sampleACHR(m, 500, 100, warmup, 1);');
+            [~, id] = lastwarn();
+            worst = max(max(abs(m.S*sol), [], 1) ./ max(1, max(abs(sol), [], 1)));
+            testCase.verifyEqual(strcmp(id, 'sampleACHR:steadyStateNotRestored'), worst > 1e-9);
         end
 
         % ---- randomSampling dispatch ------------------------------------
