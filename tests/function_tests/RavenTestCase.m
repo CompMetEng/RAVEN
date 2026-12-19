@@ -76,8 +76,12 @@ classdef (Abstract) RavenTestCase < matlab.unittest.TestCase
             if ~isempty(which('gurobi'))
                 evalc('setRavenSolver(''gurobi'')');
             else
+                % SCIP is used when its interface is already on the path; the
+                % tests do not trigger the download of setRavenSolver
                 ok = false;
-                try, evalc('setRavenSolver(''scip'')'); ok = true; catch, end %#ok<NOCOM>
+                if ~isempty(which('scip'))
+                    try, evalc('setRavenSolver(''scip'')'); ok = true; catch, end %#ok<NOCOM>
+                end
                 if ~ok
                     evalc('setRavenSolver(''glpk'')');
                     warnState = warning('off','RAVEN:glpkMILP');
