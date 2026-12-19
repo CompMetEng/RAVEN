@@ -5,7 +5,7 @@ function [supply, demand] = chainBalance(config, condition)
 % gDW, each with one chain per acyl position. The chain abundances (g/gDW) divided by the molar
 % mass of the chain supply them. The two agree when both come from one lipidomics dataset; the
 % SLIME model needs them to agree within a few tenths of a percent to grow. slimer warns when
-% they differ by more than 0.5 %.
+% they differ by more than 0.5 %. balanceChainAbundance scales the chain abundances to the demand.
 %
 % Parameters
 % ----------
@@ -23,7 +23,7 @@ function [supply, demand] = chainBalance(config, condition)
 %
 % See also
 % --------
-% chainFractions, setLipidComposition, slimer
+% balanceChainAbundance, chainFractions, setLipidComposition, slimer
 
 fraction = chainFractions(config, condition);
 labels = {config.chains.label};

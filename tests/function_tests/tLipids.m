@@ -377,6 +377,33 @@ classdef tLipids < RavenTestCase
             testCase.verifyWarning(@() slimer(pooled, config, 'verbose', false), 'slimer:chainBalance');
         end
 
+        function balanceChainAbundanceScalesTheChainsToTheClasses(testCase)
+            % The chain distribution stays as it is; only the total changes, until supply equals need.
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            config = readLipidConfig(fullfile(dataDir, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            for i = find(strcmp({config.chainAbundance.condition}, 'REF'))
+                config.chainAbundance(i).value = 1.02 * config.chainAbundance(i).value;
+            end
+            before = chainFractions(config, 'REF');
+            [config, factor] = balanceChainAbundance(config, 'REF');
+            [supply, demand] = chainBalance(config, 'REF');
+            testCase.verifyEqual(supply / demand, 1, 'AbsTol', 1e-12);
+            testCase.verifyTrue(factor > 0.97 && factor < 0.99);
+            testCase.verifyEqual(chainFractions(config, 'REF'), before, 'AbsTol', 1e-12);
+            warning('on', 'slimer:chainBalance');
+            lastwarn('');
+            slime = slimer(pooled, config, 'verbose', false);
+            testCase.verifyEmpty(lastwarn);
+            setRavenSolver('glpk');
+            growth = strcmp(slime.rxns, 'r_2111');
+            slime.c(:) = 0;
+            slime.c(growth) = 1;
+            sol = solveLP(slime);
+            testCase.verifyTrue(sol.x(growth) > 0.05);
+        end
+
         function unslimerStripsTheNamesThatSlimerGenerates(testCase)
             % An expansion without a row is named with its chains, such as '(16:0;18:1)'.
             dataDir = getenv('LIPIDS_PARITY_DIR');

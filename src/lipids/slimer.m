@@ -83,7 +83,8 @@ if demand > 0
     if abs(difference) > 0.005
         warning('slimer:chainBalance', ['the chain abundances of ''%s'' supply %.4g mmol/gDW of chains ' ...
             'and the class abundances need %.4g (%+.2f %%); the SLIME model can only grow when the two ' ...
-            'agree within a few tenths of a percent'], condition, supply, demand, 100 * difference);
+            'agree within a few tenths of a percent (balanceChainAbundance scales the chain abundances ' ...
+            'to the classes)'], condition, supply, demand, 100 * difference);
     end
 end
 st = readPools(st, model);
