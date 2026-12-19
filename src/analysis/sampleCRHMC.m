@@ -125,9 +125,12 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     different for the solver (Polytope:Numerical), or draws that miss the
 %     mass balances by more than 1e-4 of the size of the terms. The reactions
 %     are then fixed to the end of their range nearest to zero in one feasible
-%     flux distribution, as for minFluxWidth above, the run is repeated (with
-%     the same maxTime), the draws are checked again, and a warning with the
-%     identifier RAVEN:sampling names the number of fixed reactions. The
+%     flux distribution, as for minFluxWidth above; the reactions that they
+%     leave with a range below minFluxWidth (a flux variability analysis of the
+%     model with them fixed) are fixed at the same flux distribution. The run
+%     is repeated (with the same maxTime), the draws are checked again, and a
+%     warning with the identifier RAVEN:sampling names the number of fixed
+%     reactions. The
 %     reactions that are coupled to them can lose range in this run (the
 %     draws are skewed), and info.fallback is true. With false, the function
 %     stops with an error after the first failure, so that only the exact
@@ -378,18 +381,39 @@ if ~isempty(reason)
     % zero in one feasible flux distribution, and sample again
     fallback = true;
     fallbackReason = reason;
-    nFixedNow = numel(thinFreeRxns);
+    nFree = numel(thinFreeRxns);
     fixedRxns = sort([fixedRxns; thinFreeRxns]);
     thinFreeRxns = zeros(0, 1);
-    [problem.lb, problem.ub] = pinAtVertex(lpModel, fluxBounds, fixedRxns);
+    [lbF, ubF, vertex] = pinAtVertex(lpModel, fluxBounds, fixedRxns);
+    % the reactions that are coupled to the fixed ones lose range: those that
+    % are left with a range below minFluxWidth are fixed at the same flux
+    % distribution (which satisfies all the fixed values), as long as there are any
+    for iter = 1:10
+        m2 = lpModel;
+        m2.lb = lbF;
+        m2.ub = ubF;
+        t = tic;
+        [mn, mx] = getAllowedBounds(m2, 'runParallel', p.runParallel);
+        fvaTime = fvaTime + toc(t);
+        more = find((mx(:) - mn(:) < p.minFluxWidth) & (ubF > lbF));
+        if isempty(more)
+            break
+        end
+        lbF(more) = min(max(vertex(more), lbF(more)), ubF(more));
+        ubF(more) = lbF(more);
+        fixedRxns = sort([fixedRxns; more]);
+    end
+    problem.lb = lbF;
+    problem.ub = ubF;
     warning('RAVEN:sampling', ['sampleCRHMC: sampling with %d thin reactions that are coupled to wider reactions left free failed: %s ' ...
-        'The run is repeated with them fixed to the end of their range nearest to zero in one feasible flux distribution. ' ...
+        'The run is repeated with %d reactions fixed in total (the thin ones, and the reactions that they leave with a range below minFluxWidth), ' ...
+        'each at the end of its range nearest to zero in one feasible flux distribution. ' ...
         'Reactions that are coupled to them can lose range, so the draws are skewed. ' ...
-        'Use ''fallback'', false to keep the exact treatment and stop with an error instead.'], nFixedNow, reason);
+        'Use ''fallback'', false to keep the exact treatment and stop with an error instead.'], nFree, reason, numel(fixedRxns));
     [out, reason2] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, getInject(inject, 2));
     if ~isempty(reason2)
         error('RAVEN:sampling', ['sampleCRHMC: sampling failed with the thin reactions free and after fixing them. ' ...
-            'First run: %s Second run, with %d thin reactions fixed: %s'], reason, nFixedNow, reason2);
+            'First run: %s Second run, with %d reactions fixed: %s'], reason, numel(fixedRxns), reason2);
     end
 end
 
@@ -704,11 +728,12 @@ thinFree = cand(~ismember(cand, accepted));
     end
 end
 
-function [lbf, ubf] = pinAtVertex(model, fb, idx)
+function [lbf, ubf, x] = pinAtVertex(model, fb, idx)
 % Fix the reactions idx to the end of their range nearest to zero in one
-% feasible flux distribution, clipped to the bounds.
+% feasible flux distribution x (returned), clipped to the bounds.
 lbf = model.lb(:);
 ubf = model.ub(:);
+x = [];
 if isempty(idx)
     return
 end
@@ -720,7 +745,8 @@ if isempty(s1.x)
     m.c(:) = 0;
     s1 = solveLP(m);
 end
-v = min(max(s1.x(idx), lbf(idx)), ubf(idx));
+x = s1.x;
+v = min(max(x(idx), lbf(idx)), ubf(idx));
 lbf(idx) = v;
 ubf(idx) = v;
 end
