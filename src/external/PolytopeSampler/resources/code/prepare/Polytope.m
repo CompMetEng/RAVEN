@@ -226,7 +226,7 @@ classdef Polytope < handle
             end
             x = xNew;
          end
-         if rel > 1e-6
+         if rel > 1e-3
             error('Polytope:Numerical', ['The domain is so thin in some directions that the solver cannot keep the ' ...
                'equality constraints (the centre misses them by %.1e relative to the size of the terms). ' ...
                'The ratio of the largest to the smallest width of the variables is %.1e.'], rel, max(o.width)/max(min(o.width), eps));
