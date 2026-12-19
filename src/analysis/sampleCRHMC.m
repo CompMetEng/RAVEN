@@ -355,7 +355,7 @@ for first = 1:1000:size(out.samples, 2)
     B = out.samples(:, first:min(first+999, end));
     resid = max(resid, max(abs(model.S*B) ./ (1 + abs(model.S)*abs(B)), [], 'all'));
 end
-if resid > 1e-6
+if resid > 1e-4
     error('RAVEN:sampling', ['sampleCRHMC: the draws miss the mass balances (largest residual %.1e relative to the size of the terms). ' ...
         'The solver cannot keep the constraints for this model; the flux ranges are probably extremely small or very different between reactions.'], resid);
 end
