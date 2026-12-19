@@ -188,6 +188,43 @@ classdef tIO < RavenTestCase
             testCase.verifyEqual(out.expected_uptake_count, 15)
         end
 
+        function readYAMLmodelKeepsTrailingUnusedMetabolite(testCase)
+            f = [tempname '.yml'];
+            testCase.addTeardown(@() delete(f));
+            mta.metNames = {'unusedMet'};
+            mta.compartments = {'c'};
+            evalc('m = addMets(testCase.model, mta);');
+            evalc('writeYAMLmodel(m, f);');
+            evalc('m2 = readYAMLmodel(f);');
+            testCase.verifyEqual(size(m2.S), [numel(m2.mets) numel(m2.rxns)]);
+            testCase.verifyEqual(numel(m2.mets), numel(m.mets));
+        end
+
+        function parseYAMLReadsSequenceOfMappings(testCase)
+            f = [tempname '.yml'];
+            testCase.addTeardown(@() delete(f));
+            fid = fopen(f,'w');
+            fprintf(fid, [ ...
+                'chains:\n' ...
+                '  - label: "16:0"\n' ...
+                '    acyl: [a b, c]\n' ...
+                '    members:\n' ...
+                '      - x (1)\n' ...
+                '      - 16:0\n' ...
+                '  - label: "18:1"\n' ...
+                '    acyl: []\n' ...
+                'after: 1\n']);
+            fclose(fid);
+
+            out = parseYAML(f);
+            testCase.verifyEqual(numel(out.chains), 2)
+            testCase.verifyEqual(out.chains{1}.label, '16:0')
+            testCase.verifyEqual(out.chains{1}.acyl, {'a b'; 'c'})
+            testCase.verifyEqual(out.chains{1}.members, {'x (1)'; '16:0'})
+            testCase.verifyEqual(out.chains{2}.label, '18:1')
+            testCase.verifyEqual(out.after, 1)
+        end
+
         function exportImportSBMLRoundTrip(testCase)
             f = [tempname '.xml'];
             testCase.addTeardown(@() delete(f));

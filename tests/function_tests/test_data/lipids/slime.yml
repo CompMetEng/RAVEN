@@ -1,0 +1,249 @@
+!!omap
+- metaData: !!omap
+  - id: toy
+  - name: blankName
+  - date: "2026-12-17"
+- metabolites:
+  - !!omap
+    - id: s_0001
+    - name: lyso A
+    - compartment: c
+    - charge: 0.0
+    - formula: C3R
+  - !!omap
+    - id: s_0003
+    - name: diacyl
+    - compartment: c
+    - charge: 0.0
+    - formula: C4R2
+  - !!omap
+    - id: s_0005
+    - name: coenzyme A
+    - compartment: c
+    - charge: 0.0
+    - formula: ""
+  - !!omap
+    - id: s_0006
+    - name: acyl-CoA 16:0
+    - compartment: c
+    - charge: 0.0
+    - formula: C2R
+  - !!omap
+    - id: s_0007
+    - name: acyl-CoA 18:1
+    - compartment: c
+    - charge: 0.0
+    - formula: C2R
+  - !!omap
+    - id: s_0008
+    - name: lipid
+    - compartment: c
+    - charge: 0.0
+    - formula: ""
+  - !!omap
+    - id: s_0009
+    - name: H+
+    - compartment: c
+    - charge: 1.0
+    - formula: H
+  - !!omap
+    - id: slm_0001_160
+    - name: lyso A (16:0)
+    - compartment: c
+    - charge: 0.0
+    - formula: C18H31
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: slm_0002_160
+    - name: lyso B (16:0)
+    - compartment: c
+    - charge: 0.0
+    - formula: C18H31
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: slm_0001_181
+    - name: lyso A (18:1)
+    - compartment: c
+    - charge: 0.0
+    - formula: C20H33
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: slm_0002_181
+    - name: lyso B (18:1)
+    - compartment: c
+    - charge: 0.0
+    - formula: C20H33
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: slm_0003_160_181
+    - name: diacyl (1-16:0, 2-18:1)
+    - compartment: c
+    - charge: 0.0
+    - formula: C36H64
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: slm_0003_181_160
+    - name: diacyl (1-18:1, 2-16:0)
+    - compartment: c
+    - charge: 0.0
+    - formula: C36H64
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: slm_0003_160_160
+    - name: diacyl (1-16:0, 2-16:0)
+    - compartment: c
+    - charge: 0.0
+    - formula: C34H62
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: slm_0003_181_181
+    - name: diacyl (1-18:1, 2-18:1)
+    - compartment: c
+    - charge: 0.0
+    - formula: C38H66
+    - annotation: !!omap
+      - sbo: SBO:0000247
+  - !!omap
+    - id: s_9003
+    - name: lipid backbone
+    - compartment: c
+    - charge: 0.0
+    - annotation: !!omap
+      - sbo: SBO:0000649
+  - !!omap
+    - id: s_9004
+    - name: lipid chain
+    - compartment: c
+    - charge: 0.0
+    - annotation: !!omap
+      - sbo: SBO:0000649
+  - !!omap
+    - id: s_9001
+    - name: C16:0 chain
+    - compartment: c
+    - charge: 0.0
+    - formula: C16H32O2
+    - annotation: !!omap
+      - sbo: SBO:0000649
+  - !!omap
+    - id: s_9002
+    - name: C18:1 chain
+    - compartment: c
+    - charge: 0.0
+    - formula: C18H34O2
+    - annotation: !!omap
+      - sbo: SBO:0000649
+- reactions:
+  - !!omap
+    - id: r_0003
+    - name: lipid pseudoreaction - merge
+    - metabolites: !!omap
+      - s_0008: 1.0
+      - s_9003: -1.0
+      - s_9004: -1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+  - !!omap
+    - id: slr_0002_160_160
+    - name: acylation (16:0;16:0)
+    - metabolites: !!omap
+      - s_0005: 1.0
+      - s_0006: -1.0
+      - slm_0001_160: -1.0
+      - slm_0003_160_160: 1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+  - !!omap
+    - id: r_0002
+    - name: acylation (16:0;18:1)
+    - metabolites: !!omap
+      - s_0005: 1.0
+      - s_0007: -1.0
+      - slm_0001_160: -1.0
+      - slm_0003_160_181: 1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+  - !!omap
+    - id: slr_0002_181_160
+    - name: acylation (18:1;16:0)
+    - metabolites: !!omap
+      - s_0005: 1.0
+      - s_0006: -1.0
+      - slm_0001_181: -1.0
+      - slm_0003_181_160: 1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+  - !!omap
+    - id: slr_0002_181_181
+    - name: acylation (18:1;18:1)
+    - metabolites: !!omap
+      - s_0005: 1.0
+      - s_0007: -1.0
+      - slm_0001_181: -1.0
+      - slm_0003_181_181: 1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+  - !!omap
+    - id: r_9001
+    - name: lipid backbone pseudoreaction
+    - metabolites: !!omap
+      - s_0001: -0.0005
+      - s_0003: -0.001
+      - s_9003: 1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+    - subsystem:
+      - SLIME reaction
+    - annotation: !!omap
+      - sbo: SBO:0000395
+    - confidence_score: 1.0
+    - notes: "pseudo-reaction part of the SLIMEr formalism (PR #112); units in mg/gDWh"
+  - !!omap
+    - id: r_9002
+    - name: lipid chain pseudoreaction
+    - metabolites: !!omap
+      - s_9001: -0.5
+      - s_9002: -0.5
+      - s_9004: 1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+    - subsystem:
+      - SLIME reaction
+    - annotation: !!omap
+      - sbo: SBO:0000395
+    - confidence_score: 1.0
+    - notes: "pseudo-reaction part of the SLIMEr formalism (PR #112); units in mg/gDWh"
+  - !!omap
+    - id: r_9003
+    - name: lipid backbone exchange
+    - metabolites: !!omap
+      - s_9003: -1.0
+    - lower_bound: 0.0
+    - upper_bound: 0.0
+    - subsystem:
+      - Exchange reaction
+    - annotation: !!omap
+      - sbo: SBO:0000632
+    - notes: "pseudo-reaction part of the SLIMEr formalism (PR #112); units in mg/gDWh"
+  - !!omap
+    - id: r_9004
+    - name: lipid chain exchange
+    - metabolites: !!omap
+      - s_9004: -1.0
+    - lower_bound: 0.0
+    - upper_bound: 0.0
+    - subsystem:
+      - Exchange reaction
+    - annotation: !!omap
+      - sbo: SBO:0000632
+    - notes: "pseudo-reaction part of the SLIMEr formalism (PR #112); units in mg/gDWh"
+- genes: []
+- compartments: !!omap
+  - c: cytoplasm
