@@ -314,7 +314,9 @@ if p.minFluxWidth > 0
         t = tic;
         [minFlux, maxFlux] = getAllowedBounds(lpModel, 'runParallel', p.runParallel, 'verifyEnds', true);
         fvaTime = toc(t);
-        fluxBounds = [minFlux(:), maxFlux(:)];
+        % solver noise can give a maximum just below the minimum: the ranges
+        % are returned in info.fluxBounds and accepted again as fluxBounds
+        fluxBounds = [minFlux(:), max(maxFlux(:), minFlux(:))];
         if any(~isfinite(fluxBounds(:)))
             error('RAVEN:sampling', 'sampleCRHMC: the flux ranges of some reactions could not be calculated.');
         end
@@ -637,6 +639,9 @@ function [lb, ub, fixedRxns, thinFree] = fixThinReactions(model, fb, minFluxWidt
 % first batch of wider reactions in which one loses range (the narrowest ones and
 % the suspects come first). The reactions that cause a loss are found by splitting
 % the set in halves, and the set that is left is checked over all wider reactions.
+% If the blocked reactions lose range with none of the others fixed, the ones
+% that do (a range that the analysis missed) are freed one by one and stay free
+% (thinFree), the other blocked reactions stay fixed.
 % Reactions that are freed give a larger polytope, so a wider reaction that keeps
 % its range with a set fixed keeps it with a part of the set.
 n = numel(model.rxns);
@@ -652,6 +657,7 @@ wide = find((w >= minFluxWidth) & (ub0 > lb0));
 wide = wide(ix);                % narrowest first: the most likely to be affected
 nQuick = 25;
 accepted = cand;
+freed = zeros(0, 1);            % blocked reactions that were freed because they take range away
 if ~isempty(cand)
     suspects = zeros(0, 1);     % wider reactions known to lose range with some set
     for iter = 1:6
@@ -660,11 +666,19 @@ if ~isempty(cand)
         if isempty(lost)
             break
         end
-        if isempty(accepted)
-            blocked = zeros(0, 1);   % the blocked reactions themselves take range away
-            break
-        end
         suspects = [lost; suspects(~ismember(suspects, lost))];
+        if isempty(accepted)
+            % the blocked reactions themselves take range away (a range that the
+            % analysis missed): free the ones that do, keep the others fixed
+            kept = keepBlocked(blocked, suspects);
+            freed = [freed; blocked(~ismember(blocked, kept))];
+            blocked = kept;
+            if iter == 6
+                blocked = zeros(0, 1);
+                break
+            end
+            continue
+        end
         resolved = resolve(accepted, suspects);
         if isequal(resolved, accepted) || iter == 6
             resolved = zeros(0, 1);     % the effects of the parts add up: leave all of them free
@@ -673,7 +687,7 @@ if ~isempty(cand)
     end
 end
 fixedRxns = sort([blocked; accepted]);
-thinFree = cand(~ismember(cand, accepted));
+thinFree = sort(unique([cand(~ismember(cand, accepted)); freed]));
 [lb, ub] = pin(fixedRxns);
 
     function [lbf, ubf] = pin(idx)
@@ -709,6 +723,25 @@ thinFree = cand(~ismember(cand, accepted));
                 lostIdx = hitIdx(k);
                 return
             end
+        end
+    end
+
+    function cur = keepBlocked(cur, check)
+        % remove from the blocked reactions cur those that take range away from
+        % the reactions of check: the last element of the shortest losing prefix
+        % is found by halving and removed, until no prefix loses range
+        while ~isempty(cur) && ~isempty(rangeLost(zeros(0, 1), cur, check, 10, true))
+            lo = 1;
+            hi = numel(cur);        % the prefix cur(1:hi) loses range
+            while lo < hi
+                mid = floor((lo + hi)/2);
+                if ~isempty(rangeLost(zeros(0, 1), cur(1:mid), check, 10, true))
+                    hi = mid;
+                else
+                    lo = mid + 1;
+                end
+            end
+            cur(hi) = [];
         end
     end
 
