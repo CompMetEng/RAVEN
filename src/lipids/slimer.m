@@ -354,6 +354,19 @@ for j = 1:numel(model.rxns)
         e.parent = rxnId;
         expansions(end+1) = e; %#ok<AGROW>
     end
+    % expansions without a row that share a chain key differ only in their participants: they are
+    % told apart by the rank of their participants, which does not depend on order
+    mine = find(strcmp({expansions.parent}, rxnId) & [expansions.rowIdx] == 0);
+    keys = reshape({expansions(mine).key}, 1, []);
+    for key = reshape(unique(keys), 1, [])
+        group = mine(strcmp(keys, key{1}));
+        if numel(group) > 1
+            [~, order] = sort({expansions(group).participants});
+            for rank = 1:numel(group)
+                expansions(group(order(rank))).id = sprintf('%s_%d', expansions(group(order(rank))).id, rank);
+            end
+        end
+    end
 end
 end
 

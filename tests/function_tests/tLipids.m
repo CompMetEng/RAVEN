@@ -305,6 +305,25 @@ classdef tLipids < RavenTestCase
             testCase.verifyNotEqual(full(built.S(:, idx)), full(reference.S));
         end
 
+        function firstModeWithoutExceptionsGivesUniqueIds(testCase)
+            % Expansions of one chain key that have no row are told apart by their participants,
+            % so the ids do not depend on the order of the rows.
+            dataDir = getenv('LIPIDS_PARITY_DIR');
+            testCase.assumeNotEmpty(dataDir, 'LIPIDS_PARITY_DIR is not set');
+            config = readLipidConfig(fullfile(dataDir, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
+            config.exceptions = config.exceptions([]);
+            reference = slimer(pooled, config, 'ambiguity', 'first', 'verbose', false);
+            testCase.verifyEqual(numel(unique(reference.rxns)), numel(reference.rxns));
+            rng = RandStream('mt19937ar', 'Seed', 3);
+            shuffled = config;
+            shuffled.reactions = config.reactions(randperm(rng, numel(config.reactions)));
+            built = slimer(pooled, shuffled, 'ambiguity', 'first', 'verbose', false);
+            [found, idx] = ismember(reference.rxns, built.rxns);
+            testCase.verifyTrue(all(found));
+            testCase.verifyEqual(full(built.S(:, idx)), full(reference.S));
+        end
+
         function unslimerStripsTheNamesThatSlimerGenerates(testCase)
             % An expansion without a row is named with its chains, such as '(16:0;18:1)'.
             dataDir = getenv('LIPIDS_PARITY_DIR');
