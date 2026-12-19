@@ -21,6 +21,7 @@ The random sketch of the leverage scores is seeded differently in the Linux buil
 The upstream code is GPL v3, and the changes are stated here as the licence requires. All changes were made on 17 December 2026 by the RAVEN maintainers.
 
 `code/solver` (C++):
+- `PackedCSparse/FloatArray.h`: includes `immintrin.h` only on x86 processors, so the solver compiles on Apple silicon (without AVX the lanes are plain C++ arrays).
 - `PackedCSparse/PackedChol.h`, `PackedChol.cpp`: the lanes whose double-Cholesky accuracy estimate is above `solverThreshold` are recomputed in double-double precision in parallel with OpenMP (`decompose`, `solve`, `leverageScoreComplement` and its sketched variant). Each lane has its own work caches, the results are written to the output after the parallel region, and an exception inside a parallel region is caught there and thrown again after it. New mex commands: `setThreads` (threads for these lanes, at most the number of lanes), `getThreads` and `hasOpenMP`. The random sketch of the sketched leverage score uses a separate seed (`seed + lane`) for every lane. Without OpenMP the code is the serial version of the same computation.
 
 `code` (MATLAB):
