@@ -85,8 +85,12 @@ void gk_errexit(int signum, char *f_str,...)
   fprintf(stderr,"\n");
   fflush(stderr);
 
-  if (gk_exit_on_error)
+  if (gk_exit_on_error) {
+    /* inside a trapped section (see gk_sigtrap) return to its return point, otherwise raise the signal */
+    if (gk_cur_jbufs >= 0 && (signum == SIGMEM || signum == SIGERR))
+      gk_sigthrow(signum);
     raise(signum);
+  }
 }
 
 
@@ -100,10 +104,9 @@ int gk_sigtrap()
   if (gk_cur_jbufs+1 >= MAX_JBUFS)
     return 0;
 
+  /* only the return point is pushed; no process-wide signal handler is installed (SIGTERM and SIGABRT of
+     the process keep their meaning), and gk_errexit jumps to the return point itself */
   gk_cur_jbufs++;
-
-  old_SIGMEM_handlers[gk_cur_jbufs]  = signal(SIGMEM,  gk_sigthrow);
-  old_SIGERR_handlers[gk_cur_jbufs]  = signal(SIGERR,  gk_sigthrow);
 
   return 1;
 }
@@ -117,9 +120,6 @@ int gk_siguntrap()
 {
   if (gk_cur_jbufs == -1)
     return 0;
-
-  signal(SIGMEM,  old_SIGMEM_handlers[gk_cur_jbufs]);
-  signal(SIGERR,  old_SIGERR_handlers[gk_cur_jbufs]);
 
   gk_cur_jbufs--;
 
