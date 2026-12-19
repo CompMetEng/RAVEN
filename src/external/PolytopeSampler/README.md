@@ -9,8 +9,8 @@ RAVEN uses it through `sampleCRHMC` and `randomSampling(model, n, 'method', 'crh
 
 ## Solver builds
 
-- `serial`: Linux, macOS and Windows. The Linux files are built from the source in this folder (system g++ 11.5, `-O2 -mavx2 -mfma`, and a build without AVX2 for old processors). The macOS and Windows files are built from the same source on those platforms (Visual C++ on Windows, Apple Clang on macOS; on Intel macOS the files with the AVX2 names are built without AVX2 instructions, and on Apple silicon the lanes are plain C++ arrays, extension `.mexmaca64`).
-- `openmp`: Linux x86_64. The lanes of the solver that run in double-double precision run in parallel threads (OpenMP, with libgomp at run time). It gives the same numbers as `serial`, bit by bit. The Linux files need glibc 2.29 and libstdc++ of GCC 11 or newer, and were tested with MATLAB R2024b.
+- `serial`: Linux, macOS and Windows. The Linux files are built from the source in this folder (g++ 14 in a glibc 2.28 container with libstdc++ and libgcc linked statically, `-O2 -mavx2 -mfma`, and a build without AVX2 for old processors). The macOS and Windows files are built from the same source on those platforms (Visual C++ on Windows, Apple Clang on macOS; on Intel macOS the files with the AVX2 names are built without AVX2 instructions, and on Apple silicon the lanes are plain C++ arrays, extension `.mexmaca64`).
+- `openmp`: Linux x86_64. The lanes of the solver that run in double-double precision run in parallel threads (OpenMP, with libgomp at run time). It gives the same numbers as `serial`, bit by bit. The Linux files need glibc 2.28 or newer and libgomp.so.1, and were tested with MATLAB R2024b.
 
 The toolbox-assets bundles contain the GPL licence text and a note on where the source is.
 

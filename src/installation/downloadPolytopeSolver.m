@@ -41,7 +41,7 @@ function [binDir, reason] = downloadPolytopeSolver(build, quiet)
 % -----
 % The environment variable RAVEN_POLYTOPE_SOLVER_DIR points to a local folder
 % that replaces the download. The folder holds the bundles under their asset
-% names (for example polytopesampler-f85505c-2-linux-x86_64.zip), or the
+% names (for example polytopesampler-v1-linux-x86_64.zip), or the
 % unpacked files in a subfolder named after the build ('serial', 'openmp').
 % The bundles are unpacked into a temporary folder in that case, with a name
 % that is unique to the process. A variable that is set but empty counts as not
@@ -65,8 +65,8 @@ if isempty(ready)
     unpacked = containers.Map();
     ready = true;
 end
-tag = 'polytopesampler-f85505c-2';
-version = 'f85505c-2';
+tag = 'polytopesampler-v1';
+version = 'v1';
 binDir = '';
 reason = '';
 if ~ismember(build, {'serial', 'openmp'})
