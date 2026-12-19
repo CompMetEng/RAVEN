@@ -16,9 +16,9 @@ function [binDir, reason] = downloadPolytopeSolver(build, quiet)
 % and is available for Linux, macOS and Windows. 'openmp' runs the lanes that
 % need double-double precision in parallel threads and is available for Linux
 % (x86_64); it gives the same numbers as 'serial', bit by bit, and is up to
-% four times faster per chain on large models. The macOS (Apple silicon) and
-% Windows bundles are the prebuilt files of the PolytopeSampler package. There
-% is no bundle for Intel macOS and Linux on ARM.
+% four times faster per chain on large models. All bundles are built from the
+% source in this repository on their own platform. There is no bundle for
+% Linux on ARM.
 %
 % Parameters
 % ----------
@@ -41,7 +41,7 @@ function [binDir, reason] = downloadPolytopeSolver(build, quiet)
 % -----
 % The environment variable RAVEN_POLYTOPE_SOLVER_DIR points to a local folder
 % that replaces the download. The folder holds the bundles under their asset
-% names (for example polytopesampler-f85505c-1-linux-x86_64.zip), or the
+% names (for example polytopesampler-f85505c-2-linux-x86_64.zip), or the
 % unpacked files in a subfolder named after the build ('serial', 'openmp').
 % The bundles are unpacked into a temporary folder in that case, with a name
 % that is unique to the process. A variable that is set but empty counts as not
@@ -65,8 +65,8 @@ if isempty(ready)
     unpacked = containers.Map();
     ready = true;
 end
-tag = 'polytopesampler-f85505c-1';
-version = 'f85505c-1';
+tag = 'polytopesampler-f85505c-2';
+version = 'f85505c-2';
 binDir = '';
 reason = '';
 if ~ismember(build, {'serial', 'openmp'})
@@ -267,8 +267,7 @@ switch arch
     case 'maca64'
         plat = 'macos-arm64';
     case 'maci64'
-        plat = '';
-        description = 'macOS on Intel processors';
+        plat = 'macos-x86_64';
     case 'glnxa64'
         plat = 'linux-x86_64';
         [status, machine] = system('uname -m');

@@ -177,7 +177,7 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % runs. The sampler needs its compiled mex solver (a sparse Cholesky
 % factorisation); there is no MATLAB version of it. The files are downloaded
 % on first use (downloadPolytopeSolver). If there is no bundle for the platform
-% (Intel macOS, Linux on ARM) or it cannot be downloaded, the function stops
+% (Linux on ARM) or it cannot be downloaded, the function stops
 % with an error that names the cause. Point the environment variable
 % RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle to use files that you
 % have, or compile the solver with RHMC_compile_all (in

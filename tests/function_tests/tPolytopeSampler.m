@@ -393,7 +393,7 @@ classdef tPolytopeSampler < RavenTestCase
                 n = f('getThreads', s.uid);
                 omp = f('hasOpenMP', s.uid);
             catch
-                testCase.assumeFail('the solver files are the prebuilt ones of the upstream package');
+                testCase.assumeFail('the solver files have no thread commands');
             end
             if omp
                 testCase.verifyEqual(n, 3);

@@ -80,7 +80,7 @@ classdef MexSolver < handle
       
       % Number of threads for the lanes that run in double-double precision.
       % The OpenMP build of the solver uses up to min(threads, k) threads; the
-      % serial build and the prebuilt files of the upstream package ignore it.
+      % serial builds ignore it.
       function setThreads(o, threads)
          o.threads = threads;
          if o.k > 1 && threads > 1

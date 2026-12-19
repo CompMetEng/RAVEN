@@ -525,7 +525,7 @@ classdef tSampling < RavenTestCase
                 mkdir(src);
                 testCase.addTeardown(@() rmdir(src, 's'));
                 tSampling.fakeSolverFile(src);
-                zip(fullfile(d, 'polytopesampler-openmp-f85505c-1-linux-x86_64.zip'), '*', src);
+                zip(fullfile(d, 'polytopesampler-openmp-f85505c-2-linux-x86_64.zip'), '*', src);
                 clear downloadPolytopeSolver
                 binDir = downloadPolytopeSolver('openmp');
                 testCase.verifyTrue(isfile(fullfile(binDir, 'VERSION')));
@@ -546,7 +546,7 @@ classdef tSampling < RavenTestCase
             d = tempname;
             mkdir(d);
             testCase.addTeardown(@() rmdir(d, 's'));
-            fid = fopen(fullfile(d, 'polytopesampler-f85505c-1-linux-x86_64.zip'), 'w');
+            fid = fopen(fullfile(d, 'polytopesampler-f85505c-2-linux-x86_64.zip'), 'w');
             fwrite(fid, uint8(1:200));
             fclose(fid);
             setenv('RAVEN_POLYTOPE_SOLVER_DIR', d);
@@ -1100,7 +1100,7 @@ classdef tSampling < RavenTestCase
             fid = fopen(fullfile(folder, ['PackedChol0.' mexext]), 'w');
             fclose(fid);
             fid = fopen(fullfile(folder, 'VERSION'), 'w');
-            fprintf(fid, 'f85505c-1\n');
+            fprintf(fid, 'f85505c-2\n');
             fclose(fid);
         end
 
