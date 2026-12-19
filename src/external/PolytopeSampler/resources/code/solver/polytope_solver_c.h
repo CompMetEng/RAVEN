@@ -136,6 +136,21 @@ POLYTOPE_API int polytope_solver_set_threads(polytope_solver* handle, int thread
 /* Threads in use (command getThreads). */
 POLYTOPE_API int polytope_solver_get_threads(const polytope_solver* handle, int* threads);
 
+/* Fill-reducing orders of a symmetric sparse matrix, as MATLAB's amd and dissect give them to
+ * Polytope.reorder: the pattern of the n-by-n matrix (compressed sparse column form with 64-bit
+ * indices, any order of the row indices in a column, the diagonal optional) is used, and the
+ * pattern is made symmetric. perm (n entries) receives the order: the k-th pivot is vertex
+ * perm[k] (zero-based, like the vector p of MATLAB, minus 1).
+ *   method POLYTOPE_ORDER_AMD:   approximate minimum degree (SuiteSparse AMD, default controls)
+ *   method POLYTOPE_ORDER_METIS: nested dissection (METIS_NodeND); metis_options may be NULL
+ *     (METIS defaults) or an array of METIS_NOPTIONS (40) entries in which a negative entry keeps
+ *     the default of that option. The order is the same for the same input and options.
+ * These functions are in every library of the bundle (they need no solver handle). */
+#define POLYTOPE_ORDER_AMD    0
+#define POLYTOPE_ORDER_METIS  1
+POLYTOPE_API int polytope_order(int64_t n, const int64_t* col_ptr, const int64_t* row_idx, int method,
+                                const int64_t* metis_options, int64_t* perm, char* err, size_t err_len);
+
 #ifdef __cplusplus
 }
 #endif
