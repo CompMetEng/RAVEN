@@ -584,7 +584,10 @@ classdef tSampling < RavenTestCase
                     msg = ME.message;
                 end
                 warning('on', 'RAVEN:sampling');
-                testCase.verifyTrue(contains(msg, 'RAVEN_POLYTOPE_SOLVER_DIR'), msg);
+                % the OpenMP build exists only on Linux; elsewhere the message names that instead
+                if strcmp(name{2}, 'serial') || strcmp(computer('arch'), 'glnxa64')
+                    testCase.verifyTrue(contains(msg, 'RAVEN_POLYTOPE_SOLVER_DIR'), msg);
+                end
                 testCase.verifyTrue(contains(msg, 'solver'), msg);
                 clear cleaner
             end
