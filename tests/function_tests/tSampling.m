@@ -743,17 +743,20 @@ classdef tSampling < RavenTestCase
 
         function sampleCRHMCFixesTheThinReactionsAfterANumericalFailure(testCase)
             % the first run (thin reactions free) fails; the repeated run fixes
-            % the coupled thin reaction U (5) and R1 loses its range
+            % the coupled thin reaction U (5) at 0; R1 (2) loses its range and is
+            % fixed as well
             m = tSampling.enzymeUsageModel(1e-7);
             args = {m, 300, 1, 'runParallel', false, 'testInject', {'numerical'}};
             testCase.verifyWarning(@() tSampling.quiet(@() sampleCRHMC(args{:})), 'RAVEN:sampling');
             [sols, sInfo] = tSampling.quiet(@() sampleCRHMC(args{:}));
             testCase.verifyTrue(sInfo.fallback);
             testCase.verifySubstring(sInfo.fallbackReason, 'Injected numerical failure');
-            testCase.verifyEqual(sInfo.fixedRxns, 5);
+            testCase.verifyEqual(sInfo.fixedRxns, [2; 5]);
             testCase.verifyEmpty(sInfo.thinFreeRxns);
             testCase.verifySize(sols, [numel(m.rxns) 300]);
             testCase.verifyEqual(max(sols(5, :)) - min(sols(5, :)), 0);
+            testCase.verifyEqual(max(sols(2, :)) - min(sols(2, :)), 0);
+            testCase.verifyGreaterThan(max(sols(3, :)) - min(sols(3, :)), 4);
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
             testCase.verifyGreaterThanOrEqual(min(sols, [], 2), m.lb - 1e-9);
             testCase.verifyLessThanOrEqual(max(sols, [], 2), m.ub + 1e-9);
