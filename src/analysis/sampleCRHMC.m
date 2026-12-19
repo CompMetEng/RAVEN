@@ -87,7 +87,10 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     nRxns-by-2 matrix of the minimal and maximal flux of every reaction (as
 %     returned by getAllowedBounds, or in info.fluxBounds of an earlier call
 %     with the same constraints; no lower value above its upper value).
-%     Default: calculated with getAllowedBounds when minFluxWidth is above 0.
+%     Default: calculated with getAllowedBounds when minFluxWidth is above 0,
+%     without the linear program of an end that an earlier solution already
+%     has at the model bound (option verifyEnds of getAllowedBounds); the ends
+%     then differ from the solver's optimum by at most 1e-9.
 % solverThreshold : double
 %     the sampler recomputes a lane of its linear algebra in double-double
 %     precision when the accuracy estimate of the double precision result is
@@ -309,7 +312,7 @@ fvaTime = 0;
 if p.minFluxWidth > 0
     if isempty(fluxBounds)
         t = tic;
-        [minFlux, maxFlux] = getAllowedBounds(lpModel, 'runParallel', p.runParallel);
+        [minFlux, maxFlux] = getAllowedBounds(lpModel, 'runParallel', p.runParallel, 'verifyEnds', true);
         fvaTime = toc(t);
         fluxBounds = [minFlux(:), maxFlux(:)];
         if any(~isfinite(fluxBounds(:)))
@@ -393,7 +396,7 @@ if ~isempty(reason)
         m2.lb = lbF;
         m2.ub = ubF;
         t = tic;
-        [mn, mx] = getAllowedBounds(m2, 'runParallel', p.runParallel);
+        [mn, mx] = getAllowedBounds(m2, 'runParallel', p.runParallel, 'verifyEnds', true);
         fvaTime = fvaTime + toc(t);
         more = find((mx(:) - mn(:) < p.minFluxWidth) & (ubF > lbF));
         if isempty(more)
