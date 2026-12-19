@@ -23,9 +23,12 @@
 
 ### Solvers
 
-* New: `downloadRavenSolver` downloads the MEX interface of GLPK or SCIP from toolbox-assets.
-* `downloadRavenSolver` fetches the bundle of the current platform (Linux x86_64, macOS Apple silicon, macOS Intel or Windows x86_64) into `src/external/GLPKmex` or `src/external/scip` when the compiled file for the MATLAB in use is missing, and verifies the checksum as `fetchToolboxAsset` does.
+* New: `downloadRavenSolver` downloads the MEX interface of GLPK, SCIP or HiGHS from toolbox-assets.
+* `downloadRavenSolver` fetches the bundle of the current platform (Linux x86_64, macOS Apple silicon, macOS Intel or Windows x86_64) into `src/external/GLPKmex`, `src/external/scip` or `src/external/highs` when the compiled file for the MATLAB in use is missing, and verifies the checksum as `fetchToolboxAsset` does.
 * `setRavenSolver('scip')` uses a SCIP interface on the MATLAB path and otherwise downloads the interface with `downloadRavenSolver` on every platform (was: the interface was downloaded on Windows only, from a RAVEN 2.8.6 release asset, and an error was raised on Linux and macOS).
+* New: `setRavenSolver('highs')` selects HiGHS through the HiGHSMEX interface (`callhighs`), and `optimizeProb` solves LPs and MILPs with it. The interface on the MATLAB path is used; otherwise it is downloaded with `downloadRavenSolver`.
+* `optimizeProb` with `highs` returns the same fields as with the other solvers (`stat`, `full`, `obj`, `dual`, `rcost` for LPs, `mipgap` for MILPs, `hitTimeLimit`). The duals and reduced costs have the signs that Gurobi returns.
+* `optimizeProb` with `highs` translates the option names that RAVEN functions pass to every solver (`TimeLimit`, `MIPGap`, `Seed`, `Threads`, `OutputFlag`, `IntFeasTol`, `intTol`, `FeasibilityTol`, `OptimalityTol`) into HiGHS options, and ignores options that HiGHS does not have. Options with HiGHS names (for example `time_limit`) are passed on.
 
 ### Breaking changes
 
