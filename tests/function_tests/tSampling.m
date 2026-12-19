@@ -729,6 +729,111 @@ classdef tSampling < RavenTestCase
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
         end
 
+        function sampleCRHMCDoesNotFallBackWhenTheExactTreatmentWorks(testCase)
+            m = tSampling.enzymeUsageModel(1e-7);
+            testCase.verifyWarningFree(@() tSampling.quiet(@() sampleCRHMC(m, 200, 1, 'runParallel', false)));
+            [sols, sInfo] = tSampling.quiet(@() sampleCRHMC(m, 200, 1, 'runParallel', false));
+            [sols2, sInfo2] = tSampling.quiet(@() sampleCRHMC(m, 200, 1, 'runParallel', false, 'fallback', false));
+            testCase.verifyFalse(sInfo.fallback);
+            testCase.verifyEmpty(sInfo.fallbackReason);
+            testCase.verifyEqual(sInfo.thinFreeRxns, 5);
+            testCase.verifyEqual(sols2, sols);
+            testCase.verifyFalse(sInfo2.fallback);
+        end
+
+        function sampleCRHMCFixesTheThinReactionsAfterANumericalFailure(testCase)
+            % the first run (thin reactions free) fails; the repeated run fixes
+            % the coupled thin reaction U (5) and R1 loses its range
+            m = tSampling.enzymeUsageModel(1e-7);
+            args = {m, 300, 1, 'runParallel', false, 'testInject', {'numerical'}};
+            testCase.verifyWarning(@() tSampling.quiet(@() sampleCRHMC(args{:})), 'RAVEN:sampling');
+            [sols, sInfo] = tSampling.quiet(@() sampleCRHMC(args{:}));
+            testCase.verifyTrue(sInfo.fallback);
+            testCase.verifySubstring(sInfo.fallbackReason, 'Injected numerical failure');
+            testCase.verifyEqual(sInfo.fixedRxns, 5);
+            testCase.verifyEmpty(sInfo.thinFreeRxns);
+            testCase.verifySize(sols, [numel(m.rxns) 300]);
+            testCase.verifyEqual(max(sols(5, :)) - min(sols(5, :)), 0);
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+            testCase.verifyGreaterThanOrEqual(min(sols, [], 2), m.lb - 1e-9);
+            testCase.verifyLessThanOrEqual(max(sols, [], 2), m.ub + 1e-9);
+        end
+
+        function sampleCRHMCWarnsWithTheNumberOfFixedReactionsInTheFallback(testCase)
+            m = tSampling.enzymeUsageModel(1e-7);
+            try
+                warning('off', 'sample:residual');
+                lastwarn('');
+                tSampling.quiet(@() sampleCRHMC(m, 100, 1, 'runParallel', false, 'testInject', {'numerical'}));
+                [msg, id] = lastwarn();
+            catch ME
+                warning('on', 'sample:residual');
+                rethrow(ME);
+            end
+            warning('on', 'sample:residual');
+            testCase.verifyEqual(id, 'RAVEN:sampling');
+            testCase.verifySubstring(msg, 'thin reactions');
+            testCase.verifySubstring(msg, 'fallback');
+            testCase.verifySubstring(msg, 'lose range');
+        end
+
+        function sampleCRHMCStopsWithoutTheFallback(testCase)
+            m = tSampling.enzymeUsageModel(1e-7);
+            testCase.verifyError(@() tSampling.quiet(@() sampleCRHMC(m, 100, 1, 'runParallel', false, ...
+                'fallback', false, 'testInject', {'numerical'})), 'RAVEN:sampling');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'fallback', 2), 'RAVEN:badInput');
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'fallback', 'yes'), 'RAVEN:badInput');
+            testCase.verifyError(@() randomSampling(m, 5, 'method', 'crhmc', 'fallback', 2), 'RAVEN:badInput');
+        end
+
+        function sampleCRHMCStopsWhenThereIsNothingToFix(testCase)
+            % no thin reaction stays free, so the repeated run would be the same
+            m = tSampling.parallelModel();
+            testCase.verifyError(@() tSampling.quiet(@() sampleCRHMC(m, 100, 1, 'runParallel', false, ...
+                'testInject', {'numerical'})), 'RAVEN:sampling');
+        end
+
+        function sampleCRHMCGivesBothReasonsWhenTheFallbackFailsToo(testCase)
+            m = tSampling.enzymeUsageModel(1e-7);
+            warning('off', 'RAVEN:sampling');
+            testCase.addTeardown(@() warning('on', 'RAVEN:sampling'));
+            try
+                tSampling.quiet(@() sampleCRHMC(m, 100, 1, 'runParallel', false, ...
+                    'testInject', {'numerical', 'numerical'}));
+                testCase.verifyFail('no error');
+            catch ME
+                testCase.verifyEqual(ME.identifier, 'RAVEN:sampling');
+                testCase.verifySubstring(ME.message, 'First run');
+                testCase.verifySubstring(ME.message, 'Second run');
+            end
+        end
+
+        function sampleCRHMCDoesNotReturnDrawsThatMissTheMassBalances(testCase)
+            % the check of the draws against S*v = 0: draws that are off by 1 in
+            % one flux must not be returned
+            m = tSampling.parallelModel();
+            try
+                tSampling.quiet(@() sampleCRHMC(m, 100, 1, 'runParallel', false, ...
+                    'testInject', {'residual'}));
+                testCase.verifyFail('no error');
+            catch ME
+                testCase.verifyEqual(ME.identifier, 'RAVEN:sampling');
+                testCase.verifySubstring(ME.message, 'mass balances');
+            end
+            % with thin reactions free, the repeated run returns draws that pass
+            m = tSampling.enzymeUsageModel(1e-7);
+            warning('off', 'RAVEN:sampling');
+            testCase.addTeardown(@() warning('on', 'RAVEN:sampling'));
+            [sols, sInfo] = tSampling.quiet(@() sampleCRHMC(m, 100, 1, 'runParallel', false, ...
+                'testInject', {'residual'}));
+            testCase.verifyTrue(sInfo.fallback);
+            testCase.verifySubstring(sInfo.fallbackReason, 'mass balances');
+            testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
+            % and it is an error if the repeated draws miss them too
+            testCase.verifyError(@() tSampling.quiet(@() sampleCRHMC(m, 100, 1, 'runParallel', false, ...
+                'testInject', {'residual', 'residual'})), 'RAVEN:sampling');
+        end
+
         function sampleCRHMCFixesOnlyTheThinReactionsThatAreNotCoupled(testCase)
             % growth-like marginal: R1 couples to the thin reaction U, and the
             % independent thin sink TH is fixed while U stays free
@@ -912,6 +1017,14 @@ classdef tSampling < RavenTestCase
             m.c(end+1, 1) = 0;
             m.grRules{end+1, 1} = '';
             m.rxnGeneMat(end+1, :) = 0;
+        end
+
+        function varargout = quiet(f)
+            % call f and discard what it prints; the outputs of f are returned
+            n = max(nargout, 1);
+            out = cell(1, n);
+            evalc('[out{1:n}] = f();');
+            varargout = out;
         end
 
         function m = enzymeUsageModel(k)
