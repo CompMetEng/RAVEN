@@ -32,8 +32,13 @@
 
 
 #ifdef __MSC__ 
-  #include "ms_stdint.h"
-  #include "ms_inttypes.h"
+  #if _MSC_VER >= 1900
+    #include <stdint.h>
+    #include <inttypes.h>
+  #else
+    #include "ms_stdint.h"
+    #include "ms_inttypes.h"
+  #endif
   #include "ms_stat.h"
 #else
 #ifndef SUNOS
@@ -58,8 +63,8 @@ typedef ptrdiff_t ssize_t;
 #define PTRDIFF_MAX  INT64_MAX
 #endif
 
-#ifdef __MSC__
-/* MSC does not have rint() function */
+#if defined(__MSC__) && _MSC_VER < 1800
+/* MSC before 2013 does not have rint() function */
 #define rint(x) ((int)((x)+0.5))  
 
 /* MSC does not have INFINITY defined */
