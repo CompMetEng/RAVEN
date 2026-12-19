@@ -41,6 +41,13 @@ function fractions = getBiomassFractions(model, biomassConfig)
 %         that do not count in the mass fractions: a struct array (or cell
 %         array of structs) with the fields pseudoreaction_name and
 %         metabolite_name (the produced metabolite).
+%     - metabolite_mass : (optional) molar masses in g/mol of metabolites
+%       whose formula does not give them, such as a lipid class with R
+%       groups in its formula (R counts as zero mass): a struct array (or
+%       cell array of structs) with the fields id (model.mets entry) and
+%       mass (finite, above zero). This mass is used instead of the one
+%       from the formula, for components whose mass_strategy is not
+%       'grams'; the offset of the strategy still applies.
 %
 % Returns
 % -------
@@ -64,18 +71,36 @@ function fractions = getBiomassFractions(model, biomassConfig)
 %                       polymerisation step; RNA and DNA)
 %     'grams'           stoichiometry is already in g/gDW (lipid backbone)
 
+massIds = {};
+masses = [];
+if isfield(biomassConfig, 'metabolite_mass') && ~isempty(biomassConfig.metabolite_mass)
+    given = biomassConfig.metabolite_mass;
+    if isstruct(given)
+        given = num2cell(given);
+    end
+    for i = 1:numel(given)
+        mass = given{i}.mass;
+        if ~(isnumeric(mass) && isscalar(mass) && isfinite(mass) && mass > 0)
+            error('getBiomassFractions:invalidMetaboliteMass', ...
+                'The molar mass of %s must be finite and above zero.', given{i}.id);
+        end
+        massIds{end+1, 1} = given{i}.id; %#ok<AGROW>
+        masses(end+1, 1) = mass; %#ok<AGROW>
+    end
+end
+
 fractions = struct();
 total = 0;
 for i = 1:numel(biomassConfig.components)
     comp = biomassConfig.components{i};
-    f = computeComponentFraction(model, comp);
+    f = computeComponentFraction(model, comp, massIds, masses);
     fractions.(comp.name) = f;
     total = total + f;
 end
 fractions.total = total;
 end
 
-function f = computeComponentFraction(model, comp)
+function f = computeComponentFraction(model, comp, massIds, masses)
 rxnPos = strcmp(model.rxnNames, comp.pseudoreaction_name);
 if ~any(rxnPos)
     f = 0;
@@ -95,7 +120,12 @@ offset = mwOffset(comp.mass_strategy);
 formulas = model.metFormulas(isSub);
 MWs = zeros(numel(formulas), 1);
 for i = 1:numel(formulas)
-    MWs(i) = computeFormulaMW(formulas{i});
+    given = find(strcmp(massIds, model.mets{isSub(i)}), 1);
+    if isempty(given)
+        MWs(i) = computeFormulaMW(formulas{i});
+    else
+        MWs(i) = masses(given);
+    end
 end
 zeroMW = MWs == 0;
 if any(zeroMW)
