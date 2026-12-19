@@ -340,7 +340,7 @@ classdef tLipids < RavenTestCase
             config = readLipidConfig(fullfile(dataDir, 'config.yml'));
             profile = readLipidProfile(fullfile(dataDir, 'config.yml'));
             pooled = readYAMLmodel(fullfile(dataDir, 'pooled.yml'));
-            for parent = {'r_3160', 'r_3372', 'r_3845'}
+            for parent = {'r_3160', 'r_3372', 'r_3845', 'r_0127'}
                 config.exceptions(end+1) = struct('parentRxn', parent{1}, 'action', 'skip', ...
                     'mapping', '');
             end

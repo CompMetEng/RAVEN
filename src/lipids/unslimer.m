@@ -301,6 +301,22 @@ end
 faIdx = find(strcmp(classNames, faClass), 1);
 pools = struct('kind', {}, 'comp', {}, 'met', {}, 'rxn', {});
 template = struct('acyl_coa', {{'acyl-CoA', 'acyl-CoA pool'}}, 'fatty_acid', {{'fatty acid', 'fatty acid pool'}});
+% a pool metabolite that slimer left in place, because a skipped reaction still uses it, is the pool
+% metabolite of its compartment already
+leftPools = containers.Map('KeyType', 'char', 'ValueType', 'char');
+isOutside = ~ismember(model.rxns, [slimeRxnIds(:); layerRxnIds(:)]);
+poolNames = {template.acyl_coa{1}, template.fatty_acid{1}};
+for i = find(ismember(model.metNames, poolNames))'
+    id = model.mets{i};
+    if ismember(id, [coaLabel.keys, faLabel.keys, {species.metId}, {kept.id}, layerValues]) ...
+            || ~any(model.S(i, isOutside))
+        continue;
+    end
+    key = [model.metNames{i} char(1) compOf(model, id)];
+    if ~isKey(leftPools, key)
+        leftPools(key) = id;
+    end
+end
 metEdits = struct('id', {}, 'name', {}, 'formula', {}, 'charge', {});
 newPoolMets = struct('mets', {{}}, 'metNames', {{}}, 'compartments', {{}}, 'metFormulas', {{}}, ...
     'metCharges', []);
@@ -345,6 +361,10 @@ for kk = 1:2
         generic = formulaChains(model.metFormulas{example}, {exLabel}, 'generic');
         if strcmp(kind, 'fatty_acid') && ~isempty(faIdx) && strcmp(comp, 'c')
             id = inv.classes(faIdx).biomassMet;
+            metEdits(end+1) = struct('id', id, 'name', template.(kind){1}, 'formula', generic, ...
+                'charge', model.metCharges(example)); %#ok<AGROW>
+        elseif isKey(leftPools, [template.(kind){1} char(1) comp])
+            id = leftPools([template.(kind){1} char(1) comp]);
             metEdits(end+1) = struct('id', id, 'name', template.(kind){1}, 'formula', generic, ...
                 'charge', model.metCharges(example)); %#ok<AGROW>
         else
