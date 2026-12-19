@@ -165,7 +165,9 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % The sampler warns if it stopped before nSamples effective samples were
 % reached, if the samples violate a constraint, or if a variable is unbounded
 % (sample:terminate, sample:residual and Polytope:Unbounded). It errors if
-% the model has no feasible flux distribution.
+% the model has no feasible flux distribution, and if the flux ranges are so
+% small or so different that the solver cannot keep the mass balances (the
+% draws are not returned then).
 %
 % Recommended run configuration, from timings on yeast-GEM and an enzyme
 % constrained yeast model. A chain is serial in its main loop; the solver
