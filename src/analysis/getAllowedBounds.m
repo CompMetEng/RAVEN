@@ -143,8 +143,8 @@ mn = NaN(k, 1);
 mx = NaN(k, 1);
 flags = zeros(k, 2);
 nSolved = 0;
-hs = [];
 for a = 1:k
+    hs = [];            % the minimum continues from the basis of the maximum of the same reaction only
     for e = [2 1]       % maximum first, then minimum, as getAllowedBounds
         if (e == 2 && okMax(a)) || (e == 1 && okMin(a))
             if e == 2
