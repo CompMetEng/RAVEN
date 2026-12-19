@@ -648,233 +648,234 @@ This function is called by:
 0577     model.subSystems = cellfun(@(c) cellfun(@char, c, <span class="string">'UniformOutput'</span>, false), model.subSystems, <span class="string">'UniformOutput'</span>, false);
 0578 
 0579     <span class="comment">% Flatten: names and their reaction indices</span>
-0580     flatNames = vertcat(model.subSystems{:});                    <span class="comment">% 1×M cellstr of all subsystem labels</span>
-0581     <span class="keyword">if</span> isempty(flatNames)
-0582         <span class="comment">% Nothing to do: no subsystems present</span>
-0583         <span class="keyword">return</span>
-0584     <span class="keyword">end</span>
-0585 
-0586     counts   = cellfun(@numel, model.subSystems);         <span class="comment">% reactions -&gt; how many subsystems</span>
-0587     <span class="comment">% For each reaction r, repeat r exactly counts(r) times</span>
-0588     flatIdx  = arrayfun(@(r,c) repmat(r, c, 1), (1:numel(model.subSystems)).', counts, <span class="string">'UniformOutput'</span>, false);
-0589     flatIdx  = vertcat(flatIdx{:});           <span class="comment">% M×1 vector of reaction indices</span>
-0590 
-0591     <span class="comment">% Group: unique subsystems and members per subsystem</span>
-0592     [subSystems, ~, g] = unique(flatNames, <span class="string">'stable'</span>);          <span class="comment">% stable preserves first appearance</span>
-0593     membersIdx = accumarray(g, flatIdx, [], @(v){v});          <span class="comment">% cell: one vector of r-idx per group</span>
-0594     nSubs = numel(subSystems);
-0595 
-0596     <span class="comment">% Preallocate and build SBML groups</span>
-0597     modelSBML.groups_group(1:nSubs) = grpTemplate;
-0598     groupIDs = &quot;group&quot; + (1:nSubs);
-0599 
-0600     <span class="keyword">if</span> isfield(grpTemplate,<span class="string">'groups_member'</span>)
-0601         memTemplate = grpTemplate.groups_member;
-0602     <span class="keyword">else</span>
-0603         memTemplate = struct(<span class="string">'groups_idRef'</span>,<span class="string">''</span>);
-0604     <span class="keyword">end</span>
-0605 
-0606     <span class="keyword">for</span> i = 1:nSubs
-0607         rIdx       = membersIdx{i};
-0608         groupRXNs  = model.rxns(rIdx);
-0609         cgroup     = grpTemplate;
-0610 
-0611         <span class="comment">% Preallocate and fill members</span>
-0612         nM = numel(groupRXNs);
-0613         <span class="keyword">if</span> nM &gt; 0
-0614             cgroup.groups_member(1:nM) = memTemplate;
-0615             [cgroup.groups_member.groups_idRef] = deal(groupRXNs{:});
-0616         <span class="keyword">else</span>
-0617             cgroup.groups_member = repmat(memTemplate, 0, 1);
-0618         <span class="keyword">end</span>
-0619 
-0620         cgroup.groups_id   = char(groupIDs(i));     <span class="comment">% keep as char for SBML compatibility</span>
-0621         cgroup.groups_name = subSystems{i};
-0622         modelSBML.groups_group(i) = cgroup;
-0623     <span class="keyword">end</span>
-0624 <span class="keyword">end</span>
-0625 
+0580     subCols   = cellfun(@(c) c(:), model.subSystems, <span class="string">'UniformOutput'</span>, false);  <span class="comment">% force column cells so mixed orientations and lengths concatenate</span>
+0581     flatNames = vertcat(subCols{:});                             <span class="comment">% M×1 cellstr of all subsystem labels</span>
+0582     <span class="keyword">if</span> isempty(flatNames)
+0583         <span class="comment">% Nothing to do: no subsystems present</span>
+0584         <span class="keyword">return</span>
+0585     <span class="keyword">end</span>
+0586 
+0587     counts   = cellfun(@numel, model.subSystems);         <span class="comment">% reactions -&gt; how many subsystems</span>
+0588     <span class="comment">% For each reaction r, repeat r exactly counts(r) times</span>
+0589     flatIdx  = arrayfun(@(r,c) repmat(r, c, 1), (1:numel(model.subSystems)).', counts, <span class="string">'UniformOutput'</span>, false);
+0590     flatIdx  = vertcat(flatIdx{:});           <span class="comment">% M×1 vector of reaction indices</span>
+0591 
+0592     <span class="comment">% Group: unique subsystems and members per subsystem</span>
+0593     [subSystems, ~, g] = unique(flatNames, <span class="string">'stable'</span>);          <span class="comment">% stable preserves first appearance</span>
+0594     membersIdx = accumarray(g, flatIdx, [], @(v){v});          <span class="comment">% cell: one vector of r-idx per group</span>
+0595     nSubs = numel(subSystems);
+0596 
+0597     <span class="comment">% Preallocate and build SBML groups</span>
+0598     modelSBML.groups_group(1:nSubs) = grpTemplate;
+0599     groupIDs = &quot;group&quot; + (1:nSubs);
+0600 
+0601     <span class="keyword">if</span> isfield(grpTemplate,<span class="string">'groups_member'</span>)
+0602         memTemplate = grpTemplate.groups_member;
+0603     <span class="keyword">else</span>
+0604         memTemplate = struct(<span class="string">'groups_idRef'</span>,<span class="string">''</span>);
+0605     <span class="keyword">end</span>
+0606 
+0607     <span class="keyword">for</span> i = 1:nSubs
+0608         rIdx       = membersIdx{i};
+0609         groupRXNs  = model.rxns(rIdx);
+0610         cgroup     = grpTemplate;
+0611 
+0612         <span class="comment">% Preallocate and fill members</span>
+0613         nM = numel(groupRXNs);
+0614         <span class="keyword">if</span> nM &gt; 0
+0615             cgroup.groups_member(1:nM) = memTemplate;
+0616             [cgroup.groups_member.groups_idRef] = deal(groupRXNs{:});
+0617         <span class="keyword">else</span>
+0618             cgroup.groups_member = repmat(memTemplate, 0, 1);
+0619         <span class="keyword">end</span>
+0620 
+0621         cgroup.groups_id   = char(groupIDs(i));     <span class="comment">% keep as char for SBML compatibility</span>
+0622         cgroup.groups_name = subSystems{i};
+0623         modelSBML.groups_group(i) = cgroup;
+0624     <span class="keyword">end</span>
+0625 <span class="keyword">end</span>
 0626 
-0627 <span class="comment">%Prepare fbc_objective subfield</span>
-0628 
-0629 modelSBML.fbc_objective.fbc_type=<span class="string">'maximize'</span>;
-0630 modelSBML.fbc_objective.fbc_id=<span class="string">'obj'</span>;
-0631 
-0632 ind=find(model.c);
-0633 
-0634 <span class="keyword">if</span> isempty(ind)
-0635     modelSBML.fbc_objective.fbc_fluxObjective.fbc_coefficient=0;
-0636 <span class="keyword">else</span>
-0637     <span class="keyword">for</span> i=1:length(ind)
-0638         <span class="comment">%Copy the default values to the next index as long as it is not the</span>
-0639         <span class="comment">%last one</span>
-0640         <span class="keyword">if</span> i&lt;numel(ind)
-0641             modelSBML.reaction(i+1)=modelSBML.reaction(i);
-0642         <span class="keyword">end</span>
-0643         values=model.c(model.c~=0);
-0644         modelSBML.fbc_objective(i).fbc_fluxObjective.fbc_reaction=modelSBML.reaction(ind(i)).id;
-0645         modelSBML.fbc_objective(i).fbc_fluxObjective.fbc_coefficient=values(i);
-0646         modelSBML.fbc_objective(i).fbc_fluxObjective.isSetfbc_coefficient=1;
-0647     <span class="keyword">end</span>
-0648 <span class="keyword">end</span>
-0649 
-0650 modelSBML.fbc_activeObjective=modelSBML.fbc_objective.fbc_id;
-0651 
-0652 fbcStr=[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/fbc/version'</span>,num2str(sbmlPackageVersions(1))];
-0653 <span class="keyword">if</span> modelHasSubsystems
-0654     groupStr=[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/groups/version'</span>,num2str(sbmlPackageVersions(2))];
-0655     modelSBML.namespaces=struct(<span class="string">'prefix'</span>,{<span class="string">''</span>,<span class="string">'fbc'</span>,<span class="string">'groups'</span>},<span class="keyword">...</span>
-0656         <span class="string">'uri'</span>,{[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/core'</span>],<span class="keyword">...</span>
-0657         fbcStr,groupStr});
-0658 <span class="keyword">else</span>
-0659     modelSBML.namespaces=struct(<span class="string">'prefix'</span>,{<span class="string">''</span>,<span class="string">'fbc'</span>},<span class="keyword">...</span>
-0660         <span class="string">'uri'</span>,{[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/core'</span>],<span class="keyword">...</span>
-0661         fbcStr});
-0662 <span class="keyword">end</span>
-0663 
-0664 <span class="keyword">if</span> sbmlPackageVersions(1) == 2
-0665     modelSBML.fbc_strict=1;
-0666     modelSBML.isSetfbc_strict = 1;
-0667 <span class="keyword">end</span>
-0668 
-0669 modelSBML.rule=[];
-0670 modelSBML.constraint=[];
-0671 
-0672 [ravenDir,prevDir]=findRAVENroot();
-0673 fileName=<a href="checkFileExistence.html" class="code" title="function files=checkFileExistence(files,varargin)">checkFileExistence</a>(fileName,1,true,false);
-0674 
-0675 OutputSBML_RAVEN(modelSBML,fileName,1,0,[1,0]);
-0676 <span class="keyword">end</span>
-0677 
+0627 
+0628 <span class="comment">%Prepare fbc_objective subfield</span>
+0629 
+0630 modelSBML.fbc_objective.fbc_type=<span class="string">'maximize'</span>;
+0631 modelSBML.fbc_objective.fbc_id=<span class="string">'obj'</span>;
+0632 
+0633 ind=find(model.c);
+0634 
+0635 <span class="keyword">if</span> isempty(ind)
+0636     modelSBML.fbc_objective.fbc_fluxObjective.fbc_coefficient=0;
+0637 <span class="keyword">else</span>
+0638     <span class="keyword">for</span> i=1:length(ind)
+0639         <span class="comment">%Copy the default values to the next index as long as it is not the</span>
+0640         <span class="comment">%last one</span>
+0641         <span class="keyword">if</span> i&lt;numel(ind)
+0642             modelSBML.reaction(i+1)=modelSBML.reaction(i);
+0643         <span class="keyword">end</span>
+0644         values=model.c(model.c~=0);
+0645         modelSBML.fbc_objective(i).fbc_fluxObjective.fbc_reaction=modelSBML.reaction(ind(i)).id;
+0646         modelSBML.fbc_objective(i).fbc_fluxObjective.fbc_coefficient=values(i);
+0647         modelSBML.fbc_objective(i).fbc_fluxObjective.isSetfbc_coefficient=1;
+0648     <span class="keyword">end</span>
+0649 <span class="keyword">end</span>
+0650 
+0651 modelSBML.fbc_activeObjective=modelSBML.fbc_objective.fbc_id;
+0652 
+0653 fbcStr=[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/fbc/version'</span>,num2str(sbmlPackageVersions(1))];
+0654 <span class="keyword">if</span> modelHasSubsystems
+0655     groupStr=[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/groups/version'</span>,num2str(sbmlPackageVersions(2))];
+0656     modelSBML.namespaces=struct(<span class="string">'prefix'</span>,{<span class="string">''</span>,<span class="string">'fbc'</span>,<span class="string">'groups'</span>},<span class="keyword">...</span>
+0657         <span class="string">'uri'</span>,{[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/core'</span>],<span class="keyword">...</span>
+0658         fbcStr,groupStr});
+0659 <span class="keyword">else</span>
+0660     modelSBML.namespaces=struct(<span class="string">'prefix'</span>,{<span class="string">''</span>,<span class="string">'fbc'</span>},<span class="keyword">...</span>
+0661         <span class="string">'uri'</span>,{[<span class="string">'http://www.sbml.org/sbml/level'</span>, num2str(sbmlLevel), <span class="string">'/version'</span>, num2str(sbmlVersion), <span class="string">'/core'</span>],<span class="keyword">...</span>
+0662         fbcStr});
+0663 <span class="keyword">end</span>
+0664 
+0665 <span class="keyword">if</span> sbmlPackageVersions(1) == 2
+0666     modelSBML.fbc_strict=1;
+0667     modelSBML.isSetfbc_strict = 1;
+0668 <span class="keyword">end</span>
+0669 
+0670 modelSBML.rule=[];
+0671 modelSBML.constraint=[];
+0672 
+0673 [ravenDir,prevDir]=findRAVENroot();
+0674 fileName=<a href="checkFileExistence.html" class="code" title="function files=checkFileExistence(files,varargin)">checkFileExistence</a>(fileName,1,true,false);
+0675 
+0676 OutputSBML_RAVEN(modelSBML,fileName,1,0,[1,0]);
+0677 <span class="keyword">end</span>
 0678 
-0679 <a name="_sub1" href="#_subfunctions" class="code">function modelSBML=getSBMLStructure(sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions)</a>
-0680 <span class="comment">%Returns the blank SBML model structure by using appropriate libSBML</span>
-0681 <span class="comment">%functions. This creates structure by considering three levels</span>
-0682 
-0683 sbmlFieldNames=getStructureFieldnames(<span class="string">'model'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0684 sbmlDefaultValues=getDefaultValues(<span class="string">'model'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0685 
-0686 <span class="keyword">for</span> i=1:numel(sbmlFieldNames)
-0687     modelSBML.(sbmlFieldNames{1,i})=sbmlDefaultValues{1,i};
-0688     sbmlSubfieldNames=getStructureFieldnames(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0689     sbmlSubfieldValues=getDefaultValues(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0690     <span class="keyword">if</span> ~strcmp(sbmlFieldNames{1,i},<span class="string">'event'</span>) &amp;&amp; ~strcmp(sbmlFieldNames{1,i},<span class="string">'functionDefinition'</span>) &amp;&amp; ~strcmp(sbmlFieldNames{1,i},<span class="string">'initialAssignment'</span>)
-0691         <span class="keyword">for</span> j=1:numel(sbmlSubfieldNames)
-0692             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j})=sbmlSubfieldValues{1,j};
-0693             sbmlSubsubfieldNames=getStructureFieldnames(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0694             sbmlSubsubfieldValues=getDefaultValues(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0695             <span class="keyword">if</span> ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'modifier'</span>) &amp;&amp; ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'kineticLaw'</span>)
-0696                 <span class="keyword">for</span> k=1:numel(sbmlSubsubfieldNames)
-0697                     <span class="comment">%&quot;compartment&quot; and &quot;species&quot; fields are not supposed to</span>
-0698                     <span class="comment">%have their standalone structures if they are subfields</span>
-0699                     <span class="comment">%or subsubfields</span>
-0700                     <span class="keyword">if</span> ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'compartment'</span>) &amp;&amp; ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'species'</span>)
-0701                         modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j}).(sbmlSubsubfieldNames{1,k})=sbmlSubsubfieldValues{1,k};
-0702                     <span class="keyword">end</span>
-0703                     <span class="comment">%If it is fbc_association in the third level, we need</span>
-0704                     <span class="comment">%to establish the fourth level, since libSBML requires</span>
-0705                     <span class="comment">%it</span>
-0706                     <span class="keyword">if</span> strcmp(sbmlSubsubfieldNames{1,k},<span class="string">'fbc_association'</span>)
-0707                         fbc_associationFieldNames=getStructureFieldnames(<span class="string">'fbc_association'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0708                         fbc_associationFieldValues=getDefaultValues(<span class="string">'fbc_association'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0709                         <span class="keyword">for</span> l=1:numel(fbc_associationFieldNames)
-0710                             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j}).(sbmlSubsubfieldNames{1,k}).(fbc_associationFieldNames{1,l})=fbc_associationFieldValues{1,l};
-0711                         <span class="keyword">end</span>
-0712                     <span class="keyword">end</span>
-0713                 <span class="keyword">end</span>
-0714             <span class="keyword">end</span>
-0715         <span class="keyword">end</span>
-0716     <span class="keyword">end</span>
-0717     <span class="keyword">if</span> ~isstruct(modelSBML.(sbmlFieldNames{1,i}))
-0718         modelSBML.(sbmlFieldNames{1,i})=sbmlDefaultValues{1,i};
-0719     <span class="keyword">end</span>
-0720 <span class="keyword">end</span>
-0721 
-0722 modelSBML.unitDefinition.id=<span class="string">'mmol_per_gDW_per_hr'</span>;
-0723 
-0724 unitFieldNames=getStructureFieldnames(<span class="string">'unit'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0725 unitDefaultValues=getDefaultValues(<span class="string">'unit'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-0726 
-0727 kinds={<span class="string">'mole'</span>,<span class="string">'gram'</span>,<span class="string">'second'</span>};
-0728 exponents=[1 -1 -1];
-0729 scales=[-3 0 0];
-0730 multipliers=[1 1 1*60*60];
-0731 
-0732 <span class="keyword">for</span> i=1:numel(unitFieldNames)
-0733     modelSBML.unitDefinition.unit(1).(unitFieldNames{1,i})=unitDefaultValues{1,i};
-0734     <span class="keyword">for</span> j=1:3
-0735         modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=unitDefaultValues{1,i};
-0736         <span class="keyword">if</span> strcmp(unitFieldNames{1,i},<span class="string">'kind'</span>)
-0737             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=kinds{j};
-0738         <span class="keyword">elseif</span> strcmp(unitFieldNames{1,i},<span class="string">'exponent'</span>)
-0739             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=exponents(j);
-0740         <span class="keyword">elseif</span> strcmp(unitFieldNames{1,i},<span class="string">'scale'</span>)
-0741             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=scales(j);
-0742         <span class="keyword">elseif</span> strcmp(unitFieldNames{1,i},<span class="string">'multiplier'</span>)
-0743             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=multipliers(j);
-0744         <span class="keyword">end</span>
-0745     <span class="keyword">end</span>
-0746 <span class="keyword">end</span>
+0679 
+0680 <a name="_sub1" href="#_subfunctions" class="code">function modelSBML=getSBMLStructure(sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions)</a>
+0681 <span class="comment">%Returns the blank SBML model structure by using appropriate libSBML</span>
+0682 <span class="comment">%functions. This creates structure by considering three levels</span>
+0683 
+0684 sbmlFieldNames=getStructureFieldnames(<span class="string">'model'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0685 sbmlDefaultValues=getDefaultValues(<span class="string">'model'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0686 
+0687 <span class="keyword">for</span> i=1:numel(sbmlFieldNames)
+0688     modelSBML.(sbmlFieldNames{1,i})=sbmlDefaultValues{1,i};
+0689     sbmlSubfieldNames=getStructureFieldnames(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0690     sbmlSubfieldValues=getDefaultValues(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0691     <span class="keyword">if</span> ~strcmp(sbmlFieldNames{1,i},<span class="string">'event'</span>) &amp;&amp; ~strcmp(sbmlFieldNames{1,i},<span class="string">'functionDefinition'</span>) &amp;&amp; ~strcmp(sbmlFieldNames{1,i},<span class="string">'initialAssignment'</span>)
+0692         <span class="keyword">for</span> j=1:numel(sbmlSubfieldNames)
+0693             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j})=sbmlSubfieldValues{1,j};
+0694             sbmlSubsubfieldNames=getStructureFieldnames(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0695             sbmlSubsubfieldValues=getDefaultValues(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0696             <span class="keyword">if</span> ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'modifier'</span>) &amp;&amp; ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'kineticLaw'</span>)
+0697                 <span class="keyword">for</span> k=1:numel(sbmlSubsubfieldNames)
+0698                     <span class="comment">%&quot;compartment&quot; and &quot;species&quot; fields are not supposed to</span>
+0699                     <span class="comment">%have their standalone structures if they are subfields</span>
+0700                     <span class="comment">%or subsubfields</span>
+0701                     <span class="keyword">if</span> ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'compartment'</span>) &amp;&amp; ~strcmp(sbmlSubfieldNames{1,j},<span class="string">'species'</span>)
+0702                         modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j}).(sbmlSubsubfieldNames{1,k})=sbmlSubsubfieldValues{1,k};
+0703                     <span class="keyword">end</span>
+0704                     <span class="comment">%If it is fbc_association in the third level, we need</span>
+0705                     <span class="comment">%to establish the fourth level, since libSBML requires</span>
+0706                     <span class="comment">%it</span>
+0707                     <span class="keyword">if</span> strcmp(sbmlSubsubfieldNames{1,k},<span class="string">'fbc_association'</span>)
+0708                         fbc_associationFieldNames=getStructureFieldnames(<span class="string">'fbc_association'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0709                         fbc_associationFieldValues=getDefaultValues(<span class="string">'fbc_association'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0710                         <span class="keyword">for</span> l=1:numel(fbc_associationFieldNames)
+0711                             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j}).(sbmlSubsubfieldNames{1,k}).(fbc_associationFieldNames{1,l})=fbc_associationFieldValues{1,l};
+0712                         <span class="keyword">end</span>
+0713                     <span class="keyword">end</span>
+0714                 <span class="keyword">end</span>
+0715             <span class="keyword">end</span>
+0716         <span class="keyword">end</span>
+0717     <span class="keyword">end</span>
+0718     <span class="keyword">if</span> ~isstruct(modelSBML.(sbmlFieldNames{1,i}))
+0719         modelSBML.(sbmlFieldNames{1,i})=sbmlDefaultValues{1,i};
+0720     <span class="keyword">end</span>
+0721 <span class="keyword">end</span>
+0722 
+0723 modelSBML.unitDefinition.id=<span class="string">'mmol_per_gDW_per_hr'</span>;
+0724 
+0725 unitFieldNames=getStructureFieldnames(<span class="string">'unit'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0726 unitDefaultValues=getDefaultValues(<span class="string">'unit'</span>,sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+0727 
+0728 kinds={<span class="string">'mole'</span>,<span class="string">'gram'</span>,<span class="string">'second'</span>};
+0729 exponents=[1 -1 -1];
+0730 scales=[-3 0 0];
+0731 multipliers=[1 1 1*60*60];
+0732 
+0733 <span class="keyword">for</span> i=1:numel(unitFieldNames)
+0734     modelSBML.unitDefinition.unit(1).(unitFieldNames{1,i})=unitDefaultValues{1,i};
+0735     <span class="keyword">for</span> j=1:3
+0736         modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=unitDefaultValues{1,i};
+0737         <span class="keyword">if</span> strcmp(unitFieldNames{1,i},<span class="string">'kind'</span>)
+0738             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=kinds{j};
+0739         <span class="keyword">elseif</span> strcmp(unitFieldNames{1,i},<span class="string">'exponent'</span>)
+0740             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=exponents(j);
+0741         <span class="keyword">elseif</span> strcmp(unitFieldNames{1,i},<span class="string">'scale'</span>)
+0742             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=scales(j);
+0743         <span class="keyword">elseif</span> strcmp(unitFieldNames{1,i},<span class="string">'multiplier'</span>)
+0744             modelSBML.unitDefinition.unit(j).(unitFieldNames{1,i})=multipliers(j);
+0745         <span class="keyword">end</span>
+0746     <span class="keyword">end</span>
 0747 <span class="keyword">end</span>
-0748 
-0749 <a name="_sub2" href="#_subfunctions" class="code">function [sboTerm,miriam]=extractSBO(miriam)</a>
-0750 <span class="comment">%Extracts an SBO term from a miriam structure, if present. Returns the</span>
-0751 <span class="comment">%parsed SBO term as a number (or [] if no &quot;sbo&quot; entry exists) and the</span>
-0752 <span class="comment">%miriam structure with the SBO entry removed, so that it is not duplicated</span>
-0753 <span class="comment">%in the &quot;annotation&quot; field later on.</span>
-0754 
-0755 sboTerm=[];
-0756 [~,sbo_ind] = ismember(<span class="string">'sbo'</span>,miriam.name);
-0757 <span class="keyword">if</span> sbo_ind &gt; 0
-0758     sboTerm=str2double(regexprep(miriam.value{sbo_ind},<span class="string">'SBO:'</span>,<span class="string">''</span>,<span class="string">'ignorecase'</span>));
-0759     miriam.name(sbo_ind) = [];
-0760     miriam.value(sbo_ind) = [];
-0761 <span class="keyword">end</span>
+0748 <span class="keyword">end</span>
+0749 
+0750 <a name="_sub2" href="#_subfunctions" class="code">function [sboTerm,miriam]=extractSBO(miriam)</a>
+0751 <span class="comment">%Extracts an SBO term from a miriam structure, if present. Returns the</span>
+0752 <span class="comment">%parsed SBO term as a number (or [] if no &quot;sbo&quot; entry exists) and the</span>
+0753 <span class="comment">%miriam structure with the SBO entry removed, so that it is not duplicated</span>
+0754 <span class="comment">%in the &quot;annotation&quot; field later on.</span>
+0755 
+0756 sboTerm=[];
+0757 [~,sbo_ind] = ismember(<span class="string">'sbo'</span>,miriam.name);
+0758 <span class="keyword">if</span> sbo_ind &gt; 0
+0759     sboTerm=str2double(regexprep(miriam.value{sbo_ind},<span class="string">'SBO:'</span>,<span class="string">''</span>,<span class="string">'ignorecase'</span>));
+0760     miriam.name(sbo_ind) = [];
+0761     miriam.value(sbo_ind) = [];
 0762 <span class="keyword">end</span>
-0763 
-0764 <a name="_sub3" href="#_subfunctions" class="code">function hdr=rdfAnnotationHeader(metaid)</a>
-0765 <span class="comment">%Returns the RDF/XML annotation header string with the given meta id</span>
-0766 <span class="comment">%interpolated. Used as the common boilerplate for compartment, species,</span>
-0767 <span class="comment">%gene and reaction annotations.</span>
-0768 
-0769 hdr=[<span class="string">'&lt;annotation&gt;&lt;rdf:RDF xmlns:rdf=&quot;http://www.w3.org/1999/02/22-rdf-syntax-ns#&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:dcterms=&quot;http://purl.org/dc/terms/&quot; xmlns:vCard=&quot;http://www.w3.org/2001/vcard-rdf/3.0#&quot; xmlns:bqbiol=&quot;http://biomodels.net/biology-qualifiers/&quot; xmlns:bqmodel=&quot;http://biomodels.net/model-qualifiers/&quot;&gt;&lt;rdf:Description rdf:about=&quot;#meta_'</span> metaid <span class="string">'&quot;&gt;'</span>];
-0770 <span class="keyword">end</span>
-0771 
-0772 <a name="_sub4" href="#_subfunctions" class="code">function miriamString=getMiriam(miriamStruct)</a>
-0773 <span class="comment">%Returns a string with list elements for a miriam structure (&quot;&lt;rdf:li</span>
-0774 <span class="comment">%rdf:resource=&quot;https://identifiers.org/go/GO:0005739&quot;/&gt;&quot; for example). This</span>
-0775 <span class="comment">%is just to speed up things since this is done many times during the</span>
-0776 <span class="comment">%exporting</span>
-0777 
-0778 miriamString=<span class="string">''</span>;
-0779 <span class="keyword">if</span> isfield(miriamStruct,<span class="string">'name'</span>)
-0780     <span class="keyword">for</span> i=1:numel(miriamStruct.name)
-0781         miriamString=[miriamString <span class="string">'&lt;rdf:li rdf:resource=&quot;https://identifiers.org/'</span> miriamStruct.name{i} <span class="string">'/'</span> miriamStruct.value{i} <span class="string">'&quot;/&gt;'</span>];
-0782     <span class="keyword">end</span>
-0783 <span class="keyword">end</span>
+0763 <span class="keyword">end</span>
+0764 
+0765 <a name="_sub3" href="#_subfunctions" class="code">function hdr=rdfAnnotationHeader(metaid)</a>
+0766 <span class="comment">%Returns the RDF/XML annotation header string with the given meta id</span>
+0767 <span class="comment">%interpolated. Used as the common boilerplate for compartment, species,</span>
+0768 <span class="comment">%gene and reaction annotations.</span>
+0769 
+0770 hdr=[<span class="string">'&lt;annotation&gt;&lt;rdf:RDF xmlns:rdf=&quot;http://www.w3.org/1999/02/22-rdf-syntax-ns#&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:dcterms=&quot;http://purl.org/dc/terms/&quot; xmlns:vCard=&quot;http://www.w3.org/2001/vcard-rdf/3.0#&quot; xmlns:bqbiol=&quot;http://biomodels.net/biology-qualifiers/&quot; xmlns:bqmodel=&quot;http://biomodels.net/model-qualifiers/&quot;&gt;&lt;rdf:Description rdf:about=&quot;#meta_'</span> metaid <span class="string">'&quot;&gt;'</span>];
+0771 <span class="keyword">end</span>
+0772 
+0773 <a name="_sub4" href="#_subfunctions" class="code">function miriamString=getMiriam(miriamStruct)</a>
+0774 <span class="comment">%Returns a string with list elements for a miriam structure (&quot;&lt;rdf:li</span>
+0775 <span class="comment">%rdf:resource=&quot;https://identifiers.org/go/GO:0005739&quot;/&gt;&quot; for example). This</span>
+0776 <span class="comment">%is just to speed up things since this is done many times during the</span>
+0777 <span class="comment">%exporting</span>
+0778 
+0779 miriamString=<span class="string">''</span>;
+0780 <span class="keyword">if</span> isfield(miriamStruct,<span class="string">'name'</span>)
+0781     <span class="keyword">for</span> i=1:numel(miriamStruct.name)
+0782         miriamString=[miriamString <span class="string">'&lt;rdf:li rdf:resource=&quot;https://identifiers.org/'</span> miriamStruct.name{i} <span class="string">'/'</span> miriamStruct.value{i} <span class="string">'&quot;/&gt;'</span>];
+0783     <span class="keyword">end</span>
 0784 <span class="keyword">end</span>
-0785 
-0786 <a name="_sub5" href="#_subfunctions" class="code">function [tmp_Rxn]=addReactantsProducts(model,sbmlModel,i)</a>
-0787 <span class="comment">%This function provides reactants and products for particular reaction. The</span>
-0788 <span class="comment">%function was &quot;borrowed&quot; from writeSBML in COBRA toolbox, lines 663-679</span>
-0789 
-0790 met_idx = find(model.S(:, i));
-0791 tmp_Rxn.product=[];
-0792 tmp_Rxn.reactant=[];
-0793 <span class="keyword">for</span> j_met=1:size(met_idx,1)
-0794     tmp_idx = met_idx(j_met,1);
-0795     sbml_tmp_species_ref.species = sbmlModel.species(tmp_idx).id;
-0796     met_stoich = model.S(tmp_idx, i);
-0797     sbml_tmp_species_ref.stoichiometry = abs(met_stoich);
-0798     sbml_tmp_species_ref.isSetStoichiometry=1;
-0799     sbml_tmp_species_ref.constant=1;
-0800     <span class="keyword">if</span> (met_stoich &gt; 0)
-0801         tmp_Rxn.product = [ tmp_Rxn.product, sbml_tmp_species_ref ];
-0802     <span class="keyword">else</span>
-0803         tmp_Rxn.reactant = [ tmp_Rxn.reactant, sbml_tmp_species_ref];
-0804     <span class="keyword">end</span>
-0805 <span class="keyword">end</span>
-0806 <span class="keyword">end</span></pre></div>
+0785 <span class="keyword">end</span>
+0786 
+0787 <a name="_sub5" href="#_subfunctions" class="code">function [tmp_Rxn]=addReactantsProducts(model,sbmlModel,i)</a>
+0788 <span class="comment">%This function provides reactants and products for particular reaction. The</span>
+0789 <span class="comment">%function was &quot;borrowed&quot; from writeSBML in COBRA toolbox, lines 663-679</span>
+0790 
+0791 met_idx = find(model.S(:, i));
+0792 tmp_Rxn.product=[];
+0793 tmp_Rxn.reactant=[];
+0794 <span class="keyword">for</span> j_met=1:size(met_idx,1)
+0795     tmp_idx = met_idx(j_met,1);
+0796     sbml_tmp_species_ref.species = sbmlModel.species(tmp_idx).id;
+0797     met_stoich = model.S(tmp_idx, i);
+0798     sbml_tmp_species_ref.stoichiometry = abs(met_stoich);
+0799     sbml_tmp_species_ref.isSetStoichiometry=1;
+0800     sbml_tmp_species_ref.constant=1;
+0801     <span class="keyword">if</span> (met_stoich &gt; 0)
+0802         tmp_Rxn.product = [ tmp_Rxn.product, sbml_tmp_species_ref ];
+0803     <span class="keyword">else</span>
+0804         tmp_Rxn.reactant = [ tmp_Rxn.reactant, sbml_tmp_species_ref];
+0805     <span class="keyword">end</span>
+0806 <span class="keyword">end</span>
+0807 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>
