@@ -47,6 +47,7 @@ src/external/blast+/
 src/external/diamond/
 src/external/hmmer/
 src/external/WoLFPSORT/
+src/external/PolytopeSampler/resources/bin/
 !.keep
 #doc
 

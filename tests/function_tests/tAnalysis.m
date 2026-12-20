@@ -269,8 +269,7 @@ classdef tAnalysis < RavenTestCase
         end
 
         function randomSamplingRuns(testCase)
-            % Bare call exercises the default method (ACHR).
-            evalc('sols = randomSampling(testCase.model, 5);');
+            evalc('sols = randomSampling(testCase.model, 5, ''method'', ''achr'');');
             testCase.verifyEqual(size(sols, 1), numel(testCase.model.rxns));
         end
 

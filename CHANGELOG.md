@@ -6,9 +6,13 @@
 
 * Replace `loadDeltaGCSV` and `saveDeltaGCSV` with `loadDeltaG` and `saveDeltaG` (was: CSV files, options `metCsv`, `rxnCsv`) (#32)
 * Remove the option `onlyLastReactionForPseudo` of `assignSBOterms` (#34)
+* Change the default `method` of `randomSampling` to `'crhmc'` (was: `'achr'`; `'achr'` runs with a warning if the solver is missing) (#47)
 
 ### Changes
 
+* New: `sampleCRHMC` and the method `'crhmc'` of `randomSampling` sample the flux space with CRHMC (#47)
+* New: `downloadPolytopeSolver` fetches the compiled solver of `sampleCRHMC` from toolbox-assets (#47)
+* Add the option `verifyEnds` and the output `nSolved` to `getAllowedBounds` (#47)
 * Assign SBO:0000243 (Gene) to genes in `assignSBOterms` (#34)
 * Fix the shape of `S` in `readYAMLmodel` and the reading of `- key: value` in `parseYAML` (#40)
 * New: `slimer`, `unslimer`, `chainBalance` and `balanceChainAbundance` for SLIME lipid models (#40)
