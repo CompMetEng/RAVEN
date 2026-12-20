@@ -29,6 +29,7 @@
 
 ### Breaking changes
 
+* `randomSampling` uses the method `'crhmc'` if no `method` is given (was: `'achr'`). If the compiled solver cannot be provided (no bundle for the platform, no network, or a bundle that cannot be unpacked), it warns (`RAVEN:sampling`) with the reason and runs `'achr'`; an explicit `'method', 'crhmc'` stops with an error then. `thinning` and `nBurnin` are not used by `'crhmc'`, so calls that set them without a method need `'method', 'achr'` to keep the former behaviour.
 * New: `loadDeltaG` and `saveDeltaG` (the new names of `loadDeltaGCSV` and `saveDeltaGCSV`, which are removed) read and write the `metDeltaG` and `rxnDeltaG` fields as tab-delimited files by default, with the header `id`, `deltaG` (was: comma-delimited, with the header `Var1`, `Var2`). A file with the extension `.csv` is comma-delimited, and `delimiter` sets any other delimiter. The options are `metFile` and `rxnFile` (were: `metCsv` and `rxnCsv`). Reading takes the first two columns whatever their header.
 
 ### Experiments

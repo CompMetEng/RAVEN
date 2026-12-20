@@ -2,19 +2,22 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % randomSampling  Sample the flux solution space (entry point for all samplers).
 %
 % Dispatches to one of four sampling methods via the 'method' argument:
-%   'achr' (default)  Artificially Centered Hit-and-Run; near-uniform MCMC
-%                     sampling of the polytope interior (see sampleACHR).
+%   'achr'            Artificially Centered Hit-and-Run; near-uniform MCMC
+%                     sampling of the polytope interior (see sampleACHR). It
+%                     is also the method that runs if no method is given and
+%                     the solver of 'crhmc' cannot be provided.
 %   'chrr'            Coordinate Hit-and-Run with Rounding; near-uniform MCMC
 %                     with maximum-volume-ellipsoid rounding, which improves
 %                     mixing on thin or ill-conditioned polytopes such as
 %                     enzyme-constrained models (see sampleCHRR).
-%   'crhmc'           Constrained Riemannian Hamiltonian Monte Carlo (Kook et
+%   'crhmc' (default) Constrained Riemannian Hamiltonian Monte Carlo (Kook et
 %                     al. 2022, with the PolytopeSampler package); near-uniform
 %                     MCMC that adapts its steps to the shape of the polytope
 %                     and removes reactions that are fixed by the constraints.
 %                     It mixes well on large and ill-conditioned polytopes,
 %                     where the returned samples are close to independent (see
-%                     sampleCRHMC).
+%                     sampleCRHMC). It needs a compiled solver, which
+%                     downloadPolytopeSolver fetches on first use.
 %   'randomObjective' the random-objective vertex method of Bordel et al. (2010)
 %                     PLoS Comput Biol (doi:10.1371/journal.pcbi.1000859): each
 %                     sample optimises a random objective of nObjectives
@@ -36,11 +39,17 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % nSamples : double
 %     the number of solutions to return (default 1000).
 % method : char
-%     sampling method: 'achr' (default), 'chrr', 'crhmc', or
-%     'randomObjective'.
+%     sampling method: 'crhmc' (default), 'achr', 'chrr', or
+%     'randomObjective'. If no method is given and the solver of 'crhmc' is
+%     not available (no bundle for the platform, no network, or a bundle that
+%     cannot be unpacked), randomSampling warns (RAVEN:sampling) with the
+%     reason and runs 'achr'. An explicit 'crhmc' stops with an error then.
+%     (Was: 'achr'.)
 % thinning : double
 %     MCMC steps between recorded samples for 'achr' and 'chrr' (default 100).
-%     Not used by 'crhmc', which chooses its own thinning.
+%     Not used by 'crhmc', which chooses its own thinning (a warning is given
+%     if it is set with the default method, so add 'method', 'achr' to keep the
+%     former behaviour).
 % nBurnin : double
 %     burn-in steps discarded before the first sample for 'chrr' (default
 %     1000). Not used by 'crhmc', which tunes itself while it samples.
@@ -112,7 +121,7 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 % random weights) a random set of nObjectives reactions (default 2). The
 % sign of each weight is chosen at random, which selects maximisation or
 % minimisation of the reaction; reactions with an upper bound below 0 always
-% receive a positive weight. The default 'achr' and the 'chrr' methods use
+% receive a positive weight. The 'achr', 'chrr' and 'crhmc' methods use
 % no random objectives; they take hit-and-run steps through the interior of
 % the solution space.
 %
@@ -122,8 +131,10 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 %
 % Examples
 % --------
-%     % Near-uniform interior sampling (default, ACHR):
+%     % Near-uniform interior sampling (default, CRHMC; ACHR without the solver):
 %     solutions = randomSampling(model, 1000);
+%     % Artificially centered hit-and-run:
+%     solutions = randomSampling(model, 1000, 'method', 'achr');
 %     % Coordinate hit-and-run with rounding:
 %     solutions = randomSampling(model, 1000, 'method', 'chrr', 'seed', 1);
 %     % Constrained Riemannian Hamiltonian Monte Carlo:
@@ -155,7 +166,14 @@ if isempty(nSamples)
     nSamples=1000;
 end
 if isempty(method)
-    method='achr';
+    % the default is CRHMC, with ACHR if the compiled solver cannot be provided
+    method='crhmc';
+    [~, solverReason] = solverAvailable();
+    if ~isempty(solverReason)
+        warning('RAVEN:sampling', ['randomSampling: the default method ''crhmc'' is not available (%s); ' ...
+            'sampling with ''achr''. Give a method to choose one.'], solverReason);
+        method='achr';
+    end
 end
 
 % ---- Dispatch to the requested sampler ----
@@ -339,4 +357,20 @@ end
 %Return goodRxns as original-model indices so callers can pass them back
 %safely across separate calls (which each re-simplify the model internally).
 goodRxns = double(simpToOrig(goodRxns));
+end
+
+function [ok, reason] = solverAvailable()
+% true if a build of the compiled solver is provided; otherwise the reason
+reason = '';
+[binDir, reason] = downloadPolytopeSolver('serial', true);
+ok = ~isempty(binDir);
+if ~ok && isunix && ~ismac
+    binDir = downloadPolytopeSolver('openmp', true);
+    ok = ~isempty(binDir);
+end
+if ok
+    reason = '';
+elseif isempty(reason)
+    reason = 'no solver bundle could be provided';
+end
 end
