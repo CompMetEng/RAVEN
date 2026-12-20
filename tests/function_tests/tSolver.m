@@ -84,6 +84,18 @@ classdef tSolver < RavenTestCase
             testCase.verifyFalse(res.hitTimeLimit);
         end
 
+        function optimizeProbSolvesMILPWithScip(testCase)
+            % The binary knapsack of the GLPK test, solved through the SCIP MEX
+            % interface when it is on the path
+            testCase.assumeTrue(~isempty(which('scip')));
+            testCase.addTeardown(@() evalc('setRavenSolver(''glpk'')'));
+            evalc('setRavenSolver(''scip'')');
+            res = optimizeProb(testCase.knapsack(), [], false);
+            testCase.verifyEqual(res.stat, 1);
+            testCase.verifyEqual(res.obj, -8, 'AbsTol', 1e-6);
+            testCase.verifyEqual(res.full, [1; 0; 1], 'AbsTol', 1e-6);
+        end
+
         function optimizeProbHighsReportsTimeLimit(testCase)
             testCase.assumeTrue(~isempty(which('highsmex')));
             testCase.addTeardown(@() evalc('setRavenSolver(''glpk'')'));
