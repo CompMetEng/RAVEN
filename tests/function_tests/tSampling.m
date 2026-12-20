@@ -554,6 +554,48 @@ classdef tSampling < RavenTestCase
             testCase.verifyNotEqual(sols(2, 1:k), sols(2, n(1) + (1:k)));
         end
 
+        function solverBundlesOfTheManifestMatchTheRelease(testCase)
+            % Downloads every bundle that the toolbox-assets manifest lists for the
+            % PolytopeSampler and compares size and sha256 with the entry; the VERSION
+            % file inside must read the version of downloadPolytopeSolver. Needs the
+            % network: skipped unless RAVEN_ASSETS_MANIFEST names a manifest.json.
+            mf = getenv('RAVEN_ASSETS_MANIFEST');
+            testCase.assumeNotEmpty(mf, 'RAVEN_ASSETS_MANIFEST is not set');
+            testCase.assumeTrue(isfile(mf), 'RAVEN_ASSETS_MANIFEST is not a file');
+            code = fileread(which('downloadPolytopeSolver'));
+            tok = regexp(code, 'version\s*=\s*''([^'']+)''\s*;', 'tokens', 'once');
+            testCase.assertNotEmpty(tok);
+            version = tok{1};
+            man = jsondecode(fileread(mf));
+            n = 0;
+            for key = {'polytopesampler', 'polytopesampler_openmp'}
+                entry = tSampling.manifestEntry(man, strrep(key{1}, '_', '-'));
+                testCase.assertNotEmpty(entry, ['no manifest entry ' key{1}]);
+                testCase.verifyEqual(entry.version, version, key{1});
+                plats = fieldnames(entry.platforms);
+                for k = 1:numel(plats)
+                    a = entry.platforms.(plats{k});
+                    label = [key{1} ' ' plats{k}];
+                    d = tempname;
+                    mkdir(d);
+                    testCase.addTeardown(@() rmdir(d, 's'));
+                    zipFile = fullfile(d, 'bundle.zip');
+                    websave(zipFile, a.url);
+                    info = dir(zipFile);
+                    testCase.verifyEqual(info.bytes, a.bytes, label);
+                    testCase.verifyEqual(tSampling.sha256Of(zipFile), lower(a.sha256), label);
+                    unzip(zipFile, fullfile(d, 'x'));
+                    vf = dir(fullfile(d, 'x', '**', 'VERSION'));
+                    testCase.verifyNotEmpty(vf, [label ': no VERSION file']);
+                    if ~isempty(vf)
+                        testCase.verifyEqual(strtrim(fileread(fullfile(vf(1).folder, vf(1).name))), version, label);
+                    end
+                    n = n + 1;
+                end
+            end
+            testCase.verifyGreaterThanOrEqual(n, 5);
+        end
+
         function downloadPolytopeSolverUsesLocalFolder(testCase)
             % RAVEN_POLYTOPE_SOLVER_DIR replaces the download, with unpacked files or with the bundle
             old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
@@ -1160,6 +1202,42 @@ classdef tSampling < RavenTestCase
             if isfolder(d)
                 rmdir(d, 's');
             end
+        end
+
+        function entry = manifestEntry(node, name)
+            % the struct of the manifest with this key (searched in every nested struct)
+            entry = [];
+            if ~isstruct(node) || ~isscalar(node)
+                return
+            end
+            f = fieldnames(node);
+            valid = matlab.lang.makeValidName(name);
+            for i = 1:numel(f)
+                if strcmp(f{i}, valid)
+                    entry = node.(f{i});
+                    return
+                end
+            end
+            for i = 1:numel(f)
+                entry = tSampling.manifestEntry(node.(f{i}), name);
+                if ~isempty(entry)
+                    return
+                end
+            end
+        end
+
+        function sha = sha256Of(file)
+            md = java.security.MessageDigest.getInstance('SHA-256');
+            fid = fopen(file, 'r');
+            c = onCleanup(@() fclose(fid));
+            while true
+                chunk = fread(fid, 2^24, '*uint8');
+                if isempty(chunk)
+                    break
+                end
+                md.update(typecast(chunk, 'int8'));
+            end
+            sha = lower(reshape(dec2hex(typecast(md.digest(), 'uint8'), 2)', 1, []));
         end
 
         function m = coupledBlockedModel()
