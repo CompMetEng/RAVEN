@@ -28,7 +28,7 @@
 * `setRavenSolver('scip')` uses a SCIP interface on the MATLAB path and otherwise downloads the interface with `downloadRavenSolver` on every platform (was: the interface was downloaded on Windows only, from a RAVEN 2.8.6 release asset, and an error was raised on Linux and macOS).
 * New: `setRavenSolver('highs')` selects HiGHS through the HiGHSMEX interface (`callhighs`), and `optimizeProb` solves LPs and MILPs with it. The interface on the MATLAB path is used; otherwise it is downloaded with `downloadRavenSolver`.
 * `optimizeProb` with `highs` returns the same fields as with the other solvers (`stat`, `full`, `obj`, `dual`, `rcost` for LPs, `mipgap` for MILPs, `hitTimeLimit`). The duals and reduced costs have the signs that Gurobi returns.
-* `optimizeProb` with `highs` translates the option names that RAVEN functions pass to every solver (`TimeLimit`, `MIPGap`, `Seed`, `Threads`, `OutputFlag`, `IntFeasTol`, `intTol`, `FeasibilityTol`, `OptimalityTol`) into HiGHS options, and ignores options that HiGHS does not have. Options with HiGHS names (for example `time_limit`) are passed on.
+* `optimizeProb` with `highs` translates the option names that RAVEN functions pass to every solver (`TimeLimit`, `MIPGap`, `Threads`, `OutputFlag`, `IntFeasTol`, `intTol`, `FeasibilityTol`, `OptimalityTol`) into HiGHS options, and ignores options that HiGHS does not have, including `Seed`: HiGHS keeps its own random seed, because the MILP time of HiGHS varies with the seed. Options with HiGHS names (for example `time_limit` and `random_seed`) are passed on.
 
 ### Breaking changes
 

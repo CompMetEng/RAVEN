@@ -376,7 +376,6 @@ switch solver
             solverparams.mip_feasibility_tolerance = 1e-9; % HiGHS accepts no tolerance below 1e-10
             solverparams.mip_rel_gap               = defaultparams.relMipGapTol;
             solverparams.mip_abs_gap               = defaultparams.absMipGapTol;
-            solverparams.random_seed               = int32(defaultparams.Seed);
             solverparams.time_limit                = defaultparams.timeLimit; % seconds
             if verbose
                 solverparams.output_flag = true;
@@ -465,7 +464,7 @@ function params = highsParams(params)
 %of Gurobi) into the HiGHS names. Names that HiGHS has itself are kept; the
 %other names are left out, as the other solvers ignore options that they do
 %not have.
-map = {'TimeLimit','time_limit'; 'MIPGap','mip_rel_gap'; 'Seed','random_seed'; ...
+map = {'TimeLimit','time_limit'; 'MIPGap','mip_rel_gap'; ...
     'Threads','threads'; 'OutputFlag','output_flag'; 'IntFeasTol','mip_feasibility_tolerance'; ...
     'intTol','mip_feasibility_tolerance'; 'FeasibilityTol','primal_feasibility_tolerance'; ...
     'OptimalityTol','dual_feasibility_tolerance'};
