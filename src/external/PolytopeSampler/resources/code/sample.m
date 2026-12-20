@@ -58,7 +58,7 @@ function o = sample(problem, N, opts)
 %   requested number of effective samples or if a sample violates the constraints.
 t = tic;
 
-%% Initialize parameters and compiling if needed
+%% Initialize parameters
 if (nargin <= 2)
     opts = default_options();
 else
@@ -66,7 +66,6 @@ else
 end
 opts.startTime = t;
 
-compile_solver(0); compile_solver(opts.simdLen);
 
 %% Presolve
 if isempty(opts.seed)
@@ -214,3 +213,19 @@ function restoreCallerStream(stream, state)
 % the global stream of the caller, in the state it had when sample was called
 RandStream.setGlobalStream(stream);
 stream.State = state;
+
+% Setfield(obj, source): obj holds the default values; the fields of source replace them
+function obj = Setfield(obj, source)
+    key = fieldnames(obj);
+    for i = 1:length(key)
+        if isfield(source, key{i}) || isprop(source, key{i})
+            obj.(key{i}) = source.(key{i});
+        end
+    end
+    
+    if isstruct(obj)
+        key = fieldnames(source);
+        for i = 1:length(key)
+            obj.(key{i}) = source.(key{i});
+        end
+    end

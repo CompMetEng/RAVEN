@@ -27,7 +27,7 @@ opts.freezeMCMCAfterSamples = +Inf;
 opts.nRemoveInitialSamples = 10; % the number of samples we remove from the start
 
 % Module options
-opts.module = {'MixingTimeEstimator', 'MemoryStorage', 'DynamicRegularizer', 'DynamicStepSize', 'DynamicWeight', 'ProgressBar'};
+opts.module = {'MixingTimeEstimator', 'MemoryStorage', 'DynamicRegularizer', 'DynamicStepSize', 'DynamicWeight'};
 
 opts.DynamicStepSize = struct;
 opts.DynamicStepSize.maxConsecutiveBadStep = 10;
@@ -36,8 +36,6 @@ opts.DynamicStepSize.shrinkFactor = 1.1;
 opts.DynamicStepSize.minStepSize = 0.001;
 opts.DynamicStepSize.warmUpStep = 10; % in terms of effective steps
 
-opts.ProgressBar = struct;
-opts.ProgressBar.refreshInterval = 0.2;
 
 % We estimate the mixing time when the average accepted step
 % = initialStep * stepMultiplier^k for k = 1, 2, ...

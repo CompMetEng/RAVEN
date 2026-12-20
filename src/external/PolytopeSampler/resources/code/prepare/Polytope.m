@@ -102,7 +102,7 @@ classdef Polytope < handle
          end
          
          %% Move all variables with lb == ub to Ax = b
-         fixedVars = dblcmp(ub, lb);
+         fixedVars = abs(ub - lb) < eps * (1 + abs(ub) + abs(lb)); % equal up to eps; < also handles Inf
          if sum(fixedVars) ~= 0
             I = speye(length(lb));
             o.A = [I(fixedVars, :); o.A];
@@ -169,7 +169,7 @@ classdef Polytope < handle
                r = o.b - o.A*x;
                if ~isempty(U)
                   AU = o.A(:, U);
-                  solver = Solver(AU, 'doubledouble');
+                  solver = MexSolver(AU, 0.0, 0, 1);
                   solver.setScale(ones(numel(U), 1));
                   x(U) = x(U) + AU' * solver.solve(r);
                end
@@ -188,7 +188,7 @@ classdef Polytope < handle
             [o.center, ~, ~, o.w] = lewis_center(o.A, o.b, o, o.opts, o.center);
             [~, hess] = o.lewis_center_oracle(o.center, o.w);
             if ~isempty(o.A)
-               solver = Solver(o.A, 'doubledouble');
+               solver = MexSolver(o.A, 0.0, 0, 1);
                solver.setScale(1./hess);
                o.center = o.center + (o.A' * solver.solve(o.b - o.A*o.center))./hess;
             end
@@ -218,7 +218,7 @@ classdef Polytope < handle
             if rel <= 1e-10 || iter == 5
                break
             end
-            solver = Solver(o.A, 'doubledouble');
+            solver = MexSolver(o.A, 0.0, 0, 1);
             solver.setScale(1./hess);
             xNew = x + (o.A' * solver.solve(r))./hess;
             if any(xNew >= o.barrier.ub | xNew <= o.barrier.lb)
@@ -238,7 +238,7 @@ classdef Polytope < handle
          % Compute the width of the Dikin ellipse of the polytope:
          % w_i = sqrt(ei' H^{-1/2} (I - P) H^(-1/2} ei)
          
-         solver = Solver(o.A, 'doubledouble');
+         solver = MexSolver(o.A, 0.0, 0, 1);
          if nargin == 1 || isempty(x)
             hess = ones(size(o.A,2), 1);
          else
@@ -371,10 +371,10 @@ classdef Polytope < handle
          end
          
          [cscale,rscale] = gmscale(o.A./sqrt(hess)', 0, 0.9);
-         o.A = spdiag(1./rscale) * o.A;
+         o.A = diag(sparse(1./rscale)) * o.A;
          o.b = o.b./rscale;
          o.barrier.set_bound(o.barrier.lb .* cscale, o.barrier.ub .* cscale);
-         o.append_map(spdiag(1./cscale));
+         o.append_map(diag(sparse(1./cscale)));
          
          if ~isempty(o.center)
             o.center = o.center .* cscale;
@@ -396,7 +396,7 @@ classdef Polytope < handle
          
          % If the width < tol, we consider it as fixed variables
          d = o.estimate_width();
-         solver = Solver(o.A, 'doubledouble');
+         solver = MexSolver(o.A, 0.0, 0, 1);
          solver.setScale(ones(size(o.A,2),1));
          x = o.A'*solver.solve(o.b);
          x(abs(x) < tol) = 0;
@@ -426,7 +426,7 @@ classdef Polytope < handle
          end
          
          m = size(o.A,1);
-         H = o.A * o.A' + spdiag(ones(m,1));
+         H = o.A * o.A' + diag(sparse(ones(m,1)));
          
          p_dissect = dissect(H); p_amd = amd(H);
          
@@ -453,7 +453,7 @@ classdef Polytope < handle
          end
          o.A = o.A(~zeroRows,:); o.b = o.b(~zeroRows);
          
-         solver = Solver(o.A, 'doubledouble');
+         solver = MexSolver(o.A, 0.0, 0, 1);
          solver.setScale(ones(size(o.A,2),1))
          dL = solver.diagL();
          I = find((dL > 1e-12) .* (dL < 1e+64));
@@ -468,7 +468,7 @@ classdef Polytope < handle
          if isempty(I)
             x = zeros(size(o.A,2), 1);
          else
-            solver = Solver(o.A(I,:), 'doubledouble');
+            solver = MexSolver(o.A(I,:), 0.0, 0, 1);
             solver.setScale(ones(size(o.A,2),1));
             x = o.A(I,:)' * solver.solve(o.b(I));
          end
@@ -569,4 +569,107 @@ classdef Polytope < handle
       
       
    end
+end
+
+function P = standardize_problem(P)
+if nonempty(P, 'A')
+    error('Polytope:standardize', 'Use Aeq or Aineq instead of A in the model structure.');
+end
+    
+if nonempty(P, 'Aeq')
+    n = size(P.Aeq, 2);
+elseif nonempty(P, 'Aineq')
+    n = size(P.Aineq, 2);
+elseif nonempty(P, 'lb')
+    n = length(P.lb);
+elseif nonempty(P, 'ub')
+    n = length(P.ub);
+elseif nonempty(P, 'center')
+    n = length(P.center);
+else
+    error('Polytope:standardize', 'For unconstrained problems, an initial point "center" is required.');
+end
+
+%% Set all non-existence fields
+if ~nonempty(P, 'Aeq')
+    P.Aeq = sparse(zeros(0, n));
+end
+
+if ~nonempty(P, 'beq')
+    P.beq = zeros(size(P.Aeq, 1), 1);
+end
+
+if ~nonempty(P, 'Aineq')
+    P.Aineq = sparse(zeros(0, n));
+end
+
+if ~nonempty(P, 'bineq')
+    P.bineq = zeros(size(P.Aineq, 1), 1);
+end
+
+if ~nonempty(P, 'lb')
+    P.lb = -Inf * ones(n, 1);
+end
+
+if ~nonempty(P,'ub')
+    P.ub = Inf * ones(n,1);
+end
+
+if ~nonempty(P,'center')
+    P.center = [];
+end
+
+%% Store f, df, ddf, dddf
+randVec = randn(n, 1);
+hasf = isfield(P, 'f') && ~isempty(P.f);
+hasdf = isfield(P, 'df') && ~isempty(P.df);
+hasddf = isfield(P, 'ddf') && ~isempty(P.ddf);
+
+if (hasdf && isfloat(P.df) && norm(P.df) == 0)
+    hasdf = false;
+end
+
+% Case 1: df is empty
+if ~hasdf
+    assert(~hasf && ~hasddf);% && ~hasdddf);
+    P.f = [];
+    P.df = [];
+    P.ddf = [];
+elseif isfloat(P.df) % Case 2: df is a vector
+    assert(all(size(P.df) == [n 1]));
+    P.f = [];
+    P.df = P.df;
+    P.ddf = [];
+elseif isa(P.df, 'function_handle') % Case 3: df is handle
+    assert(hasf);
+    assert(isa(P.f,'function_handle'));
+    assert(all(size(P.f(randVec)) == [1 1]));
+    assert(all(size(P.df(randVec)) == [n 1]));
+    P.f = P.f;
+    P.df = P.df;
+    if hasddf
+        if isa(P.ddf, 'function_handle')
+            assert(all(size(P.ddf(randVec)) == [n 1]));
+        else
+            assert(all(size(P.ddf) == [n 1]));
+        end
+        P.ddf = P.ddf;
+    else
+        P.ddf = [];
+    end
+    
+    %% Verify f, df, ddf, dddf
+    % TODO
+end
+
+%% Check the input dimensions
+assert(all(size(P.Aineq) == [length(P.bineq) n]));
+assert(all(size(P.Aeq) == [length(P.beq) n]));
+assert(all(size(P.lb) == [n 1]));
+assert(all(size(P.ub) == [n 1]));
+assert(all(P.lb <= P.ub));
+end
+
+function b = nonempty(obj, field)
+    b = isfield(obj, field) && ~isempty(obj.(field));
 end

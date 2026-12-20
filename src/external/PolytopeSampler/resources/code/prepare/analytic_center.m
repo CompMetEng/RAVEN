@@ -21,13 +21,7 @@ function [x, C, d] = analytic_center(A, b, f, opts, x)
 % d - detected constraint vector
 
 %% prepare the printout
-formats = struct;
-formats.iter = struct('label', 'Iter', 'format', '5i');
-formats.t = struct('label', 'Step Size', 'format', '13.2e');
-formats.primalErr = struct('label', 'Primal Error', 'format', '13.2e');
-formats.dualErr = struct('label', 'Dual Error', 'format', '13.2e');
-output = TableDisplay(formats);
-opts.logFunc('analytic_center', output.header());
+opts.logFunc('analytic_center', sprintf('%5s %13s %13s %13s\n%s\n', 'Iter', 'Step Size', 'Primal Error', 'Dual Error', repmat('-', 1, 47)));
 
 %% initial conditions
 if exist('x', 'var') == 0 || isempty(x) || ~f.barrier.feasible(x)
@@ -38,7 +32,7 @@ fullStep = 0; tConst = 0;
 primalErr = Inf; dualErr = Inf; primalErrMin = Inf;
 primalFactor = 1; dualFactor = 1 + norm(b);
 idx = [];
-solver = Solver(A, 'doubledouble');
+solver = MexSolver(A, 0.0, 0, 1);
 
 %% find the central path
 for iter = 1:opts.ipmMaxIter
@@ -83,8 +77,7 @@ for iter = 1:opts.ipmMaxIter
     if ~f.barrier.feasible(x), break; end
     
     % printout
-    o = struct('iter', iter, 't', tGrad, 'primalErr', primalErr, 'dualErr', dualErr);
-    opts.logFunc('analytic_center', output.print(o));
+    opts.logFunc('analytic_center', sprintf('%5i %13.2e %13.2e %13.2e\n', iter, tGrad, primalErr, dualErr));
     
     % stop if converged
     if (tGrad == 1)

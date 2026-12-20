@@ -385,7 +385,6 @@ opts.maxStep = p.maxStep;
 opts.nWorkers = nWorkers;
 opts.solverThreshold = p.solverThreshold;
 opts.threads = threads;
-opts.module = setdiff(opts.module, {'ProgressBar'}, 'stable');
 if nWorkers ~= 1 && isempty(ver('parallel'))
     warning('RAVEN:sampling', ['sampleCRHMC: the Parallel Computing Toolbox is not available, ' ...
         'so the sampler runs one chain instead of %d.'], nWorkers);

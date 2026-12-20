@@ -112,7 +112,7 @@ classdef WeightedTwoSidedBarrier < handle
             A = ones(size(x));
             A(x<c) = -A(x<c);
             
-            A = spdiag(A);
+            A = diag(sparse(A));
         end
         
         function grad = gradient(o, x)

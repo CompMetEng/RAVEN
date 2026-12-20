@@ -47,7 +47,7 @@ classdef Hamiltonian < handle
             o.k = opts.simdLen;
             o.x = randn(o.k, o.n);
             o.barrier = P.barrier;
-            o.solver = Solver(P.A, opts.solverThreshold, o.k, opts.threads);
+            o.solver = MexSolver(P.A, opts.solverThreshold, o.k, opts.threads);
             o.prepared = false;
         end
         

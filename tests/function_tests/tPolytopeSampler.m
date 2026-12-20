@@ -26,7 +26,6 @@ classdef tPolytopeSampler < RavenTestCase
                 ['no compiled solver is available: ' reason]);
             clear PackedChol0 PackedChol1 PackedChol4 PackedChol0SSE PackedChol1SSE PackedChol4SSE
             b = default_options();
-            b.module = setdiff(b.module, {'ProgressBar'});
             b.maxTime = 60;
             testCase.base = b;
         end
@@ -189,7 +188,7 @@ classdef tPolytopeSampler < RavenTestCase
             mockDir = fullfile(findRAVENroot(), 'tests', 'function_tests', 'test_data', 'polytope_mock');
             global LABIDX %#ok<GVMIS>
             for k = 1:3
-                opts = Setfield(testCase.base, struct('seed', cfg(k, 1), 'nWorkers', 2, 'N', 100));
+                opts = tPolytopeSampler.withFields(testCase.base, struct('seed', cfg(k, 1), 'nWorkers', 2, 'N', 100));
                 opts.presolve.logFunc = @(tag, msg) 0;
                 LABIDX = cfg(k, 2);
                 pol = Polytope(P, opts);
@@ -450,7 +449,7 @@ classdef tPolytopeSampler < RavenTestCase
             % six variables in [0, 5] and three independent equalities
             P = struct('Aeq', sparse([1 1 0 0 0 0; 0 1 1 0 1 0; 0 0 0 1 1 1]), 'beq', [3; 4; 5], ...
                 'lb', zeros(6, 1), 'ub', 5*ones(6, 1));
-            opts = Setfield(testCase.base, struct('seed', 1));
+            opts = tPolytopeSampler.withFields(testCase.base, struct('seed', 1));
             opts.presolve.logFunc = @(tag, msg) 0;
             pol = Polytope(P, opts);
         end
@@ -460,7 +459,7 @@ classdef tPolytopeSampler < RavenTestCase
             if ~isfield(a, 'seed')
                 a.seed = 1;
             end
-            opts = Setfield(testCase.base, a);
+            opts = tPolytopeSampler.withFields(testCase.base, a);
             o = [];
             err = [];
             txt = evalc('try, o = sample(P, N, opts); catch ME, err = ME; end');
@@ -468,6 +467,14 @@ classdef tPolytopeSampler < RavenTestCase
     end
 
     methods (Static, Access = private)
+        function s = withFields(s, extra)
+            % the struct s with the fields of extra set
+            f = fieldnames(extra);
+            for i = 1:numel(f)
+                s.(f{i}) = extra.(f{i});
+            end
+        end
+
         function P = triangleBox()
             P = struct('Aineq', sparse([1 1]), 'bineq', 10, 'lb', [0;0], 'ub', [6;6]);
         end
