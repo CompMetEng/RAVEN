@@ -225,12 +225,39 @@ classdef tSampling < RavenTestCase
 
         % ---- randomSampling dispatch ------------------------------------
 
-        function randomSamplingDefaultsToACHR(testCase)
-            % The default method must be ACHR: with a fixed seed the default call
-            % must equal an explicit 'achr' call.
-            evalc('sDefault = randomSampling(testCase.model, 8, ''thinning'', 5, ''seed'', 3);');
-            evalc('sAchr = randomSampling(testCase.model, 8, ''method'', ''achr'', ''thinning'', 5, ''seed'', 3);');
+        function randomSamplingDefaultsToCRHMC(testCase)
+            % without a method the sampler is CRHMC: same seed, same samples as 'crhmc'
+            testCase.assumeNotEmpty(downloadPolytopeSolver('serial', true), 'no solver bundle');
+            m = tSampling.parallelModel();
+            evalc('[s1, ~, i1] = randomSampling(m, 20, ''seed'', 3, ''runParallel'', false);');
+            evalc('s2 = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 3, ''runParallel'', false);');
+            testCase.verifyEqual(s1, s2);
+            testCase.verifyTrue(isfield(i1, 'rhat'));
+        end
+
+        function randomSamplingDefaultFallsBackToACHRWithoutSolver(testCase)
+            old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
+            testCase.addTeardown(@() setenv('RAVEN_POLYTOPE_SOLVER_DIR', old));
+            d = tempname;
+            mkdir(d);
+            testCase.addTeardown(@() rmdir(d, 's'));
+            setenv('RAVEN_POLYTOPE_SOLVER_DIR', d);
+            m = tSampling.parallelModel();
+            lastwarn('');
+            evalc('sDefault = randomSampling(m, 8, ''thinning'', 5, ''seed'', 3);');
+            [msg, id] = lastwarn;
+            testCase.verifyEqual(id, 'RAVEN:sampling');
+            testCase.verifyTrue(contains(msg, 'achr'));
+            evalc('sAchr = randomSampling(m, 8, ''method'', ''achr'', ''thinning'', 5, ''seed'', 3);');
             testCase.verifyEqual(sDefault, sAchr);
+            % an explicit method does not fall back
+            testCase.verifyError(@() randomSampling(m, 5, 'method', 'crhmc', 'seed', 1, 'runParallel', false), 'RAVEN:sampling');
+        end
+
+        function randomSamplingExplicitMethodGivesNoFallbackWarning(testCase)
+            lastwarn('');
+            evalc('randomSampling(testCase.model, 8, ''method'', ''achr'', ''thinning'', 5, ''seed'', 3);');
+            testCase.verifyNotEqual(tSampling.lastWarningId(), 'RAVEN:sampling');
         end
 
         function randomSamplingCHRRDispatch(testCase)
