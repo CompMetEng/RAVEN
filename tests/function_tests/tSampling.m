@@ -207,14 +207,20 @@ classdef tSampling < RavenTestCase
         function sampleACHRWarnsForNearlyDependentRows(testCase)
             % Two rows of S that differ by 1e-7 times a column: the correction
             % cannot separate them, the implied constraint is lost and the
-            % residual stays near 3e-7.
+            % residual stays near 3e-7. The feasible set is the segment between
+            % the origin and [6 6 0 6 6]; the third warmup point is off that
+            % segment by 3e-9 in a direction with S*d of 3e-16 or less. The warmup is
+            % given here because the vertices that a solver returns for this
+            % model differ.
             d = 1e-7;
             S = [1  -1      -1  0  0;
                  1  -(1+d)  -1  0  d;
                  0   1       1 -1  0;
                  0   0       0  1 -1];
             m = tSampling.modelFromMatrix(S, zeros(5, 1), [10; 6; 6; 1000; 1000]);
-            evalc('warmup = sampleWarmupPoints(m, ''runParallel'', false);');
+            vertex = [6 6 0 6 6];
+            warmup = [zeros(1, 5); vertex; vertex + 3e-9*[1 0 1 1 1]];
+            testCase.verifyLessThan(max(abs(S*warmup'), [], 'all'), 1e-14);
             testCase.verifyWarning(@() sampleACHR(m, 500, 100, warmup, 1), ...
                 'sampleACHR:steadyStateNotRestored');
         end
