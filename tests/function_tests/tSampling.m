@@ -162,17 +162,19 @@ classdef tSampling < RavenTestCase
             % the chain: reactions with no warmup spread get an exact zero step,
             % directions below a tolerance relative to the largest component are
             % ignored, and the correction keeps the point inside the polytope. The
-            % fractions of moving steps are 0.99 and 0.96; without one of these
-            % three, they drop to 0.6 or below at one of the two noise levels.
+            % fractions of moving steps are 0.93 to 1.00 at the first noise level and
+            % 0.84 to 0.99 at the second, over five noise seeds with GLPK and with
+            % HiGHS, whose warmup vertices differ; without one of these three, they
+            % drop to 0.6 or below at one of the two noise levels.
             m = testCase.model;
             evalc('warmup = sampleWarmupPoints(m, ''runParallel'', false);');
             s = rng; testCase.addTeardown(@() rng(s));
             rng(3);
             noise = randn(size(warmup));
             sols = sampleACHR(m, 300, 20, warmup + 1e-9*noise, 1);
-            testCase.verifyGreaterThan(mean(any(diff(sols, 1, 2) ~= 0, 1)), 0.97);
+            testCase.verifyGreaterThan(mean(any(diff(sols, 1, 2) ~= 0, 1)), 0.9);
             sols = sampleACHR(m, 300, 20, warmup + 3e-9*noise, 1);
-            testCase.verifyGreaterThan(mean(any(diff(sols, 1, 2) ~= 0, 1)), 0.93);
+            testCase.verifyGreaterThan(mean(any(diff(sols, 1, 2) ~= 0, 1)), 0.8);
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-8);
         end
 

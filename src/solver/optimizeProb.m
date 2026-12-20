@@ -74,7 +74,10 @@ end
 
 %% Define default parameters, which will then be used to make solver-
 % specific solverparams structures
-defaultparams.feasTol        = 1e-9;
+% The feasibility tolerance of 1e-9 makes GLPK 5.0 stop with an error on
+% yeast-GEM; 1e-8 solves the LPs of yeast-GEM, ecYeastGEM and Human-GEM with
+% GLPK, HiGHS and Gurobi
+defaultparams.feasTol        = 1e-8;
 defaultparams.optTol         = 1e-9;
 defaultparams.objTol         = 1e-6;
 defaultparams.timeLimit      = 1000;
