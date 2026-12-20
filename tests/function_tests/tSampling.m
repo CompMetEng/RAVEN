@@ -623,6 +623,39 @@ classdef tSampling < RavenTestCase
             testCase.verifyGreaterThanOrEqual(n, 5);
         end
 
+        function sampleCRHMCAutoUsesTheSerialBuildIfTheOpenMPFilesDoNotLoad(testCase)
+            testCase.assumeTrue(isunix && ~ismac, 'the OpenMP build is for Linux');
+            serialDir = downloadPolytopeSolver('serial', true);
+            testCase.assumeNotEmpty(serialDir, 'no serial solver bundle');
+            old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
+            testCase.addTeardown(@() setenv('RAVEN_POLYTOPE_SOLVER_DIR', old));
+            d = tempname;
+            mkdir(fullfile(d, 'openmp'));
+            testCase.addTeardown(@() rmdir(d, 's'));
+            copyfile(serialDir, fullfile(d, 'serial'));
+            % files that exist but cannot be loaded
+            for name = {'cpuInfo', 'PackedChol0', 'PackedChol1', 'PackedChol4', 'PackedChol0SSE', 'PackedChol1SSE', 'PackedChol4SSE'}
+                fid = fopen(fullfile(d, 'openmp', [name{1} '.' mexext]), 'w');
+                fprintf(fid, 'not a shared library');
+                fclose(fid);
+            end
+            fid = fopen(fullfile(d, 'openmp', 'VERSION'), 'w');
+            fprintf(fid, 'v1\n');
+            fclose(fid);
+            setenv('RAVEN_POLYTOPE_SOLVER_DIR', d);
+            clear downloadPolytopeSolver
+            m = tSampling.parallelModel();
+            lastwarn('');
+            evalc('[s1, ~, i1] = randomSampling(m, 20, ''method'', ''crhmc'', ''seed'', 4, ''runParallel'', false);');
+            testCase.verifyEqual(i1.solverBuild, 'serial');
+            [~, id] = lastwarn;
+            testCase.verifyEqual(id, 'RAVEN:sampling');
+            evalc('s2 = sampleCRHMC(m, 20, 4, ''solverBuild'', ''serial'', ''runParallel'', false);');
+            testCase.verifyEqual(s1, s2);
+            testCase.verifyError(@() sampleCRHMC(m, 5, 1, 'solverBuild', 'openmp', 'runParallel', false), 'RAVEN:sampling');
+            clear downloadPolytopeSolver
+        end
+
         function downloadPolytopeSolverUsesLocalFolder(testCase)
             % RAVEN_POLYTOPE_SOLVER_DIR replaces the download, with unpacked files or with the bundle
             old = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
