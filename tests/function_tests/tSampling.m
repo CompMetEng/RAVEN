@@ -335,7 +335,8 @@ classdef tSampling < RavenTestCase
             evalc('sols = sampleCRHMC(m, 3000, 4, ''runParallel'', false);');
             testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.2);
             testCase.verifyEqual(std(sols(2, :)), 1.681, 'AbsTol', 0.12);
-            testCase.verifyEqual(corr(sols(2, :)', sols(3, :)'), -0.119, 'AbsTol', 0.12);
+            r = corrcoef(sols(2, :), sols(3, :));
+            testCase.verifyEqual(r(1, 2), -0.119, 'AbsTol', 0.12);
             testCase.verifyLessThan(max(abs(m.S * sols), [], 'all'), 1e-6);
         end
 
@@ -509,7 +510,8 @@ classdef tSampling < RavenTestCase
                 evalc('sols = sampleCRHMC(m, 3000, 4, ''solverBuild'', b{1}, ''runParallel'', false);');
                 testCase.verifyEqual(mean(sols(2, :)), 2.862, 'AbsTol', 0.2, b{1});
                 testCase.verifyEqual(std(sols(2, :)), 1.681, 'AbsTol', 0.12, b{1});
-                testCase.verifyEqual(corr(sols(2, :)', sols(3, :)'), -0.119, 'AbsTol', 0.12, b{1});
+                r = corrcoef(sols(2, :), sols(3, :));
+                testCase.verifyEqual(r(1, 2), -0.119, 'AbsTol', 0.12, b{1});
             end
         end
 
