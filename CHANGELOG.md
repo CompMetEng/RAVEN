@@ -10,7 +10,7 @@
 * `sampleCRHMC` options `seed`, `runParallel`, `nWorkers`, `maxTime`, `maxStep`, `threads`, `solverThreshold`, `solverBuild`, passed on by `randomSampling`
 * `sampleCRHMC` option `fallback` (default true) repeats a numerically failing run with the thin coupled reactions fixed and warns (`RAVEN:sampling`)
 * `sampleCRHMC` with `solverBuild` `'auto'` uses the serial solver if the OpenMP one does not load
-* New: `downloadPolytopeSolver` fetches the compiled solver from toolbox-assets on first use; `RHMC_compile_all` builds it from source
+* New: `downloadPolytopeSolver` fetches the compiled solver from toolbox-assets on first use
 * `getAllowedBounds` option `verifyEnds` and output `nSolved` skip the linear program of an end that already sits at the model bound
 
 ### Lipids

@@ -186,10 +186,9 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % (Linux on ARM) or it cannot be downloaded, the function stops
 % with an error that names the cause. Point the environment variable
 % RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle to use files that you
-% have, or compile the solver with RHMC_compile_all (in
-% src/external/PolytopeSampler/resources/code/solver, with a C++ compiler set
-% up for mex); the files compiled into src/external/PolytopeSampler/resources/bin
-% are found by the sampler.
+% have. The bundles are built from the C++ source in the toolbox-assets
+% repository (third_party/PolytopeSamplerMatlab and polytope-solver); RAVEN
+% holds no C++ source of the solver.
 %
 % The sampler warns if it stopped before nSamples effective samples were
 % reached, if the samples violate a constraint, or if a variable is unbounded
@@ -574,7 +573,7 @@ end
 function [binDir, build, reason] = selectSolver(solverBuild)
 % The folder with the mex files of the requested build, and the build. An
 % empty folder means that there are no downloaded or given files; reason says
-% why (the files that were compiled into resources/bin can still be used).
+% why (files in resources/bin can still be used).
 persistent lastDir
 binDir = '';
 reason = '';
@@ -623,7 +622,7 @@ if ~found
     end
     error('RAVEN:sampling', ['sampleCRHMC: the compiled solver of the PolytopeSampler is not available: %s. ' ...
         'Set the environment variable RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle for this platform, ' ...
-        'or compile the solver with RHMC_compile_all (see the help of sampleCRHMC).'], reason);
+        '(the bundles are built from the source in the toolbox-assets repository, see the help of sampleCRHMC).'], reason);
 end
 [loadable, cause] = solverLoads();
 if ~loadable
