@@ -268,7 +268,13 @@ switch solver
         csense = prob.csense(:);
         rl(csense=='L') = -inf;   % A*x <= b
         ru(csense=='G') = inf;    % A*x >= b
-        [xopt,fval,exitflag,scipStats] = scip([], prob.c, prob.A, rl, ru, prob.lb, prob.ub, prob.vartype);
+        % The SCIP defaults are a feasibility tolerance of 1e-6 and a dual
+        % feasibility tolerance of 1e-7. The tolerances of RAVEN are passed on:
+        % with the feasibility tolerance of 1e-9, SCIP stops on the pFBA problem
+        % of ecYeastGEM with an error of its LP solver
+        scipOpts = struct('tolrfun',defaultparams.feasTol, ...
+            'solverOpts',{{'numerics/dualfeastol',defaultparams.optTol}});
+        [xopt,fval,exitflag,scipStats] = scip([], prob.c, prob.A, rl, ru, prob.lb, prob.ub, prob.vartype, [], [], [], [], scipOpts);
 
         %   [x,fval,exitflag,stats] = scip(H, f, A, rl, ru, lb, ub, xtype, sos, qc, nl, x0, opts)
         %

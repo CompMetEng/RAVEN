@@ -30,6 +30,7 @@
 * `optimizeProb` with `highs` returns the same fields as with the other solvers (`stat`, `full`, `obj`, `dual`, `rcost` for LPs, `mipgap` for MILPs, `hitTimeLimit`). The duals and reduced costs have the signs that Gurobi returns.
 * `optimizeProb` with `highs` translates the option names that RAVEN functions pass to every solver (`TimeLimit`, `MIPGap`, `Threads`, `OutputFlag`, `IntFeasTol`, `intTol`, `FeasibilityTol`, `OptimalityTol`) into HiGHS options, and ignores options that HiGHS does not have, including `Seed`: HiGHS keeps its own random seed, because the MILP time of HiGHS varies with the seed. Options with HiGHS names (for example `time_limit` and `random_seed`) are passed on.
 * `optimizeProb` uses a feasibility tolerance of 1e-8 for Gurobi, GLPK and HiGHS (was: 1e-9, with which GLPK 5.0 stops with an error on yeast-GEM). The optimality tolerance stays at 1e-9. Values passed in `params` still replace them.
+* `optimizeProb` with `scip` passes the feasibility tolerance (1e-8) and the dual feasibility tolerance (1e-9) to SCIP (was: no options, so SCIP used its own 1e-6 and 1e-7).
 
 ### Breaking changes
 
