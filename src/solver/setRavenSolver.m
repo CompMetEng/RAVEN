@@ -17,6 +17,9 @@ function setRavenSolver(solver)
 %       is found, the RAVEN-provided interface for Linux, macOS (Apple
 %       silicon and Intel) and Windows is downloaded with
 %       downloadRavenSolver.
+%     - highs : uses the HiGHS MEX interface (callhighs) on the MATLAB path.
+%       When none is found, the RAVEN-provided interface for the same
+%       platforms is downloaded with downloadRavenSolver.
 %     - cobra : requires a working COBRA Toolbox installation. RAVEN
 %       parses the problem to COBRA and uses the solver that is set by
 %       changeCobraSolver. For MILPs, the RAVEN:glpkMILP warning is issued
@@ -40,6 +43,21 @@ switch solver
         setpref('RAVEN','solver',solver)
     case 'soplex'
         error('The ''soplex'' solver is replaced by ''scip''.')
+    case 'highs'
+        if isempty(which('highsmex'))
+            try
+                downloadRavenSolver('highs');
+            catch ME
+                error('The HiGHS MEX interface was not found and could not be downloaded (%s). Instructions on how to compile it are found at https://github.com/savyasachi/HiGHSMEX',ME.message)
+            end
+            addpath(fullfile(findRAVENroot(),'src','external','highs'));
+        end
+        try
+            version = callhighs("ver"); %#ok<NASGU> The MEX file might fail on this system
+            setpref('RAVEN','solver','highs')
+        catch
+            error('Unable to use the HiGHS MEX interface. Instructions on how to compile it are found at https://github.com/savyasachi/HiGHSMEX')
+        end
     case 'scip'
         if isempty(which('scip'))
             % The user might have installed SCIP manually; otherwise the

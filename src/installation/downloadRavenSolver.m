@@ -1,12 +1,12 @@
 function downloadRavenSolver(solver)
 % downloadRavenSolver  Download the MEX interface of a solver on demand.
 %
-% Downloads the MEX interface of GLPK or SCIP from the toolbox-assets
+% Downloads the MEX interface of GLPK, SCIP or HiGHS from the toolbox-assets
 % repository (https://github.com/CompMetEng/toolbox-assets) into the
 % src/external folder of RAVEN. Only the bundle of the current platform is
 % fetched, and only when the compiled file for the MATLAB of the user is
 % missing. The bundles contain the solver library linked statically, the MATLAB
-% wrapper (glpk.m, or scip.m and scipvar.m) and the licence texts. The platforms
+% wrapper (glpk.m, scip.m and scipvar.m, or callhighs.m) and the licence texts. The platforms
 % are Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64.
 %
 % The download requires an internet connection. The checksum of the download is
@@ -15,8 +15,8 @@ function downloadRavenSolver(solver)
 % Parameters
 % ----------
 % solver : char
-%     'glpk' (folder src/external/GLPKmex) or 'scip' (folder src/external/scip).
-%     Defaults to both.
+%     'glpk' (folder src/external/GLPKmex), 'scip' (folder src/external/scip) or
+%     'highs' (folder src/external/highs). Defaults to 'glpk' and 'scip'.
 %
 % Examples
 % --------
@@ -57,8 +57,13 @@ for i = 1:numel(solver)
             bundle = 'scipmex';
             destDir = fullfile(ravenDir,'src','external','scip');
             mexName = 'scip';
+        case 'highs'
+            version = '1.15.1';
+            bundle = 'highsmex';
+            destDir = fullfile(ravenDir,'src','external','highs');
+            mexName = 'highsmex';
         otherwise
-            error('RAVEN:downloadRavenSolver:solver','Unknown solver ''%s''; use ''glpk'' or ''scip''.',solver{i});
+            error('RAVEN:downloadRavenSolver:solver','Unknown solver ''%s''; use ''glpk'', ''scip'' or ''highs''.',solver{i});
     end
     if isfile(fullfile(destDir,[mexName '.' mexext]))
         continue;   % already present
