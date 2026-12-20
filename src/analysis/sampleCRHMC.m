@@ -106,7 +106,10 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     which compiled solver to use: 'auto' (default), 'openmp' or 'serial'.
 %     'openmp' runs the double-double lanes in parallel threads and is
 %     available for Linux. 'serial' is available on every platform. 'auto'
-%     takes 'openmp' where it is available and 'serial' otherwise. Both give
+%     takes 'openmp' where it is available and loads, and 'serial' otherwise
+%     (with a warning, RAVEN:sampling, if the OpenMP files do not load, for
+%     example without libgomp.so.1). An explicit 'openmp' stops with an error
+%     in that case. Both give
 %     the same numbers bit by bit. The files come from the toolbox-assets
 %     repository (see downloadPolytopeSolver).
 % threads : double
@@ -338,7 +341,24 @@ end
 if ~isempty(binDir)
     addpath(binDir);
 end
-checkSolver(binDir, noSolverReason);
+if strcmp(solverBuild, 'auto') && strcmp(build, 'openmp')
+    % the OpenMP files may not load (for example without libgomp.so.1): use the serial build then
+    [loadable, cause] = solverLoads();
+    if ~loadable
+        warning('RAVEN:sampling', ['sampleCRHMC: the OpenMP build of the solver cannot be loaded (%s); ' ...
+            'the serial build is used.'], cause);
+        path(oldPath);
+        addpath(genpath(fullfile(root, 'code')));
+        if isfolder(binRoot)
+            addpath(binRoot);
+        end
+        [binDir, build, noSolverReason] = selectSolver('serial');   % clears the loaded names
+        if ~isempty(binDir)
+            addpath(binDir);
+        end
+    end
+end
+checkSolver(binDir, noSolverReason, build);
 
 threads = p.threads;
 if isempty(threads)
@@ -581,18 +601,12 @@ switch solverBuild
 end
 % a mex file that is loaded stays in use until it is cleared, also when the path changes
 if ~strcmp(lastDir, binDir)
-    names = {'cpuInfo'};
-    for k = [0 1 4]
-        for suffix = {'', 'SSE', 'arm', 'native'}
-            names{end+1} = sprintf('PackedChol%d%s', k, suffix{1}); %#ok<AGROW>
-        end
-    end
-    clear(names{:});
+    clearSolverNames();
     lastDir = binDir;
 end
 end
 
-function checkSolver(binDir, reason)
+function checkSolver(binDir, reason, build)
 % Stop with a message that names the cause if the compiled solver is missing
 % or cannot be loaded (the sampler would otherwise fail with an error about a
 % missing function). The code of the sampler is on the path here.
@@ -611,19 +625,45 @@ if ~found
         'Set the environment variable RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle for this platform, ' ...
         'or compile the solver with RHMC_compile_all (see the help of sampleCRHMC).'], reason);
 end
+[loadable, cause] = solverLoads();
+if ~loadable
+    where = binDir;
+    if isempty(where)
+        where = 'src/external/PolytopeSampler/resources/bin';
+    end
+    hint = '';
+    if strcmp(build, 'openmp')
+        hint = ' Use ''solverBuild'', ''serial'' or ''auto'' (which falls back to the serial build).';
+    end
+    error('RAVEN:sampling', ['sampleCRHMC: the compiled solver of the PolytopeSampler in %s cannot be loaded: %s. ' ...
+        'The files need a matching platform and, on Linux, glibc 2.25 or newer (the OpenMP build also needs libgomp.so.1).%s'], ...
+        where, cause, hint);
+end
+end
+
+function [ok, cause] = solverLoads()
+% true if the solver files on the path load and run a small problem
+ok = true;
+cause = '';
 try
     solver = str2func(MexSolver.solverName(0));
     uid = solver('init', uint64(1), speye(3));
     solver('delete', uid);
 catch ME
-    where = binDir;
-    if isempty(where)
-        where = 'src/external/PolytopeSampler/resources/bin';
-    end
-    error('RAVEN:sampling', ['sampleCRHMC: the compiled solver of the PolytopeSampler in %s cannot be loaded: %s. ' ...
-        'The files need a matching platform and, on Linux, glibc 2.28 or newer (the OpenMP build also needs libgomp.so.1).'], ...
-        where, strrep(ME.message, newline, ' '));
+    ok = false;
+    cause = strrep(ME.message, newline, ' ');
 end
+end
+
+function clearSolverNames()
+% a mex file that is loaded stays in use until it is cleared
+names = {'cpuInfo'};
+for k = [0 1 4]
+    for suffix = {'', 'SSE', 'arm', 'native'}
+        names{end+1} = sprintf('PackedChol%d%s', k, suffix{1}); %#ok<AGROW>
+    end
+end
+clear(names{:});
 end
 
 function [lb, ub, fixedRxns, thinFree] = fixThinReactions(model, fb, minFluxWidth, runParallel)
