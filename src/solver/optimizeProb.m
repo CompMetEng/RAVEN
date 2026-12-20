@@ -74,7 +74,10 @@ end
 
 %% Define default parameters, which will then be used to make solver-
 % specific solverparams structures
-defaultparams.feasTol        = 1e-9;
+% The feasibility tolerance of 1e-9 makes GLPK 5.0 stop with an error on
+% yeast-GEM; 1e-8 solves the LPs of yeast-GEM, ecYeastGEM and Human-GEM with
+% GLPK, HiGHS and Gurobi
+defaultparams.feasTol        = 1e-8;
 defaultparams.optTol         = 1e-9;
 defaultparams.objTol         = 1e-6;
 defaultparams.timeLimit      = 1000;
@@ -265,7 +268,13 @@ switch solver
         csense = prob.csense(:);
         rl(csense=='L') = -inf;   % A*x <= b
         ru(csense=='G') = inf;    % A*x >= b
-        [xopt,fval,exitflag,scipStats] = scip([], prob.c, prob.A, rl, ru, prob.lb, prob.ub, prob.vartype);
+        % The SCIP defaults are a feasibility tolerance of 1e-6 and a dual
+        % feasibility tolerance of 1e-7. The tolerances of RAVEN are passed on:
+        % with the feasibility tolerance of 1e-9, SCIP stops on the pFBA problem
+        % of ecYeastGEM with an error of its LP solver
+        scipOpts = struct('tolrfun',defaultparams.feasTol, ...
+            'solverOpts',{{'numerics/dualfeastol',defaultparams.optTol}});
+        [xopt,fval,exitflag,scipStats] = scip([], prob.c, prob.A, rl, ru, prob.lb, prob.ub, prob.vartype, [], [], [], [], scipOpts);
 
         %   [x,fval,exitflag,stats] = scip(H, f, A, rl, ru, lb, ub, xtype, sos, qc, nl, x0, opts)
         %
@@ -348,6 +357,82 @@ switch solver
                 end
             end
         end
+    %% Use HiGHS through the MEX interface callhighs
+    case 'highs'
+        % callhighs takes a row range [rl,ru] like scip, and strings for the
+        % variable types
+        rl = full(prob.b(:));
+        ru = rl;
+        csense = prob.csense(:);
+        rl(csense=='L') = -inf;   % A*x <= b
+        ru(csense=='G') = inf;    % A*x >= b
+        lb = prob.lb(:);
+        ub = prob.ub(:);
+        vartype = lower(prob.vartype(:));
+        isBin = vartype=='b';
+        lb(isBin) = max(lb(isBin),0);   % binary variables are integers within [0,1]
+        ub(isBin) = min(ub(isBin),1);
+        if milp
+            integrality = repmat("c",numel(vartype),1);
+            integrality(vartype~='c') = "i";
+        else
+            integrality = [];
+        end
+        solverparams.output_flag                  = false;
+        solverparams.primal_feasibility_tolerance = defaultparams.feasTol;
+        solverparams.dual_feasibility_tolerance   = defaultparams.optTol;
+        if milp
+            solverparams.mip_feasibility_tolerance = 1e-9; % HiGHS accepts no tolerance below 1e-10
+            solverparams.mip_rel_gap               = defaultparams.relMipGapTol;
+            solverparams.mip_abs_gap               = defaultparams.absMipGapTol;
+            solverparams.time_limit                = defaultparams.timeLimit; % seconds
+            if verbose
+                solverparams.output_flag = true;
+            end
+        end
+        solverparams = structUpdate(solverparams,highsParams(params));
+        osense = 1;
+        if isfield(prob,'osense')
+            osense = prob.osense;
+        end
+        if osense < 0
+            objSense = "max";
+        else
+            objSense = "min";
+        end
+        [sol,info] = callhighs(prob.c, sparse(prob.A), rl, ru, lb, ub, [], integrality, solverparams, objSense);
+
+        res.origStat = char(info.model_status_string);
+        hasSol = isfield(sol,'value_valid') && sol.value_valid && info.primal_solution_status == 2;
+        switch res.origStat
+            case 'Optimal'
+                res.stat = 1;
+            case {'Time limit reached','Iteration limit reached','Solution limit reached','Interrupted by user'}
+                % a solution that is feasible but not proven optimal
+                res.stat = 2*double(hasSol);
+            case 'Unbounded'
+                res.stat = 2;
+            otherwise
+                res.stat = 0;
+        end
+        if hasSol
+            res.full = sol.col_value;
+            res.obj  = info.objective_function_value;
+        end
+        if ~milp && isfield(sol,'dual_valid') && sol.dual_valid
+            res.dual  = -sol.row_dual*osense;
+            res.rcost = -sol.col_dual*osense;
+        end
+        if milp
+            if res.stat == 1
+                res.mipgap = 0;
+            else
+                res.mipgap = inf;
+                if isfinite(info.mip_gap)
+                    res.mipgap = info.mip_gap;
+                end
+            end
+        end
     otherwise
         error('RAVEN solver not defined or unknown. Try using setRavenSolver(''solver'').');
 end
@@ -383,6 +468,35 @@ names = [fieldnames(s_merged); fieldnames(s_new)];
 s_merged = cell2struct([struct2cell(s_merged); struct2cell(s_new)], names, 1);
 end
 
+function params = highsParams(params)
+%Translate the option names that RAVEN functions pass to every solver (those
+%of Gurobi) into the HiGHS names. Names that HiGHS has itself are kept; the
+%other names are left out, as the other solvers ignore options that they do
+%not have.
+map = {'TimeLimit','time_limit'; 'MIPGap','mip_rel_gap'; ...
+    'Threads','threads'; 'OutputFlag','output_flag'; 'IntFeasTol','mip_feasibility_tolerance'; ...
+    'intTol','mip_feasibility_tolerance'; 'FeasibilityTol','primal_feasibility_tolerance'; ...
+    'OptimalityTol','dual_feasibility_tolerance'};
+for i = 1:size(map,1)
+    if isfield(params,map{i,1})
+        value = params.(map{i,1});
+        params = rmfield(params,map{i,1});
+        switch map{i,2}
+            case {'random_seed','threads'}
+                value = int32(value);
+            case 'mip_feasibility_tolerance'
+                value = max(value,1e-10); % the smallest tolerance that HiGHS accepts
+            case 'output_flag'
+                value = logical(value);
+        end
+        params.(map{i,2}) = value;
+    end
+end
+known = fieldnames(callhighs("defopts"));
+names = fieldnames(params);
+params = rmfield(params,names(~ismember(names,known)));
+end
+
 function timeLimit = hitTimeLimit(solver,res,milp)
 %Report whether the solver that produced res stopped on its time limit. Each
 %solver has its own status codes for this, and the "cobra" option hands the
@@ -416,6 +530,8 @@ switch lower(solver)
         timeLimit=isCode && ismember(origStat,[109 209]);
     case {'scip','soplex'}
         timeLimit=isCode && origStat==5;
+    case 'highs'
+        timeLimit=isText && strcmp(origStat,'Time limit reached');
     case {'ibm_cplex','tomlab_cplex','cplex_direct'}
         %11 for an LP, 107 and 108 for a MILP with and without an integer
         %solution found before the limit was reached

@@ -13,8 +13,13 @@ function setRavenSolver(solver)
 %       MILPs the RAVEN:glpkMILP warning states that Gurobi is much faster
 %       and more reliable for larger problems.
 %     - gurobi : requires a working Gurobi installation.
-%     - scip : requires a SCIP MEX interface. RAVEN provides a
-%       precompiled binary for Windows only.
+%     - scip : uses the SCIP MEX interface on the MATLAB path. When none
+%       is found, the RAVEN-provided interface for Linux, macOS (Apple
+%       silicon and Intel) and Windows is downloaded with
+%       downloadRavenSolver.
+%     - highs : uses the HiGHS MEX interface (callhighs) on the MATLAB path.
+%       When none is found, the RAVEN-provided interface for the same
+%       platforms is downloaded with downloadRavenSolver.
 %     - cobra : requires a working COBRA Toolbox installation. RAVEN
 %       parses the problem to COBRA and uses the solver that is set by
 %       changeCobraSolver. For MILPs, the RAVEN:glpkMILP warning is issued
@@ -38,32 +43,37 @@ switch solver
         setpref('RAVEN','solver',solver)
     case 'soplex'
         error('The ''soplex'' solver is replaced by ''scip''.')
+    case 'highs'
+        if isempty(which('highsmex'))
+            try
+                downloadRavenSolver('highs');
+            catch ME
+                error('The HiGHS MEX interface was not found and could not be downloaded (%s). Instructions on how to compile it are found at https://github.com/savyasachi/HiGHSMEX',ME.message)
+            end
+            addpath(fullfile(findRAVENroot(),'src','external','highs'));
+        end
+        try
+            version = callhighs("ver"); %#ok<NASGU> The MEX file might fail on this system
+            setpref('RAVEN','solver','highs')
+        catch
+            error('Unable to use the HiGHS MEX interface. Instructions on how to compile it are found at https://github.com/savyasachi/HiGHSMEX')
+        end
     case 'scip'
-        if ~ispc
+        if isempty(which('scip'))
+            % The user might have installed SCIP manually; otherwise the
+            % RAVEN-provided MEX interface is downloaded
             try
-                scip; % The user might have installed SCIP manually
-                setpref('RAVEN','solver','scip')
-            catch
-                error('SCIP not found. RAVEN only provides the precompiled SCIP MEX binary for Windows. Instructions on how to compile the SCIP MEX file are found at https://github.com/scipopt/MatlabSCIPInterface')
+                downloadRavenSolver('scip');
+            catch ME
+                error('SCIP not found and the RAVEN-provided SCIP MEX interface could not be downloaded (%s). Instructions on how to compile the SCIP MEX file are found at https://github.com/scipopt/MatlabSCIPInterface',ME.message)
             end
-        else
-            ravenDir = findRAVENroot();
-            if ~exist(fullfile(ravenDir,'src','external','scip','scip.mexw64'),'file')
-                try
-                    disp('Downloading and installing RAVEN-provided SCIP MEX binary...')
-                    websave(fullfile(ravenDir,'src','external','scip_mex_win.zip'),'https://github.com/SysBioChalmers/RAVEN/releases/download/v2.8.6/scip_mex_win.zip'); % Should be updated to release with SCIP functionality
-                catch
-                    error('Unable to download SCIP MEX binary from the RAVEN GitHub page.')
-                end
-                unzip(fullfile(ravenDir,'src','external','scip_mex_win.zip'),fullfile(ravenDir,'src','external','scip'));
-                delete(fullfile(ravenDir,'src','external','scip_mex_win.zip'));
-            end
-            try
-                scip; % The pre-compiled MEX file might fail
-                setpref('RAVEN','solver','scip')
-            catch
-                error('Unable to use the RAVEN-provided precompiled SCIP MEX binary. Instructions on how to compile the SCIP MEX file are found at https://github.com/scipopt/MatlabSCIPInterface')
-            end
+            addpath(fullfile(findRAVENroot(),'src','external','scip'));
+        end
+        try
+            scip; % The MEX file might fail on this system
+            setpref('RAVEN','solver','scip')
+        catch
+            error('Unable to use the SCIP MEX interface. Instructions on how to compile the SCIP MEX file are found at https://github.com/scipopt/MatlabSCIPInterface')
         end
     otherwise
         error('Invalid solver defined')

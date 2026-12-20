@@ -13,6 +13,70 @@ classdef tBiomass < RavenTestCase
             testCase.verifyTrue(isfield(fractions, 'total'));
         end
 
+        function getBiomassFractionsCountsRGroupsAsZeroMassByDefault(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            erg = 28*12.01 + 44*1.008 + 15.999;
+            head = 10*12.01 + 18*1.008 + 14.007 + 8*15.999 + 30.974;
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, (0.05*erg + 0.02*head)/1000, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsUsesMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', {760});
+            erg = 28*12.01 + 44*1.008 + 15.999;
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, (0.05*erg + 0.02*760)/1000, 'AbsTol', 1e-12);
+            % A cell array of structs is the same
+            cfg.metabolite_mass = {struct('id', 'pc_c', 'mass', 760)};
+            f2 = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f2.lipid, f.lipid, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsKeepsTheStrategyOffsetOfMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.components{1}.mass_strategy = 'mw_minus_water';
+            cfg.metabolite_mass = struct('id', {'pc_c', 'erg_c'}, 'mass', {760, 400});
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, ...
+                (0.05*(400 - 18.015) + 0.02*(760 - 18.015))/1000, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsIgnoresMetaboliteMassForGrams(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.components{1}.mass_strategy = 'grams';
+            cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', {760});
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, 0.07, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsGivesAMassForAnEmptyFormula(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            m.metFormulas{1} = '';
+            testCase.verifyError(@() getBiomassFractions(m, cfg), ...
+                'getBiomassFractions:emptyFormula');
+            cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', {760});
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyGreaterThan(f.lipid, 0);
+        end
+
+        function getBiomassFractionsRefusesInvalidMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            for bad = {0, -1, NaN, Inf}
+                cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', bad);
+                testCase.verifyError(@() getBiomassFractions(m, cfg), ...
+                    'getBiomassFractions:invalidMetaboliteMass');
+            end
+        end
+
+        function scaleBiomassFractionUsesMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', {760});
+            out = scaleBiomassFraction(m, cfg, 'lipid', 0.2);
+            f = getBiomassFractions(out, cfg);
+            testCase.verifyEqual(f.lipid, 0.2, 'AbsTol', 1e-9);
+        end
+
         function setGAMReturnsModel(testCase)
             biomassRxn = testCase.model.rxns{find(testCase.model.c == 1, 1)};
             evalc(['m2 = setGAM(testCase.model, 50, biomassRxn, ' ...
@@ -300,6 +364,31 @@ classdef tBiomass < RavenTestCase
                 'pseudoreaction_name','protein pseudoreaction','mass_strategy','grams'), ...
                 struct('name','DNA', ...
                 'pseudoreaction_name','DNA pseudoreaction','mass_strategy','grams')};
+        end
+
+        function [m, cfg] = lipidToyModel()
+            % A lipid class with R groups in its formula (pc_c), ergosterol
+            % (erg_c) and a proton, in one pseudoreaction in mmol.
+            m = struct();
+            m.id        = 'toy';
+            m.rxns      = {'R1'};
+            m.rxnNames  = {'lipid pseudoreaction'};
+            m.mets      = {'pc_c';'erg_c';'lipid_c';'h_c'};
+            m.metNames  = {'phosphatidylcholine';'ergosterol';'lipid';'H+'};
+            m.metFormulas = {'C10H18NO8PR2';'C28H44O';'';''};
+            m.metComps  = ones(4,1);
+            m.metCharges= [0;0;0;1];
+            m.comps     = {'c'};
+            m.compNames = {'cytosol'};
+            m.S         = sparse([-0.02; -0.05; 1; 0]);
+            m.lb = 0; m.ub = 1000; m.rev = 0; m.c = 0; m.b = zeros(4,1);
+            m.grRules = {''}; m.genes = {}; m.rxnGeneMat = sparse(1,0);
+
+            cfg = struct();
+            cfg.biomass_rxn = 'R1';
+            cfg.proton_met  = 'h_c';
+            cfg.components  = {struct('name','lipid', ...
+                'pseudoreaction_name','lipid pseudoreaction','mass_strategy','mw')};
         end
 
         function [m, cfg] = linkedToyModel()

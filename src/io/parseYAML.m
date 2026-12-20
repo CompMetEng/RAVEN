@@ -1,7 +1,8 @@
 function out = parseYAML(filename)
 % parseYAML  Read a YAML file into a tree of MATLAB structs and cells.
 %
-% Supports block-style mappings and sequences (indentation-based),
+% Supports block-style mappings and sequences (indentation-based, including
+% sequences of mappings written as `- key: value`),
 % flow-style mappings and sequences (`{ key: value }`, `[a, b]`), quoted
 % and unquoted scalars, and comments. Does not support multi-document
 % files, anchors, aliases, tags, or block scalars (`|`, `>`).
@@ -140,6 +141,13 @@ while idx <= numel(lines) && indents(idx) == baseIndent && startsWithDash(lines{
             itemVal = [];
             idx = idx + 1;
         end
+    elseif startsMappingEntry(rest)
+        % "- key: value" opens a mapping whose further keys are indented to the column of
+        % the first key. The line is rewritten as if the key stood on its own line.
+        offset = find(lines{idx}(2:end) ~= ' ', 1);
+        lines{idx} = [repmat(' ', 1, offset) rest];
+        indents(idx) = baseIndent + offset;
+        [itemVal, idx] = parseMapping(lines, idx, indents);
     else
         itemVal = parseScalarOrFlow(rest);
         idx = idx + 1;
@@ -148,6 +156,13 @@ while idx <= numel(lines) && indents(idx) == baseIndent && startsWithDash(lines{
 end
 value = items;
 nextIdx = idx;
+end
+
+
+function tf = startsMappingEntry(s)
+% True for text such as "key: value" or "key:", not for a quoted or flow scalar or for
+% a scalar that holds a colon without a space after it (16:0, a URL).
+tf = ~isempty(regexp(s, '^[^"''\[{#][^:]*:(\s|$)', 'once'));
 end
 
 
