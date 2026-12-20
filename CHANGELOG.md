@@ -4,42 +4,42 @@
 
 ### Lipids
 
-* `readLipidConfig` reads the `lipids:` section of a `config.yml` and the tables beside it, and `readLipidProfile` reads the `lipid_conversion:` section. `setLipidComposition` sets the lipid composition of a pooled model from the class and chain abundances of a condition, and `slimer` converts a pooled lipid model into the SLIME model: it finds the chain-specific reactions by balancing the acyl chains of each reaction, with the reactions that the balance leaves ambiguous decided in the exceptions table of the config (`'ambiguity','first'` takes the first expansion instead of stopping). `unslimer` converts a SLIME model into the pooled model and returns the lipid config that `slimer` needs to expand it again, and `writeLipidConfig` writes that config into a `config.yml` and its tables (the `lipids:` section is replaced in place and every string is written in double quotes). Converting the published SLIME model of yeast-GEM gives the same pooled model and config as raven-toolbox. They are the functions of the conversion between pooled and SLIME lipid models, after raven-toolbox's `lipids` package. The rows of `reactions.tsv` have a `participants` column with the chain configuration of every class and pool participant, which `unslimer` writes and `slimer` uses to give each expansion its row, so that the order of the rows no longer decides which expansion gets which id, name and gene rule (tables without the column are read as before, rows going to the expansions of their key in the order of the table). `unslimer` also reads the names `(16:0;18:1)` that `slimer` gives to an expansion without a row. Expansions without a row that share a chain key get a numbered suffix ranked by their participants, so `slimer` with `'ambiguity','first'` always returns a model with unique reaction ids. `unslimer` is meant to be run once: converting its result back with `slimer` reproduces the SLIME model only where the chain balance and the exceptions decide every expansion, and a SLIME model with indistinguishable reactions that no exception covers stops with an error that lists them. `unslimer` also takes a class or pool metabolite that `slimer` left in place for a skipped reaction as the metabolite of its compartment, so a partly expanded model converts without duplicates. `slimer` reports how far the chains supplied by the chain abundances are from the chains the class abundances need, and warns when they differ by more than 0.5 % (the SLIME model grows only when they agree within a few tenths of a percent); `chainBalance` returns both numbers, and `balanceChainAbundance` scales the chain abundances of a condition by one factor to the chains the classes need (the chain distribution stays as measured).
+* New: `slimer` and `unslimer` convert pooled and SLIME lipid models, with `readLipidConfig`, `readLipidProfile`, `setLipidComposition`, `writeLipidConfig`
+* New: `chainBalance` and `balanceChainAbundance` compare and scale chain abundances to the chains the classes need; `slimer` warns above 0.5 %
 
 ### Model I/O
 
-* `readYAMLmodel` returns an `S` matrix with one row per metabolite and one column per reaction when the last metabolite or reaction of the file has no coefficients (was: `S` ended at the last row and column that had a coefficient, so it did not match `mets` and `rxns`).
-* `parseYAML` reads a sequence of mappings written as `- key: value`, with the further keys of the item indented under the first one (was: the item was read as the text `key: value`).
+* `readYAMLmodel` returns `S` with one row per metabolite and column per reaction (was: `S` ended at the last row and column with a coefficient)
+* `parseYAML` reads a sequence of mappings written as `- key: value` (was: the item was read as the text `key: value`)
 
 ### Annotation
 
-* `assignSBOterms` also assigns SBO:0000243 (Gene) to the genes, as yeast-GEM's `addSBOterms` did. Existing gene SBO terms are kept. Use `struct('assignGenes', false)` to leave the genes as they are.
-* `assignSBOterms` assigns the pseudoreaction terms to every reaction. The option `onlyLastReactionForPseudo`, which kept a typo of yeast-GEM's `addSBOterms` (only the last reaction), is not offered.
+* `assignSBOterms` assigns SBO:0000243 (Gene) to genes, unless `assignGenes` is false
+* `assignSBOterms` assigns the pseudoreaction terms to every reaction; the option `onlyLastReactionForPseudo` is removed
 
 ### Biomass
 
-* A biomass component can have the optional fields `metabolite_name` (the name of the metabolite its pseudoreaction produces, if it is not the component name) and `scale_with` (pseudoreactions that `scaleBiomassPseudoreaction`, and so `scaleBiomassFraction`, rescale by the same factor but that do not count in the mass fractions, such as the lipid chain next to the lipid backbone).
-* The biomass layout struct can have the optional field `metabolite_mass` (a struct array of `id` and `mass` in g/mol). `getBiomassFractions`, and so `scaleBiomassFraction`, use it instead of the mass from the formula, for metabolites such as a lipid class with R groups, whose formula gives no mass.
+* Biomass components take the optional fields `metabolite_name` and `scale_with`, which `scaleBiomassPseudoreaction` and `scaleBiomassFraction` use
+* The biomass layout takes the optional field `metabolite_mass` (g/mol), which `getBiomassFractions` uses instead of the mass from the formula
 
 ### Solvers
 
-* New: `downloadRavenSolver` downloads the MEX interface of GLPK, SCIP or HiGHS from toolbox-assets.
-* `downloadRavenSolver` fetches the bundle of the current platform (Linux x86_64, macOS Apple silicon, macOS Intel or Windows x86_64) into `src/external/GLPKmex`, `src/external/scip` or `src/external/highs` when the compiled file for the MATLAB in use is missing, and verifies the checksum as `fetchToolboxAsset` does.
-* `setRavenSolver('scip')` uses a SCIP interface on the MATLAB path and otherwise downloads the interface with `downloadRavenSolver` on every platform (was: the interface was downloaded on Windows only, from a RAVEN 2.8.6 release asset, and an error was raised on Linux and macOS).
-* New: `setRavenSolver('highs')` selects HiGHS through the HiGHSMEX interface (`callhighs`), and `optimizeProb` solves LPs and MILPs with it. The interface on the MATLAB path is used; otherwise it is downloaded with `downloadRavenSolver`.
-* `optimizeProb` with `highs` returns the same fields as with the other solvers (`stat`, `full`, `obj`, `dual`, `rcost` for LPs, `mipgap` for MILPs, `hitTimeLimit`). The duals and reduced costs have the signs that Gurobi returns.
-* `optimizeProb` with `highs` translates the option names that RAVEN functions pass to every solver (`TimeLimit`, `MIPGap`, `Threads`, `OutputFlag`, `IntFeasTol`, `intTol`, `FeasibilityTol`, `OptimalityTol`) into HiGHS options, and ignores options that HiGHS does not have, including `Seed`: HiGHS keeps its own random seed, because the MILP time of HiGHS varies with the seed. Options with HiGHS names (for example `time_limit` and `random_seed`) are passed on.
-* `optimizeProb` uses a feasibility tolerance of 1e-8 for Gurobi, GLPK and HiGHS (was: 1e-9, with which GLPK 5.0 stops with an error on yeast-GEM). The optimality tolerance stays at 1e-9. Values passed in `params` still replace them.
-* `optimizeProb` with `scip` passes the feasibility tolerance (1e-8) and the dual feasibility tolerance (1e-9) to SCIP (was: no options, so SCIP used its own 1e-6 and 1e-7).
+* New: `downloadRavenSolver` downloads the MEX interface of GLPK, SCIP or HiGHS from toolbox-assets for the current platform
+* `setRavenSolver('scip')` downloads the SCIP interface with `downloadRavenSolver` if none is on the path (was: Windows only, an error elsewhere)
+* New: `setRavenSolver('highs')` selects HiGHS, and `optimizeProb` solves LPs and MILPs with it, with the output fields of the other solvers
+* `optimizeProb` with `highs` translates the common option names (`TimeLimit`, `MIPGap`, `Threads` and others) and ignores the ones HiGHS lacks, such as `Seed`
+* `optimizeProb` uses a feasibility tolerance of 1e-8 for Gurobi, GLPK and HiGHS (was: 1e-9)
+* `optimizeProb` with `scip` passes the feasibility tolerance (1e-8) and the dual feasibility tolerance (1e-9) (was: no options)
 
 ### Breaking changes
 
-* New: `loadDeltaG` and `saveDeltaG` (the new names of `loadDeltaGCSV` and `saveDeltaGCSV`, which are removed) read and write the `metDeltaG` and `rxnDeltaG` fields as tab-delimited files by default, with the header `id`, `deltaG` (was: comma-delimited, with the header `Var1`, `Var2`). A file with the extension `.csv` is comma-delimited, and `delimiter` sets any other delimiter. The options are `metFile` and `rxnFile` (were: `metCsv` and `rxnCsv`). Reading takes the first two columns whatever their header.
+* `loadDeltaG` and `saveDeltaG` replace `loadDeltaGCSV` and `saveDeltaGCSV`; tab-delimited, header `id`, `deltaG` (was: comma, `Var1`, `Var2`)
+* `loadDeltaG` and `saveDeltaG` options `metFile` and `rxnFile` (were: `metCsv` and `rxnCsv`); `delimiter` sets the delimiter
 
 ### Experiments
 
-* New: `datasetMetrics` reports how well a simulation agrees with the measurements of one data set: the coefficient of determination R2 (about the line of identity), the mean relative error and the fold error (median, geometric mean and fraction within a factor 2), for the growth rates and the exchange fluxes separately. Pairs without a fold error (a measured or simulated flux of zero, or of opposite sign) are counted in `unpredicted`, not dropped. The exchange fluxes can be compared in Cmmol/gDCW/h with the weights of `computeCarbonWeights`.
-* `experimentDistance` returns the metrics of each scored data set as a third output.
+* New: `datasetMetrics` reports R2, mean relative error and fold error of a simulation against one data set
+* `experimentDistance` returns the metrics of each scored data set as a third output
 
 ## 3.0.0b3 (2026-11-22)
 
