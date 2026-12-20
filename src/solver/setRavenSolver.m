@@ -16,10 +16,10 @@ function setRavenSolver(solver)
 %     - scip : uses the SCIP MEX interface on the MATLAB path. When none
 %       is found, the RAVEN-provided interface for Linux, macOS (Apple
 %       silicon and Intel) and Windows is downloaded with
-%       downloadRavenSolver.
+%       downloadRavenBinaries.
 %     - highs : uses the HiGHS MEX interface (callhighs) on the MATLAB path.
 %       When none is found, the RAVEN-provided interface for the same
-%       platforms is downloaded with downloadRavenSolver.
+%       platforms is downloaded with downloadRavenBinaries.
 %     - cobra : requires a working COBRA Toolbox installation. RAVEN
 %       parses the problem to COBRA and uses the solver that is set by
 %       changeCobraSolver. For MILPs, the RAVEN:glpkMILP warning is issued
@@ -46,7 +46,7 @@ switch solver
     case 'highs'
         if isempty(which('highsmex'))
             try
-                downloadRavenSolver('highs');
+                downloadRavenBinaries('highs','errorOnFailure',true);
             catch ME
                 error('The HiGHS MEX interface was not found and could not be downloaded (%s). Instructions on how to compile it are found at https://github.com/savyasachi/HiGHSMEX',ME.message)
             end
@@ -63,7 +63,7 @@ switch solver
             % The user might have installed SCIP manually; otherwise the
             % RAVEN-provided MEX interface is downloaded
             try
-                downloadRavenSolver('scip');
+                downloadRavenBinaries('scip','errorOnFailure',true);
             catch ME
                 error('SCIP not found and the RAVEN-provided SCIP MEX interface could not be downloaded (%s). Instructions on how to compile the SCIP MEX file are found at https://github.com/scipopt/MatlabSCIPInterface',ME.message)
             end

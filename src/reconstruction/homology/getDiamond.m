@@ -101,7 +101,7 @@ end
 
 %Fetch the DIAMOND binary on demand if it is not already present
 if ~exist(fullfile(ravenPath,'src','external','diamond',['diamond' binEnd]),'file')
-    downloadRavenBinaries({'diamond'});
+    downloadRavenBinaries({'diamond'},'errorOnFailure',true);
 end
 
 %Run DIAMOND multi-threaded to use all logical cores assigned to MATLAB.

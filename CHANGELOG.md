@@ -17,7 +17,8 @@
 * Fix the shape of `S` in `readYAMLmodel` and the reading of `- key: value` in `parseYAML` (#40)
 * New: `slimer`, `unslimer`, `chainBalance` and `balanceChainAbundance` for SLIME lipid models (#40)
 * Add the biomass fields `metabolite_name`, `scale_with` and `metabolite_mass` (#35, #39)
-* New: `downloadRavenSolver` and `setRavenSolver('highs')` for the GLPK, SCIP and HiGHS interfaces (#42, #44)
+* New: `setRavenSolver('highs')` and downloads of the GLPK, SCIP and HiGHS interfaces (#42, #44)
+* Change `downloadRavenBinaries`: it also downloads the solver interfaces, libSBML and the polytope solver (`downloadRavenSolver` is removed), for the architecture of the installation; without input it downloads HiGHS, libSBML and the polytope solver, with `'full'` every item; files go to a folder of the MATLAB preferences if `src/external` is not writable; a failed item gives a warning instead of an error unless `errorOnFailure` is set
 * Download the SCIP interface on every platform in `setRavenSolver` (was: Windows only) (#42)
 * Change the feasibility tolerances of `optimizeProb` for Gurobi, GLPK, HiGHS and SCIP (was: 1e-9, none for SCIP) (#45)
 * New: `datasetMetrics` reports R2, mean relative error and fold error; `experimentDistance` returns them (#33)
