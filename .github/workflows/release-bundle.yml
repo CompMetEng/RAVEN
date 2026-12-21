@@ -72,8 +72,6 @@ jobs:
 
       - name: Package the Add-On
         uses: matlab-actions/run-command@v3
-        env:
-          MLM_LICENSE_TOKEN: ${{ secrets.MATLAB_BATCH_TOKEN }}
         with:
           command: |
             addpath('.github/scripts');
