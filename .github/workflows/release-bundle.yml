@@ -5,10 +5,11 @@ name: Release packages
 #                          so that RAVEN runs on any system without a download
 #   RAVEN-<tag>.mltbx      the MATLAB Add-On, with the binaries of every platform (without the
 #                          KEGG data, which are downloaded by checkRaven('full')). It is built only
-#                          when the repository variable ADDON_IDENTIFIER is set (Settings, Secrets
-#                          and variables, Actions, Variables) to the identifier of the Add-On on
-#                          MATLAB File Exchange; without it the step is skipped and only the full
-#                          ZIP is attached.
+#                          when the identifier of the Add-On on MATLAB File Exchange is given: as
+#                          the input addon_identifier of a manual start, or as the repository
+#                          variable ADDON_IDENTIFIER (Settings, Secrets and variables, Actions,
+#                          Variables). The input wins. Without an identifier the step is skipped
+#                          and only the full ZIP is attached.
 # The release is created as a draft when it does not exist, and it stays a draft: publish it
 # after both files are attached (MATLAB File Exchange takes the .mltbx that is attached when the
 # release is published).
@@ -21,6 +22,10 @@ on:
       tag:
         description: Tag to build the packages for
         required: true
+      addon_identifier:
+        description: Identifier of the Add-On on MATLAB File Exchange (replaces the variable ADDON_IDENTIFIER; leave empty to use the variable)
+        required: false
+        default: ''
 
 permissions:
   contents: write   # create the draft release and upload the packages
@@ -33,7 +38,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      ADDON_IDENTIFIER: ${{ vars.ADDON_IDENTIFIER }}
+      ADDON_IDENTIFIER: ${{ github.event.inputs.addon_identifier || vars.ADDON_IDENTIFIER }}
     steps:
       - name: Checkout RAVEN at the tag
         uses: actions/checkout@v5
@@ -66,7 +71,7 @@ jobs:
 
       - name: Note that the Add-On is skipped
         if: env.ADDON_IDENTIFIER == ''
-        run: echo "::notice::The repository variable ADDON_IDENTIFIER is not set, so no Add-On (.mltbx) is built; only the full ZIP is attached."
+        run: echo "::notice::No Add-On identifier is given (input addon_identifier or variable ADDON_IDENTIFIER), so no Add-On (.mltbx) is built; only the full ZIP is attached."
 
       - name: Remove the KEGG data from the Add-On folder
         if: env.ADDON_IDENTIFIER != ''
