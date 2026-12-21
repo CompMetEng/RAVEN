@@ -39,8 +39,8 @@ function result = downloadRavenBinaries(items, varargin)
 %       fullfile(findRAVENroot(),'src','reconstruction','kegg','kegg120_eukaryotes')
 %       (or _prokaryotes; the version is in KEGG_VERSION.md) for the HMM library.
 %     - 'blast+', 'diamond', 'hmmer' : the command-line tools for homology
-%       searches (folders blast+, diamond and hmmer). They are not available
-%       for macOS on Intel.
+%       searches (folders blast+, diamond and hmmer). The BLAST+ build for
+%       macOS on Intel requires macOS 14 or later.
 %
 % Name-Value Arguments
 % --------------------
@@ -257,7 +257,6 @@ function spec = assetSpec(item, plat)
 % Release tag, asset name, target folder and the file that shows that the item
 % is present. The versions of the bundles are set here and nowhere else.
 all4 = {'linux-x86_64','macos-arm64','macos-x86_64','windows-x86_64'};
-cli3 = {'linux-x86_64','macos-arm64','windows-x86_64'};
 switch item
     case 'highs'
         spec = mexSpec('highsmex', '1.15.1', 'highs', ['highsmex.' mexext], plat, all4);
@@ -268,15 +267,15 @@ switch item
     case 'libsbml'
         spec = mexSpec('libsbmlmex', '5.22.0', 'libSBML', fullfile('+raven_sbml', ['TranslateSBML.' mexext]), plat, all4);
     case 'blast+'
-        spec = cliSpec('blast', '2.17.0', 'blast+', 'blastp', {'blastp','makeblastdb'}, plat, cli3);
+        spec = cliSpec('blast', '2.17.0', 'blast+', 'blastp', {'blastp','makeblastdb'}, plat, all4);
     case 'diamond'
-        spec = cliSpec('diamond', '2.1.17', 'diamond', 'diamond', {'diamond'}, plat, cli3);
+        spec = cliSpec('diamond', '2.1.17', 'diamond', 'diamond', {'diamond'}, plat, all4);
     case 'hmmer'
         version = '3.4.0';
         if strcmp(plat, 'windows-x86_64')
             version = '3.3.2';   % native Windows build (Cygwin); reads HMMER3/f
         end
-        spec = cliSpec('hmmer', version, 'hmmer', 'hmmsearch', {'hmmsearch'}, plat, cli3);
+        spec = cliSpec('hmmer', version, 'hmmer', 'hmmsearch', {'hmmsearch'}, plat, all4);
 end
 end
 

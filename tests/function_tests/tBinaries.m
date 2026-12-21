@@ -70,13 +70,6 @@ classdef tBinaries < matlab.unittest.TestCase
             testCase.writeText(zipFile, 'this is not a zip file');
             testCase.verifyError(@() downloadRavenBinaries('highs', 'errorOnFailure', true), 'RAVEN:downloadRavenBinaries:failed');
         end
-
-        function toolWithoutBuildForThePlatformIsUnavailable(testCase)
-            testCase.assumeTrue(strcmp(computer('arch'), 'maci64'), 'only macOS on Intel has no BLAST+ build');
-            res = testCase.callQuiet(@() downloadRavenBinaries('blast+'));
-            testCase.verifyFalse(res.ok);
-            testCase.verifySubstring(res.message, 'no blast+ build');
-        end
     end
 
     methods (Access = private)
