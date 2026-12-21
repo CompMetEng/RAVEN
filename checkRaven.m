@@ -2,10 +2,13 @@ function [currVer, installType] = checkRaven(developMode, checkBinaries)
 % checkRaven  Check the RAVEN installation and set up the MATLAB path.
 %
 %   Reports the installation type and RAVEN version, adds RAVEN to the
-%   MATLAB path, tests model import and export, the LP solvers and the
-%   binary executables, and checks for functions with overlapping names
-%   between RAVEN and other toolboxes or user-defined functions on the
-%   MATLAB path.
+%   MATLAB path, downloads the binaries that RAVEN needs (HiGHS, libSBML and
+%   the polytope sampler solver for this platform, those that are not yet
+%   present), tests them, tests model import and export and the LP solvers,
+%   and checks for functions with overlapping names between RAVEN and other
+%   toolboxes or user-defined functions on the MATLAB path. A binary that
+%   cannot be downloaded or does not work gives a warning with the ways to
+%   get it, never an error.
 %
 %   This function runs before RAVEN is on the MATLAB path. It therefore
 %   calls no other RAVEN function until it has added RAVEN to the path, and
@@ -16,9 +19,12 @@ function [currVer, installType] = checkRaven(developMode, checkBinaries)
 %   developMode     'versionOnly' to return the version in currVer without
 %                   any further installation check or test. Any other
 %                   value runs all checks. Default false.
-%   checkBinaries   logical, true to test that the BLAST+, DIAMOND and
-%                   HMMER binaries execute. If false, the binary check is
-%                   skipped. Default true.
+%   checkBinaries   'default' (or true) downloads and tests HiGHS, libSBML
+%                   and the polytope solver. 'full' downloads all binaries
+%                   for this platform (see downloadRavenBinaries: also the
+%                   GLPK and SCIP interfaces, BLAST+, DIAMOND and HMMER).
+%                   'none' (or false) neither downloads nor tests binaries.
+%                   Default 'default'.
 %
 % Output:
 %   currVer         current RAVEN version
@@ -30,13 +36,20 @@ function [currVer, installType] = checkRaven(developMode, checkBinaries)
 %                   Advanced (0), Easy (1) and Medium (2) described at
 %                   https://raven-docs.readthedocs.io/en/latest/installation/raven.html
 %
-% Usage: [currVer, installType] = checkRaven(developMode)
+% Usage: [currVer, installType] = checkRaven(developMode, checkBinaries)
 
 if nargin < 1 || isempty(developMode)
     developMode = false;
 end
 if nargin < 2 || isempty(checkBinaries)
-    checkBinaries = true;
+    checkBinaries = 'default';
+end
+if islogical(checkBinaries) || isnumeric(checkBinaries)
+    if checkBinaries; binaryMode = 'default'; else; binaryMode = 'none'; end
+elseif any(strcmp(checkBinaries,{'default','full','none'}))
+    binaryMode = checkBinaries;
+else
+    error('checkBinaries must be true, false, ''default'', ''full'' or ''none''');
 end
 
 if ischar(developMode) && strcmp(developMode,'versionOnly')
@@ -160,6 +173,54 @@ if isunix
     end
 end
 
+%Download the binaries that RAVEN needs, then test them
+fprintf('\n=== Binaries ===\n');
+if strcmp(binaryMode,'none')
+    printOrange('    Skipping download and check of binaries\n')
+    if isempty(which('raven_sbml.TranslateSBML'))
+        printOrange('    Model import and export need the libSBML files, run downloadRavenBinaries\n')
+    end
+else
+    if strcmp(binaryMode,'full')
+        items = {'highs','libsbml','polytope','glpk','scip','blast+','diamond','hmmer'};
+        fprintf(' > Downloading all binaries for %s (those that are missing)\n',computer('arch'))
+    else
+        items = {'highs','libsbml','polytope'};
+        fprintf(' > Downloading the default binaries for %s (those that are missing)\n',computer('arch'))
+        fprintf('   Run checkRaven(false,''full'') to get all binaries\n')
+    end
+    result = struct('item',items,'ok',false,'folder','','message','');
+    try
+        result = downloadRavenBinaries(items);
+    catch ME
+        printOrange(['    The download failed: ' ME.message '\n']);
+    end
+    for i = 1:numel(result)
+        fprintf(myStr(['   > ' result(i).item],40))
+        if result(i).ok
+            fprintf('Pass (%s)\n',strrep(result(i).folder,[ravenDir filesep],''))
+        else
+            printOrange('Fail\n')
+            fprintf('     %s\n',result(i).message)
+        end
+    end
+    failed = {result(~[result.ok]).item};
+    if ~isempty(failed)
+        printOrange(sprintf(['    Not all binaries could be provided (%s). RAVEN works only partly without them.\n' ...
+            '    You can (a) run downloadRavenBinaries with the item names, once you are online,\n' ...
+            '    (b) download the ZIP of the item from https://github.com/CompMetEng/toolbox-assets/releases\n' ...
+            '    and unpack it in the folder RAVEN/src/external, or (c) install RAVEN from the full package\n' ...
+            '    (RAVEN-<version>-full.zip) attached to each RAVEN release, which holds all binaries.\n'], strjoin(failed,', ')));
+    end
+    fprintf(' > Testing the binaries\n')
+    if ~reportCheck('   > HiGHS (callhighs)', @() testHighs())
+        fprintf('     HiGHS is the default solver of RAVEN\n')
+    end
+    if ~reportCheck('   > Polytope sampler (sampleCRHMC)', @() testPolytope())
+        fprintf('     This is needed to run sampleCRHMC(), the default random sampler\n')
+    end
+end
+
 %Check the model import and export formats
 fprintf('\n=== Model import and export ===\n');
 fprintf(myStr(' > Checking libSBML version',40))
@@ -167,15 +228,17 @@ model = [];
 try
     evalc('model = importModel(fullfile(ravenDir,''tutorials'',''data'',''empty.xml''));');
     try
-        libSBMLver=OutputSBML_RAVEN; % Only works in libSBML 5.17.0+
+        libSBMLver = raven_sbml.OutputSBML(); % Only works in libSBML 5.17.0+
         fprintf([libSBMLver.libSBML_version_string '\n']);
     catch
         printOrange('Fail\n')
-        fprintf('   An older libSBML version was found, update to version 5.17.0 or higher for a significant improvement of model import\n');
+        fprintf('   The libSBML version could not be read\n');
     end
 catch
     printOrange('Fail\n')
-    fprintf('   Download libSBML from http://sbml.org/Software/libSBML/Downloading_libSBML and add to MATLAB path\n');
+    fprintf(['   The libSBML files are missing or do not work on this system.\n' ...
+             '   Run downloadRavenBinaries(''libsbml''), or unpack the libsbmlmex ZIP of\n' ...
+             '   https://github.com/CompMetEng/toolbox-assets/releases in RAVEN/src/external/libSBML\n']);
 end
 
 % Import and export the small "empty" model directly, which is much faster
@@ -213,63 +276,41 @@ testModel.rev  = [0; 0];
 testModel.c    = [0; 1];
 testModel.b    = 0;
 
-solvers  = {'glpk','gurobi','scip','cobra'};
+% Order of preference when no solver is stored or the stored one does not
+% work: gurobi > highs > glpk > scip > cobra
+solvers  = {'gurobi','highs','glpk','scip','cobra'};
 solverOK = false(1,numel(solvers));
 for i = 1:numel(solvers)
     solverOK(i) = reportCheck(['   > ' solvers{i}], @() testSolver(solvers{i}, testModel));
 end
 
-% Keep the current solver if it is still functional, otherwise pick the best
-% available one. Order of preference: gurobi > glpk > scip > cobra
 fprintf(myStr(' > Set RAVEN solver',40))
 oldSolver = '';
 try oldSolver = getpref('RAVEN','solver'); catch; end
 solverIdx = find(strcmp(oldSolver, solvers));
 if ~isempty(solverIdx) && solverOK(solverIdx)
-    fprintf([oldSolver '\n'])
+    fprintf([oldSolver ' (stored)\n'])
     setRavenSolver(oldSolver);
-elseif solverOK(2)
-    fprintf('gurobi\n')
-    setRavenSolver('gurobi');
-elseif solverOK(1)
-    fprintf('glpk\n')
-    setRavenSolver('glpk');
-elseif solverOK(3)
-    fprintf('scip\n')
-    setRavenSolver('scip');
-elseif solverOK(4)
-    fprintf('cobra\n')
-    setRavenSolver('cobra');
+elseif any(solverOK)
+    newSolver = solvers{find(solverOK,1)};
+    fprintf([newSolver '\n'])
+    setRavenSolver(newSolver);
 else
     fprintf('None, no functional solvers\n')
-    fprintf('    The glpk should always be working, check your RAVEN installation to make sure all files are present\n')
+    fprintf('    HiGHS should be working, run downloadRavenBinaries(''highs'') to get its files\n')
 end
 
-fprintf('\n=== Essential binary executables ===\n');
-if ~checkBinaries
-    printOrange('    Skipping check of binary executables\n')
-else
-    % The BLAST+/DIAMOND/HMMER binaries are downloaded on demand from
-    % toolbox-assets; fetch any that are missing for this platform before
-    % checking. This doubles as the up-front "prefetch" for users who want
-    % everything ready after installation.
-    try
-        downloadRavenBinaries({'blast+','diamond','hmmer'});
-    catch ME
-        printOrange(['    Could not download binaries from toolbox-assets: ' ME.message '\n' ...
-            '    (offline? install from the RAVEN-<tag>-full.zip bundle attached to each RAVEN release)\n']);
-    end
-    % Run each bundled binary with a version/help flag to confirm it
-    % executes on this system, rather than running the full test cases.
-    if ~reportCheck(' > Checking BLAST+', @() testBinary(ravenDir,'blast+','blastp','-version'))
-        fprintf('   This is essential to run getBlast()\n')
-    end
-    if ~reportCheck(' > Checking DIAMOND', @() testBinary(ravenDir,'diamond','diamond','version'))
-        fprintf('   This is essential to run getDiamond()\n')
-    end
-    if ~reportCheck(' > Checking HMMER', @() testBinary(ravenDir,'hmmer','hmmsearch','-h'))
-        fprintf(['   This is essential to run getKEGGModelFromHomology()\n'...
-            '   when using a FASTA file as input\n'])
+fprintf('\n=== Homology search executables ===\n');
+tools = {'BLAST+','blast+','blastp','-version','getBlast()';
+         'DIAMOND','diamond','diamond','version','getDiamond()';
+         'HMMER','hmmer','hmmsearch','-h','getKEGGModelFromHomology() with a FASTA file as input'};
+for i = 1:size(tools,1)
+    if isempty(binaryPath(ravenDir,tools{i,2},tools{i,3}))
+        fprintf(myStr([' > Checking ' tools{i,1}],40))
+        printOrange('Not installed\n')
+        fprintf('   This is needed to run %s; run checkRaven(false,''full'') to download it\n',tools{i,5})
+    elseif ~reportCheck([' > Checking ' tools{i,1}], @() testBinary(ravenDir,tools{i,2},tools{i,3},tools{i,4}))
+        fprintf('   This is needed to run %s\n',tools{i,5})
     end
 end
 
@@ -278,6 +319,28 @@ fprintf(myStr(' > Checking function uniqueness',40))
 checkFunctionUniqueness();
 
 fprintf('\n*** checkRaven complete ***\n');
+end
+
+function testHighs()
+% Read the HiGHS version; error if the MEX file does not load.
+v = callhighs('ver'); %#ok<NASGU>
+end
+
+function testPolytope()
+% Sample a small flux polytope with two degrees of freedom; error if the
+% compiled solver does not load or does not return samples.
+m.rxns = {'in';'r2';'r3';'out2';'out3'};
+m.mets = {'a';'b';'c'};
+m.S    = sparse([1 -1 -1 0 0; 0 1 0 -1 0; 0 0 1 0 -1]);
+m.lb   = zeros(5,1);
+m.ub   = 10*ones(5,1);
+m.b    = zeros(3,1);
+m.c    = zeros(5,1);
+m.rev  = zeros(5,1);
+s = sampleCRHMC(m,'nSamples',20,'runParallel',false);
+if isempty(s) || ~all(isfinite(s(:)))
+    error('The polytope sampler returned no samples');
+end
 end
 
 function testSolver(solver, model)
@@ -290,8 +353,9 @@ if ~(isfield(sol,'stat') && sol.stat == 1)
 end
 end
 
-function testBinary(ravenDir, tool, binName, versionArg)
-% Run a bundled binary with versionArg to confirm it executes; error if not.
+function binPath = binaryPath(ravenDir, tool, binName)
+% Path of a homology search executable: in src/external or, when that folder
+% was not writable, in a folder on the MATLAB path. Empty if not installed.
 if ispc
     binEnd = '.exe'; % native Windows builds (toolbox-assets windows-x86_64 ZIPs)
 elseif ismac
@@ -299,8 +363,19 @@ elseif ismac
 else
     binEnd = '';
 end
-cmd = ['"' fullfile(ravenDir,'src','external',tool,[binName binEnd]) '" ' versionArg];
-[status,~] = system(cmd);
+binPath = fullfile(ravenDir,'src','external',tool,[binName binEnd]);
+if ~isfile(binPath)
+    binPath = which([binName binEnd]);
+end
+end
+
+function testBinary(ravenDir, tool, binName, versionArg)
+% Run a binary with versionArg to confirm it executes; error if not.
+binPath = binaryPath(ravenDir, tool, binName);
+if isempty(binPath)
+    error('%s is not installed', binName);
+end
+[status,~] = system(['"' binPath '" ' versionArg]);
 if status ~= 0
     error('%s did not execute (exit status %d)', binName, status);
 end
@@ -333,30 +408,29 @@ end
 
 function status = makeBinaryExecutable(ravenDir)
 % This function is required to run when RAVEN is downloaded as MATLAB
-% Add-On, in which case the file permissions are not correctly set
+% Add-On, in which case the file permissions are not correctly set. It makes
+% the executables of the homology search tools and all MEX files in
+% src/external executable (files that are downloaded later are set by
+% downloadRavenBinaries).
 if ispc
     status = 0; % No need to run on Windows
     return;
 end
 binDir = fullfile(ravenDir,'src','external');
-
-% blast+/diamond/hmmer may be present from an on-demand download
-% (downloadRavenBinaries already chmods those) or from the offline bundle;
-% chmod whichever unix binaries are present. Missing entries are skipped below.
-binList = {fullfile(binDir,'blast+','blastp');                      fullfile(binDir,'blast+','blastp.mac');
-           fullfile(binDir,'blast+','makeblastdb');                 fullfile(binDir,'blast+','makeblastdb.mac');
-           fullfile(binDir,'diamond','diamond');                    fullfile(binDir,'diamond','diamond.mac');
-           fullfile(binDir,'hmmer','hmmsearch');                    fullfile(binDir,'hmmer','hmmsearch.mac');
-           fullfile(binDir,'GLPKmex','glpkcc.mexa64');              fullfile(binDir,'GLPKmex','glpkcc.mexmaci64');              fullfile(binDir,'GLPKmex','glpkcc.mexmaca64');
-           fullfile(binDir,'libSBML','TranslateSBML_RAVEN.mexa64'); fullfile(binDir,'libSBML','TranslateSBML_RAVEN.mexmaci64'); fullfile(binDir,'libSBML','TranslateSBML_RAVEN.mexmaca64');
-           fullfile(binDir,'libSBML','OutputSBML_RAVEN.mexa64');    fullfile(binDir,'libSBML','OutputSBML_RAVEN.mexmaci64');    fullfile(binDir,'libSBML','OutputSBML_RAVEN.mexmaca64');};
+files = dir(fullfile(binDir,'**','*.mex*'));
+toolFolders = {'blast+','diamond','hmmer'};
+for i = 1:numel(toolFolders)
+    files = [files; dir(fullfile(binDir,toolFolders{i},'*'))]; %#ok<AGROW>
+end
+files = files(~[files.isdir]);
 
 status = 0;
-for i=1:numel(binList)
-    if ~isfile(binList{i}); continue; end % skip binaries not present on this platform
-    [status,cmdout] = system(['chmod +x "' binList{i} '"']);
-    if status ~= 0
-        warning('Failed to make %s executable: %s ',binList{i},strip(cmdout))
+for i = 1:numel(files)
+    f = fullfile(files(i).folder,files(i).name);
+    [st,cmdout] = system(['chmod +x "' f '"']);
+    if st ~= 0
+        status = st;
+        warning('Failed to make %s executable: %s ',f,strip(cmdout))
     end
 end
 end

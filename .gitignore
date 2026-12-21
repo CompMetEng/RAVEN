@@ -43,6 +43,8 @@ src/reconstruction/kegg/kegg*_core.tar.gz
 src/reconstruction/kegg/kegg*_core/
 #software
 src/external/scip/
+src/external/highs/
+src/external/libSBML/
 src/external/blast+/
 src/external/diamond/
 src/external/hmmer/
