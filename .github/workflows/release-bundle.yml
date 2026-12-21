@@ -4,7 +4,11 @@ name: Release packages
 #   RAVEN-<tag>-full.zip   the repository with the binaries of every platform and the KEGG data,
 #                          so that RAVEN runs on any system without a download
 #   RAVEN-<tag>.mltbx      the MATLAB Add-On, with the binaries of every platform (without the
-#                          KEGG data, which are downloaded by checkRaven('full'))
+#                          KEGG data, which are downloaded by checkRaven('full')). It is built only
+#                          when the repository variable ADDON_IDENTIFIER is set (Settings, Secrets
+#                          and variables, Actions, Variables) to the identifier of the Add-On on
+#                          MATLAB File Exchange; without it the step is skipped and only the full
+#                          ZIP is attached.
 # The release is created as a draft when it does not exist, and it stays a draft: publish it
 # after both files are attached (MATLAB File Exchange takes the .mltbx that is attached when the
 # release is published).
@@ -29,6 +33,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      ADDON_IDENTIFIER: ${{ vars.ADDON_IDENTIFIER }}
     steps:
       - name: Checkout RAVEN at the tag
         uses: actions/checkout@v5
@@ -59,23 +64,34 @@ jobs:
           ( cd "${RUNNER_TEMP}" && zip -r -y -q "${GITHUB_WORKSPACE}/${NAME}.zip" "${NAME}" )
           echo "name=${NAME}.zip" >> "$GITHUB_OUTPUT"
 
-      - name: Build the Add-On without the KEGG data
+      - name: Note that the Add-On is skipped
+        if: env.ADDON_IDENTIFIER == ''
+        run: echo "::notice::The repository variable ADDON_IDENTIFIER is not set, so no Add-On (.mltbx) is built; only the full ZIP is attached."
+
+      - name: Remove the KEGG data from the Add-On folder
+        if: env.ADDON_IDENTIFIER != ''
         run: |
           set -euo pipefail
           rm "src/reconstruction/kegg/"*.tar.gz "src/reconstruction/kegg/"*.hmm.gz
           echo "VERSION=$(grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' version.txt)" >> "$GITHUB_ENV"
 
       - name: Set up MATLAB
+        if: env.ADDON_IDENTIFIER != ''
         uses: matlab-actions/setup-matlab@v3
         with:
           release: R2024b
 
       - name: Package the Add-On
+        if: env.ADDON_IDENTIFIER != ''
         uses: matlab-actions/run-command@v3
         with:
           command: |
             addpath('.github/scripts');
-            package_addon(pwd, getenv('VERSION'), fullfile(pwd, ['RAVEN-' getenv('TAG') '.mltbx']), '${{ vars.ADDON_IDENTIFIER }}');
+            package_addon(pwd, getenv('VERSION'), fullfile(pwd, ['RAVEN-' getenv('TAG') '.mltbx']), getenv('ADDON_IDENTIFIER'));
 
-      - name: Attach both files to the draft release
-        run: gh release upload "$TAG" "${{ steps.zip.outputs.name }}" "RAVEN-${TAG}.mltbx" --clobber
+      - name: Attach the packages to the draft release
+        run: |
+          set -euo pipefail
+          files=("${{ steps.zip.outputs.name }}")
+          if [ -f "RAVEN-${TAG}.mltbx" ]; then files+=("RAVEN-${TAG}.mltbx"); fi
+          gh release upload "$TAG" "${files[@]}" --clobber
