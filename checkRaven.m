@@ -22,7 +22,8 @@ function [currVer, installType] = checkRaven(developMode, checkBinaries)
 %   checkBinaries   'default' (or true) downloads and tests HiGHS, libSBML
 %                   and the polytope solver. 'full' downloads all binaries
 %                   for this platform (see downloadRavenBinaries: also the
-%                   GLPK and SCIP interfaces, BLAST+, DIAMOND and HMMER).
+%                   GLPK and SCIP interfaces, the OpenMP polytope solver,
+%                   the KEGG data, BLAST+, DIAMOND and HMMER).
 %                   'none' (or false) neither downloads nor tests binaries.
 %                   Default 'default'.
 %
@@ -182,7 +183,7 @@ if strcmp(binaryMode,'none')
     end
 else
     if strcmp(binaryMode,'full')
-        items = {'highs','libsbml','polytope','glpk','scip','blast+','diamond','hmmer'};
+        items = {'full'};
         fprintf(' > Downloading all binaries for %s (those that are missing)\n',computer('arch'))
     else
         items = {'highs','libsbml','polytope'};
@@ -323,7 +324,7 @@ end
 
 function testHighs()
 % Read the HiGHS version; error if the MEX file does not load.
-v = callhighs('ver'); %#ok<NASGU>
+v = callhighs("ver"); %#ok<NASGU>
 end
 
 function testPolytope()

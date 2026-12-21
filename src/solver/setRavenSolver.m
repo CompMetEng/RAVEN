@@ -9,7 +9,8 @@ function setRavenSolver(solver)
 % solver : char
 %     string with solver name. The following options are available:
 %
-%     - glpk : uses RAVEN-provided binaries. Solves LPs and MILPs; for
+%     - glpk : uses the RAVEN-provided MEX interface, which is downloaded
+%       with downloadRavenBinaries when it is not present. Solves LPs and MILPs; for
 %       MILPs the RAVEN:glpkMILP warning states that Gurobi is much faster
 %       and more reliable for larger problems.
 %     - gurobi : requires a working Gurobi installation.
@@ -39,7 +40,17 @@ switch solver
         end
     case 'mosek'
         error('MOSEK support has been discontinued since RAVEN 2.3.0.')
-    case {'glpk','gurobi'}
+    case 'gurobi'
+        setpref('RAVEN','solver',solver)
+    case 'glpk'
+        if isempty(which('glpkcc'))
+            try
+                downloadRavenBinaries('glpk','errorOnFailure',true);
+            catch ME
+                error('The GLPK MEX interface was not found and could not be downloaded (%s).',ME.message)
+            end
+            addpath(fullfile(findRAVENroot(),'src','external','GLPKmex'));
+        end
         setpref('RAVEN','solver',solver)
     case 'soplex'
         error('The ''soplex'' solver is replaced by ''scip''.')

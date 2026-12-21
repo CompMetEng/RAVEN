@@ -7,11 +7,9 @@ classdef tSolver < RavenTestCase
             testCase.verifyWarningFree(@() setRavenSolver('glpk'));
         end
 
-        function downloadRavenBinariesKeepsShippedGlpk(testCase)
-            % The compiled GLPK interface of the platform ships with RAVEN, so no download starts
-            ravenDir = findRAVENroot();
-            testCase.assumeTrue(isfile(fullfile(ravenDir,'src','external','GLPKmex',['glpkcc.' mexext])));
-            testCase.verifyWarningFree(@() downloadRavenBinaries('glpk'));
+        function setRavenSolverGlpkProvidesInterface(testCase)
+            setRavenSolver('glpk');
+            testCase.verifyTrue(isfile(fullfile(findRAVENroot(),'src','external','GLPKmex',['glpkcc.' mexext])) || ~isempty(which('glpkcc')));
         end
 
         function setRavenSolverRejectsUnknown(testCase)

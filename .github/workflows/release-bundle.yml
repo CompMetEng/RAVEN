@@ -1,55 +1,83 @@
-name: Offline binary bundle
+name: Release packages
 
-# Build the OS-independent offline RAVEN distribution: the full repo with
-# src/external/ populated with every platform's external binaries, so an air-gapped
-# user downloads one ZIP and runs RAVEN on any OS without fetching anything.
-# Attached automatically to each published release; also runnable on demand
-# against an existing tag.
+# Build the packages of a release and attach them to it before it is published:
+#   RAVEN-<tag>-full.zip   the repository with the binaries of every platform and the KEGG data,
+#                          so that RAVEN runs on any system without a download
+#   RAVEN-<tag>.mltbx      the MATLAB Add-On, with the binaries of every platform (without the
+#                          KEGG data, which are downloaded by checkRaven('full'))
+# The release is created as a draft when it does not exist, and it stays a draft: publish it
+# after both files are attached (MATLAB File Exchange takes the .mltbx that is attached when the
+# release is published).
+# Start it by pushing a tag, or on demand for an existing tag.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build and attach the bundle to
+        description: Tag to build the packages for
         required: true
 
 permissions:
-  contents: write   # upload the bundle as a release asset
+  contents: write   # create the draft release and upload the packages
 
 jobs:
-  bundle:
-    name: Build OS-independent offline bundle
+  packages:
+    name: Build the full ZIP and the Add-On
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
-      - name: Resolve tag
-        id: tag
-        run: echo "tag=${{ github.event.release.tag_name || inputs.tag }}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout RAVEN at the release tag
+      - name: Checkout RAVEN at the tag
         uses: actions/checkout@v5
         with:
-          ref: ${{ steps.tag.outputs.tag }}
+          ref: ${{ env.TAG }}
 
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
-      - name: Populate src/external/ with every platform's binaries
-        run: python .github/scripts/assemble_offline_software.py
+      - name: Create the draft release if it does not exist
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "See CHANGELOG.md"
+          fi
+
+      - name: Add the binaries of every platform and the KEGG data
+        run: python .github/scripts/assemble_offline_software.py --data
 
       - name: Build RAVEN-<tag>-full.zip
         id: zip
         run: |
           set -euo pipefail
-          NAME="RAVEN-${{ steps.tag.outputs.tag }}-full"
+          NAME="RAVEN-${TAG}-full"
           rsync -a --exclude '.git' ./ "${RUNNER_TEMP}/${NAME}/"
           ( cd "${RUNNER_TEMP}" && zip -r -y -q "${GITHUB_WORKSPACE}/${NAME}.zip" "${NAME}" )
           echo "name=${NAME}.zip" >> "$GITHUB_OUTPUT"
 
-      - name: Attach to the release
+      - name: Build the Add-On without the KEGG data
+        run: |
+          set -euo pipefail
+          rm "src/reconstruction/kegg/"*.tar.gz "src/reconstruction/kegg/"*.hmm.gz
+          echo "VERSION=$(grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' version.txt)" >> "$GITHUB_ENV"
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2024b
+
+      - name: Package the Add-On
+        uses: matlab-actions/run-command@v3
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ steps.tag.outputs.tag }}" "${{ steps.zip.outputs.name }}" --clobber
+          MLM_LICENSE_TOKEN: ${{ secrets.MATLAB_BATCH_TOKEN }}
+        with:
+          command: |
+            addpath('.github/scripts');
+            package_addon(pwd, getenv('VERSION'), fullfile(pwd, ['RAVEN-' getenv('TAG') '.mltbx']), '${{ vars.ADDON_IDENTIFIER }}');
+
+      - name: Attach both files to the draft release
+        run: gh release upload "$TAG" "${{ steps.zip.outputs.name }}" "RAVEN-${TAG}.mltbx" --clobber

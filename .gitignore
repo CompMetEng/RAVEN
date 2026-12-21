@@ -41,8 +41,11 @@ Temporary Items
 src/reconstruction/kegg/keggModel.mat
 src/reconstruction/kegg/kegg*_core.tar.gz
 src/reconstruction/kegg/kegg*_core/
+src/reconstruction/kegg/kegg*.hmm
+src/reconstruction/kegg/kegg*.hmm.gz
 #software
 src/external/scip/
+src/external/GLPKmex/
 src/external/highs/
 src/external/libSBML/
 src/external/blast+/

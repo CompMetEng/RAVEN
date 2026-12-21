@@ -21,7 +21,8 @@ function result = downloadRavenBinaries(items, varargin)
 % ----------
 % items : char or cell array of char
 %     'default' (also when omitted or empty): the files that RAVEN needs to
-%     run, 'highs', 'libsbml' and 'polytope'. 'full': every item below. Or one
+%     run, 'highs', 'libsbml' and 'polytope'. 'full': every item below for which
+%     a build exists for this platform. Or one
 %     or more of
 %
 %     - 'highs', 'glpk', 'scip' : MEX interfaces of the solvers (folders
@@ -30,6 +31,13 @@ function result = downloadRavenBinaries(items, varargin)
 %       the package raven_sbml (folder libSBML).
 %     - 'polytope' : the compiled solver of the polytope sampler, serial
 %       build (see downloadPolytopeSolver).
+%     - 'polytope-openmp' : the OpenMP build of the polytope solver, which
+%       runs faster on large models (Linux x86_64 only).
+%     - 'kegg' : the KEGG data for getKEGGModelForOrganism and
+%       buildGlobalKEGGModel (about 350 MB): the core tables and the two HMM
+%       libraries, in src/reconstruction/kegg. Use dataDir =
+%       fullfile(findRAVENroot(),'src','reconstruction','kegg','kegg120_eukaryotes')
+%       (or _prokaryotes; the version is in KEGG_VERSION.md) for the HMM library.
 %     - 'blast+', 'diamond', 'hmmer' : the command-line tools for homology
 %       searches (folders blast+, diamond and hmmer). They are not available
 %       for macOS on Intel.
@@ -70,6 +78,15 @@ if numel(items) == 1 && strcmp(items{1}, 'default')
     items = {'highs','libsbml','polytope'};
 elseif numel(items) == 1 && strcmp(items{1}, 'full')
     items = allItems();
+    % items without a build for this platform are left out
+    plat0 = platformKey();
+    keep = true(size(items));
+    for k = 1:numel(items)
+        if ~isPlatformItem(items{k}, plat0)
+            keep(k) = false;
+        end
+    end
+    items = items(keep);
 end
 items(strcmp(items, 'blast')) = {'blast+'};
 unknown = setdiff(items, allItems());
@@ -85,7 +102,11 @@ for i = 1:numel(items)
     r = struct('item', items{i}, 'ok', false, 'folder', '', 'message', '');
     try
         if strcmp(items{i}, 'polytope')
-            r = providePolytope(r, plat);
+            r = providePolytope(r, plat, 'serial');
+        elseif strcmp(items{i}, 'polytope-openmp')
+            r = providePolytope(r, plat, 'openmp');
+        elseif strcmp(items{i}, 'kegg')
+            r = provideKegg(r);
         else
             r = provide(r, assetSpec(items{i}, plat), plat, roots);
         end
@@ -105,7 +126,43 @@ end
 end
 
 function list = allItems()
-list = {'highs','libsbml','polytope','glpk','scip','blast+','diamond','hmmer'};
+list = {'highs','libsbml','polytope','glpk','scip','blast+','diamond','hmmer','polytope-openmp','kegg'};
+end
+
+function tf = isPlatformItem(item, plat)
+% True if there is a build of the item for the platform.
+switch item
+    case {'polytope-openmp'}
+        tf = strcmp(plat, 'linux-x86_64');
+    case {'kegg'}
+        tf = true;
+    case 'polytope'
+        tf = ~isempty(plat);
+    otherwise
+        tf = ismember(plat, assetSpec(item, plat).platforms);
+end
+end
+
+function r = provideKegg(r)
+% The KEGG core tables and the HMM libraries go to src/reconstruction/kegg,
+% where buildGlobalKEGGModel and getKEGGModelForOrganism look for them.
+kver = keggDataVersion();
+keggDir = fullfile(findRAVENroot(), 'src', 'reconstruction', 'kegg');
+if ~isWritable(keggDir)
+    r.message = 'the RAVEN folder src/reconstruction/kegg is not writable';
+    return
+end
+% an extracted copy counts as present
+if ~isfolder(fullfile(keggDir, [kver '_core']))
+    fetchToolboxAsset(keggDir, kver, [kver '_core.tar.gz']);
+end
+for name = {[kver '_eukaryotes'], [kver '_prokaryotes']}
+    if ~isfile(fullfile(keggDir, [name{1} '.hmm'])) && ~isfile(fullfile(keggDir, [name{1} '.hmm.gz']))
+        fetchToolboxAsset(keggDir, kver, [name{1} '.hmm.gz']);
+    end
+end
+r.ok = true;
+r.folder = keggDir;
 end
 
 function r = provide(r, spec, plat, roots)
@@ -180,14 +237,14 @@ if isunix
 end
 end
 
-function r = providePolytope(r, plat)
+function r = providePolytope(r, plat, build)
 % The polytope solver has its own download function (sampleCRHMC and
 % randomSampling use it); the serial build is the default item.
 if isempty(plat)
     r.message = sprintf('there is no polytope solver for this platform (%s)', describePlatform());
     return
 end
-[binDir, reason] = downloadPolytopeSolver('serial', true);
+[binDir, reason] = downloadPolytopeSolver(build, true);
 if isempty(binDir)
     r.message = reason;
     return
