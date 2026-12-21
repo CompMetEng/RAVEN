@@ -63,6 +63,13 @@ if isempty(RAVENSOLVER)
         RAVENSOLVER = getpref('RAVEN','solver');
     else
         RAVENSOLVER = getpref('RAVEN','solver');
+        if ~solverInterfaceFound(RAVENSOLVER)
+            bad = RAVENSOLVER;
+            RAVENSOLVER = '';
+            error('RAVEN:badInput', ['The stored RAVEN solver ''%s'' cannot be used because its interface ' ...
+                'is not on the MATLAB path. Run checkRaven to test the solvers, or select another solver ' ...
+                'with setRavenSolver.'], bad);
+        end
     end
 end
 solver=RAVENSOLVER;
@@ -560,5 +567,23 @@ for i=1:numel(old)
 end
 if wasNoCell
     paramlist=paramlist{1};
+end
+end
+
+function found = solverInterfaceFound(solver)
+% true if the MATLAB interface of the solver can be found. It does not test a
+% licence or a solve, and an unknown name is accepted so that the solver switch
+% below reports it.
+switch solver
+    case 'gurobi'
+        found = ~isempty(which('gurobi'));
+    case 'highs'
+        found = ~isempty(which('callhighs'));
+    case 'glpk'
+        found = ~isempty(which('glpkcc'));
+    case 'scip'
+        found = ~isempty(which('scip'));
+    otherwise
+        found = true;
 end
 end

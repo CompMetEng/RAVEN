@@ -1,8 +1,11 @@
-function setRavenSolver(solver)
+function setRavenSolver(solver, varargin)
 % setRavenSolver  Set the solver for RAVEN.
 %
-% Sets the solver for RAVEN and optionally saves a default value to MATLAB
-% startup.
+% Sets the solver for RAVEN and stores the choice in the MATLAB preferences
+% (group RAVEN, name solver), so it is used in later MATLAB sessions and by
+% every RAVEN folder of this MATLAB installation. With persist set to false
+% the choice holds for the current MATLAB session only and the stored
+% preference is left unchanged.
 %
 % Parameters
 % ----------
@@ -26,22 +29,36 @@ function setRavenSolver(solver)
 %       changeCobraSolver. For MILPs, the RAVEN:glpkMILP warning is issued
 %       when COBRA's MILP solver is GLPK.
 %
+% Name-Value Arguments
+% --------------------
+% persist : logical
+%     store the choice as a MATLAB preference (default true)
+%
 % Examples
 % --------
-%     setRavenSolver(solver);
+%     setRavenSolver('highs');
+%     setRavenSolver('gurobi', 'persist', false);   % this session only
 solver=char(solver);
+persist = true;
+if ~isempty(varargin)
+    if numel(varargin) == 2 && strcmpi(varargin{1}, 'persist')
+        persist = logical(varargin{2});
+    else
+        error('RAVEN:setRavenSolver:input', 'The only name-value argument is ''persist''.');
+    end
+end
 switch solver
     case 'cobra'
         global CBT_LP_SOLVER;
         if isempty(CBT_LP_SOLVER)
             error('COBRA toolbox is not initialized, run ''initCobraToolbox()''')
         else
-            setpref('RAVEN','solver','cobra');
+            storeSolver('cobra', persist);
         end
     case 'mosek'
         error('MOSEK support has been discontinued since RAVEN 2.3.0.')
     case 'gurobi'
-        setpref('RAVEN','solver',solver)
+        storeSolver(solver, persist)
     case 'glpk'
         if isempty(which('glpkcc'))
             try
@@ -51,7 +68,7 @@ switch solver
             end
             addpath(fullfile(findRAVENroot(),'src','external','GLPKmex'));
         end
-        setpref('RAVEN','solver',solver)
+        storeSolver(solver, persist)
     case 'soplex'
         error('The ''soplex'' solver is replaced by ''scip''.')
     case 'highs'
@@ -65,7 +82,7 @@ switch solver
         end
         try
             version = callhighs("ver"); %#ok<NASGU> The MEX file might fail on this system
-            setpref('RAVEN','solver','highs')
+            storeSolver('highs', persist)
         catch
             error('Unable to use the HiGHS MEX interface. Instructions on how to compile it are found at https://github.com/savyasachi/HiGHSMEX')
         end
@@ -82,7 +99,7 @@ switch solver
         end
         try
             scip; % The MEX file might fail on this system
-            setpref('RAVEN','solver','scip')
+            storeSolver('scip', persist)
         catch
             error('Unable to use the SCIP MEX interface. Instructions on how to compile the SCIP MEX file are found at https://github.com/scipopt/MatlabSCIPInterface')
         end
@@ -91,4 +108,11 @@ switch solver
 end
 global RAVENSOLVER
 RAVENSOLVER = solver;
+end
+
+function storeSolver(solver, persist)
+% Store the solver as a MATLAB preference unless the choice is for this session only.
+if persist
+    setpref('RAVEN','solver',solver)
+end
 end

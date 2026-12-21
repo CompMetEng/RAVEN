@@ -281,13 +281,21 @@ testModel.b    = 0;
 % work: gurobi > highs > glpk > scip > cobra
 solvers  = {'gurobi','highs','glpk','scip','cobra'};
 solverOK = false(1,numel(solvers));
+% The stored solver is read before the tests, which change the solver of this session
+oldSolver = '';
+try oldSolver = getpref('RAVEN','solver'); catch; end
 for i = 1:numel(solvers)
+    % HiGHS is downloaded for the default check, and every solver for the full check
+    allowDownload = strcmp(binaryMode,'full') || (strcmp(binaryMode,'default') && strcmp(solvers{i},'highs'));
+    if ~allowDownload && ~solverInterfaceFound(solvers{i})
+        fprintf(myStr(['   > ' solvers{i}],40))
+        printOrange('Not installed\n')
+        continue
+    end
     solverOK(i) = reportCheck(['   > ' solvers{i}], @() testSolver(solvers{i}, testModel));
 end
 
 fprintf(myStr(' > Set RAVEN solver',40))
-oldSolver = '';
-try oldSolver = getpref('RAVEN','solver'); catch; end
 solverIdx = find(strcmp(oldSolver, solvers));
 if ~isempty(solverIdx) && solverOK(solverIdx)
     fprintf([oldSolver ' (stored)\n'])
@@ -298,6 +306,8 @@ elseif any(solverOK)
     setRavenSolver(newSolver);
 else
     fprintf('None, no functional solvers\n')
+    global RAVENSOLVER %#ok<TLEV>
+    RAVENSOLVER = '';
     fprintf('    HiGHS should be working, run downloadRavenBinaries(''highs'') to get its files\n')
 end
 
@@ -344,10 +354,26 @@ if isempty(s) || ~all(isfinite(s(:)))
 end
 end
 
+function found = solverInterfaceFound(solver)
+% true if the MATLAB interface of the solver can be found without a download
+switch solver
+    case 'gurobi'
+        found = ~isempty(which('gurobi'));
+    case 'highs'
+        found = ~isempty(which('callhighs'));
+    case 'glpk'
+        found = ~isempty(which('glpkcc'));
+    case 'scip'
+        found = ~isempty(which('scip'));
+    otherwise
+        found = true;
+end
+end
+
 function testSolver(solver, model)
 % Set the RAVEN solver and solve a trivial LP; error if it does not return
 % an optimal solution.
-setRavenSolver(solver);
+setRavenSolver(solver, 'persist', false);
 sol = solveLP(model, 0);
 if ~(isfield(sol,'stat') && sol.stat == 1)
     error('Solver %s did not return an optimal solution', solver);
