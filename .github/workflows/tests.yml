@@ -27,8 +27,8 @@ jobs:
 
       - name: Set up Gurobi
         # The GUROBI_EDUARD organisation secret holds a Gurobi WLS licence file.
-        # Pull requests from forks do not receive secrets; their tests run on the
-        # bundled GLPK, as the MILP tests do when Gurobi is not on the path.
+        # Pull requests from forks do not receive secrets; their tests run on
+        # HiGHS, as the MILP tests do when Gurobi is not on the path.
         env:
           LICENCE_FILE: ${{ secrets.GUROBI_EDUARD }}
         run: |
@@ -62,6 +62,9 @@ jobs:
           command: |
             root = pwd;
             addpath(genpath(root));
+            % The compiled files are not in the repository: download the default
+            % set (HiGHS, libSBML and the polytope sampler) for this runner.
+            downloadRavenBinaries('default', 'errorOnFailure', true);
             % The Gurobi MATLAB interface is on the path when the licence step
             % installed Gurobi; the tests then use it, and fail here if it cannot load.
             if ~isempty(getenv('GUROBI_HOME'))
@@ -76,7 +79,7 @@ jobs:
             cd(fullfile('tests', 'function_tests'));
             files = string({dir('*.m').name});
             files(files == "RavenTestCase.m") = [];
-            files(files == "tBinaries.m") = []; % run separately by the binary-tests job (Linux + macOS)
+            files(files == "tBinaries.m") = []; % run separately by the binary-tests job (Linux, macOS and Windows)
             suite = testsuite(cellstr(files));
             % Detailed output prints "Running <class>/<test>" before each test
             % so that, if a test hangs on the runner, the last such line names
@@ -100,12 +103,12 @@ jobs:
   binary-tests:
     name: Binary download (${{ matrix.os }})
     # Validate the on-demand fetch of the external binaries from toolbox-assets on
-    # Linux and macOS. Running the downloaded binaries also confirms the macOS
+    # Linux, macOS and Windows. Running the downloaded binaries also confirms the macOS
     # Gatekeeper quarantine is cleared so they can execute.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
 

@@ -17,7 +17,17 @@
 * Fix the shape of `S` in `readYAMLmodel` and the reading of `- key: value` in `parseYAML` (#40)
 * New: `slimer`, `unslimer`, `chainBalance` and `balanceChainAbundance` for SLIME lipid models (#40)
 * Add the biomass fields `metabolite_name`, `scale_with` and `metabolite_mass` (#35, #39)
-* New: `downloadRavenSolver` and `setRavenSolver('highs')` for the GLPK, SCIP and HiGHS interfaces (#42, #44)
+* New: `setRavenSolver('highs')` and downloads of the GLPK, SCIP and HiGHS interfaces (#42, #44)
+* Change `downloadRavenBinaries`: it also downloads the solver interfaces, libSBML and the polytope solver (`downloadRavenSolver` is removed), for the architecture of the installation; without input it downloads HiGHS, libSBML and the polytope solver, with `'full'` every item; files go to a folder of the MATLAB preferences if `src/external` is not writable; a failed item gives a warning instead of an error unless `errorOnFailure` is set
+* Change `checkRaven`: it downloads HiGHS, libSBML and the polytope solver for the architecture, tests them and warns with the ways to get them if that fails; `checkRaven(false,'full')` downloads all binaries; the solver preference is the stored solver, Gurobi, HiGHS, GLPK, SCIP, COBRA (was: stored, Gurobi, GLPK, SCIP, COBRA, with `checkBinaries` true or false)
+* Change the GLPK interface: it is downloaded with `downloadRavenBinaries` when `setRavenSolver('glpk')` or `optimizeProb` needs it, and is no longer shipped; `optimizeProb` uses HiGHS when no solver is stored (was: an error)
+* Add the option `persist` to `setRavenSolver`: `'persist', false` selects a solver for the current MATLAB session and leaves the stored preference unchanged
+* Fix `checkRaven` reporting the last solver that it tested as the stored solver, and let it test GLPK and SCIP only when their interfaces are present or the check is `'full'`
+* Make `optimizeProb` stop with a message that names `checkRaven` and `setRavenSolver` when the interface of the stored solver is not on the MATLAB path
+* New: BLAST+, DIAMOND and HMMER for macOS on Intel in `downloadRavenBinaries` (BLAST+ requires macOS 14 or later)
+* Change `downloadRavenBinaries('full')`: it also downloads the KEGG data and, on Linux, the OpenMP polytope solver (items `'kegg'` and `'polytope-openmp'`)
+* Change the release workflow: it creates the release as a draft and attaches RAVEN-<tag>-full.zip (binaries of every platform and the KEGG data) and RAVEN-<tag>.mltbx (binaries of every platform); the release is published by hand afterwards
+* Change model import and export: they call the package `raven_sbml` (libSBML 5.22.0, downloaded into `src/external/libSBML`) instead of the shipped `TranslateSBML_RAVEN` and `OutputSBML_RAVEN`
 * Download the SCIP interface on every platform in `setRavenSolver` (was: Windows only) (#42)
 * Change the feasibility tolerances of `optimizeProb` for Gurobi, GLPK, HiGHS and SCIP (was: 1e-9, none for SCIP) (#45)
 * New: `datasetMetrics` reports R2, mean relative error and fold error; `experimentDistance` returns them (#33)

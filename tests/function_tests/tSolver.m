@@ -7,15 +7,42 @@ classdef tSolver < RavenTestCase
             testCase.verifyWarningFree(@() setRavenSolver('glpk'));
         end
 
-        function downloadRavenSolverRejectsUnknown(testCase)
-            testCase.verifyError(@() downloadRavenSolver('notarealsolver'), 'RAVEN:downloadRavenSolver:solver');
+        function setRavenSolverGlpkProvidesInterface(testCase)
+            setRavenSolver('glpk');
+            testCase.verifyTrue(isfile(fullfile(findRAVENroot(),'src','external','GLPKmex',['glpkcc.' mexext])) || ~isempty(which('glpkcc')));
         end
 
-        function downloadRavenSolverKeepsShippedGlpk(testCase)
-            % The compiled GLPK interface of the platform ships with RAVEN, so no download starts
-            ravenDir = findRAVENroot();
-            testCase.assumeTrue(isfile(fullfile(ravenDir,'src','external','GLPKmex',['glpkcc.' mexext])));
-            testCase.verifyWarningFree(@() downloadRavenSolver('glpk'));
+        function setRavenSolverSessionOnlyKeepsStoredChoice(testCase)
+            had = ispref('RAVEN','solver');
+            if had; old = getpref('RAVEN','solver'); end
+            testCase.addTeardown(@() restorePref(had, ternary(had, old)));
+            setpref('RAVEN','solver','highs');
+            global RAVENSOLVER %#ok<TLEV>
+            setRavenSolver('glpk','persist',false);
+            testCase.verifyEqual(getpref('RAVEN','solver'), 'highs');
+            testCase.verifyEqual(RAVENSOLVER, 'glpk');
+            setRavenSolver('glpk');
+            testCase.verifyEqual(getpref('RAVEN','solver'), 'glpk');
+        end
+
+        function setRavenSolverRejectsUnknownOption(testCase)
+            testCase.verifyError(@() setRavenSolver('glpk','other',true), 'RAVEN:setRavenSolver:input');
+        end
+
+        function optimizeProbReportsStoredSolverWithoutInterface(testCase)
+            had = ispref('RAVEN','solver');
+            if had; old = getpref('RAVEN','solver'); end
+            testCase.addTeardown(@() restorePref(had, ternary(had, old)));
+            global RAVENSOLVER %#ok<TLEV>
+            RAVENSOLVER = '';
+            setpref('RAVEN','solver','gurobi');
+            if ~isempty(which('gurobi'))
+                testCase.assumeFail('Gurobi is installed');
+            end
+            prob.c = 1; prob.A = sparse(1,1); prob.b_L = 0; prob.b_U = 1; prob.lb = 0; prob.ub = 1;
+            prob.osense = -1; prob.csense = 'E'; prob.vartype = 'C';
+            testCase.verifyError(@() optimizeProb(prob), 'RAVEN:badInput');
+            RAVENSOLVER = '';
         end
 
         function setRavenSolverRejectsUnknown(testCase)
@@ -214,4 +241,18 @@ classdef tSolver < RavenTestCase
             prob.a = m.S;
         end
     end
+end
+
+function v = ternary(cond, a)
+if cond; v = a; else; v = []; end
+end
+
+function restorePref(had, old)
+global RAVENSOLVER %#ok<TLEV>
+RAVENSOLVER = '';
+if had
+    setpref('RAVEN','solver',old);
+elseif ispref('RAVEN','solver')
+    rmpref('RAVEN','solver');
+end
 end

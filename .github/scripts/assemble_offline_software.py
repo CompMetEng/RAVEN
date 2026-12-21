@@ -1,42 +1,64 @@
 #!/usr/bin/env python
-"""Populate RAVEN's src/external/ with every platform's external binaries.
+"""Fill a RAVEN folder with the binaries and data of every platform.
 
-Downloads the per-platform binary ZIPs from toolbox-assets and lays them out under
-``<raven>/src/external/<tool>/`` using RAVEN's suffix scheme — bare name = Linux,
-``.mac`` = macOS, ``.exe`` = Windows. With all platforms present in one tree, the
-whole RAVEN checkout can be zipped into a single **OS-independent** offline
-distribution (see the release-bundle workflow).
+Reads the toolbox-assets manifest (release ``manifest-v6``), downloads the
+per-platform ZIPs of the binaries listed below, checks their SHA-256 sums against
+the manifest and unpacks them into ``<raven>/src/external/<folder>``, where
+``downloadRavenBinaries`` puts them. The files of the platforms do not overwrite
+each other: MEX files carry the extension of their platform (``.mexa64``,
+``.mexmaca64``, ``.mexmaci64``, ``.mexw64``), and the command-line tools follow
+RAVEN's scheme (bare name = Linux, ``.mac`` = macOS, ``.exe`` = Windows). The
+whole folder can then be zipped into one package that runs on every platform
+without a download (see the release-packages workflow).
 
-Run from the RAVEN root, or pass ``--raven <dir>``. Requires network access to
+With ``--data`` the KEGG data (core tables and HMM libraries of the version in
+``src/reconstruction/kegg/KEGG_VERSION.md``) goes to ``src/reconstruction/kegg``.
+
+Run from the RAVEN root, or pass ``--raven <dir>``. Needs network access to
 https://github.com/CompMetEng/toolbox-assets .
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
+import json
 import urllib.request
 import zipfile
 from pathlib import Path
 
-TOOLBOX_ASSETS = "https://github.com/CompMetEng/toolbox-assets/releases/download"
-# toolbox-assets platform key -> RAVEN binary suffix.
-PLATFORMS = {"linux-x86_64": "", "macos-arm64": ".mac", "windows-x86_64": ".exe"}
+MANIFEST_URL = "https://github.com/CompMetEng/toolbox-assets/releases/download/manifest-v6/manifest.json"
 
-# (software subdir, toolbox-assets bundle, {platform|"_": version}, {bare executable names})
-CLI_TOOLS = [
-    ("blast+",  "blast",   {"_": "2.17.0"},                          {"blastp", "makeblastdb"}),
-    ("diamond", "diamond", {"_": "2.1.17"},                          {"diamond"}),
-    ("hmmer",   "hmmer",   {"windows-x86_64": "3.3.2", "_": "3.4.0"}, {"hmmsearch"}),
-]
+# manifest bundle -> folder in src/external. The executables of the command-line
+# tools are listed because the macOS bundles hold bare names that RAVEN calls with
+# the suffix .mac.
+BUNDLES = {
+    "highsmex": ("highs", set()),
+    "glpkmex": ("GLPKmex", set()),
+    "scipmex": ("scip", set()),
+    "libsbmlmex": ("libSBML", set()),
+    "polytopesampler": ("PolytopeSampler/resources/bin/serial", set()),
+    "polytopesampler-openmp": ("PolytopeSampler/resources/bin/openmp", set()),
+    "blast": ("blast+", {"blastp", "makeblastdb"}),
+    "diamond": ("diamond", {"diamond"}),
+    "hmmer": ("hmmer", {"hmmsearch"}),
+}
 
 
 def _fetch(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310 (pinned toolbox-assets URLs)
+    with urllib.request.urlopen(url, timeout=300) as resp:  # noqa: S310 (toolbox-assets URLs)
         return resp.read()
 
 
+def _fetch_checked(url: str, sha256: str, size: int) -> bytes:
+    data = _fetch(url)
+    if len(data) != size or hashlib.sha256(data).hexdigest() != sha256:
+        raise SystemExit(f"checksum or size of {url} differs from the manifest")
+    return data
+
+
 def _extract(zip_bytes: bytes, dest: Path, rename: dict[str, str]) -> None:
-    """Write each file member of the ZIP into ``dest``, applying ``rename`` and modes."""
+    """Write each file member of the ZIP into ``dest``, applying ``rename`` and the modes."""
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
         for info in zf.infolist():
             if info.is_dir():
@@ -46,28 +68,37 @@ def _extract(zip_bytes: bytes, dest: Path, rename: dict[str, str]) -> None:
             target.write_bytes(zf.read(info))
             mode = (info.external_attr >> 16) & 0o777
             if mode:
-                target.chmod(mode)  # no-op for execute bits on Windows; honoured on the Linux runner
+                target.chmod(mode)
 
 
-def assemble(raven: Path) -> None:
-    soft = raven / "src" / "external"
-    for subdir, bundle, vmap, exes in CLI_TOOLS:
-        dest = soft / subdir
-        for plat, suffix in PLATFORMS.items():
-            version = vmap.get(plat, vmap["_"])
-            asset = f"{bundle}-{version}-{plat}.zip"
-            print(f"  {subdir}: {asset}")
-            # macOS ships bare names; rename them to <name>.mac. Linux keeps bare names,
-            # Windows already carries .exe — so only the macOS members need renaming.
-            rename = {e: e + ".mac" for e in exes} if suffix == ".mac" else {}
-            _extract(_fetch(f"{TOOLBOX_ASSETS}/{bundle}-{version}/{asset}"), dest, rename)
+def assemble(raven: Path, data: bool) -> None:
+    manifest = json.loads(_fetch(MANIFEST_URL))
+    external = raven / "src" / "external"
+    for name, (folder, exes) in BUNDLES.items():
+        entry = manifest["binaries"][name]
+        for plat, asset in entry["platforms"].items():
+            print(f"  {folder}: {asset['url'].rsplit('/', 1)[1]}")
+            rename = {e: e + ".mac" for e in exes} if plat.startswith("macos") else {}
+            _extract(_fetch_checked(asset["url"], asset["sha256"], asset["bytes"]), external / folder, rename)
+    if data:
+        kegg_dir = raven / "src" / "reconstruction" / "kegg"
+        kver = (kegg_dir / "KEGG_VERSION.md").read_text().splitlines()[0].strip()
+        kegg = manifest["data"]["kegg"]
+        if kegg["version"] != kver:
+            raise SystemExit(f"the manifest has KEGG {kegg['version']}, RAVEN uses {kver}")
+        kegg_dir.mkdir(parents=True, exist_ok=True)
+        for fname in (f"{kver}_core.tar.gz", f"{kver}_eukaryotes.hmm.gz", f"{kver}_prokaryotes.hmm.gz"):
+            f = kegg["files"][fname]
+            print(f"  kegg: {fname}")
+            (kegg_dir / fname).write_bytes(_fetch_checked(f["url"], f["sha256"], f["bytes"]))
 
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--raven", type=Path, default=Path.cwd(), help="RAVEN root (default: cwd)")
+    p.add_argument("--data", action="store_true", help="also fetch the KEGG data")
     args = p.parse_args(argv)
-    assemble(args.raven)
+    assemble(args.raven, args.data)
     print("Done.")
 
 

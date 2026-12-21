@@ -673,7 +673,10 @@ modelSBML.constraint=[];
 [ravenDir,prevDir]=findRAVENroot();
 fileName=checkFileExistence(fileName,1,true,false);
 
-OutputSBML_RAVEN(modelSBML,fileName,1,0,[1,0]);
+if isempty(which('raven_sbml.TranslateSBML'))
+    error('RAVEN:missingBinary','The libSBML files are missing. Run checkRaven or downloadRavenBinaries(''libsbml'') to download them.');
+end
+raven_sbml.OutputSBML(modelSBML,fileName,1,0,[1,0]);
 end
 
 
@@ -681,18 +684,18 @@ function modelSBML=getSBMLStructure(sbmlLevel,sbmlVersion,sbmlPackages,sbmlPacka
 %Returns the blank SBML model structure by using appropriate libSBML
 %functions. This creates structure by considering three levels
 
-sbmlFieldNames=getStructureFieldnames('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-sbmlDefaultValues=getDefaultValues('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+sbmlFieldNames=raven_sbml.getStructureFieldnames('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+sbmlDefaultValues=raven_sbml.getDefaultValues('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
 
 for i=1:numel(sbmlFieldNames)
     modelSBML.(sbmlFieldNames{1,i})=sbmlDefaultValues{1,i};
-    sbmlSubfieldNames=getStructureFieldnames(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-    sbmlSubfieldValues=getDefaultValues(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+    sbmlSubfieldNames=raven_sbml.getStructureFieldnames(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+    sbmlSubfieldValues=raven_sbml.getDefaultValues(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
     if ~strcmp(sbmlFieldNames{1,i},'event') && ~strcmp(sbmlFieldNames{1,i},'functionDefinition') && ~strcmp(sbmlFieldNames{1,i},'initialAssignment')
         for j=1:numel(sbmlSubfieldNames)
             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j})=sbmlSubfieldValues{1,j};
-            sbmlSubsubfieldNames=getStructureFieldnames(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-            sbmlSubsubfieldValues=getDefaultValues(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+            sbmlSubsubfieldNames=raven_sbml.getStructureFieldnames(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+            sbmlSubsubfieldValues=raven_sbml.getDefaultValues(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
             if ~strcmp(sbmlSubfieldNames{1,j},'modifier') && ~strcmp(sbmlSubfieldNames{1,j},'kineticLaw')
                 for k=1:numel(sbmlSubsubfieldNames)
                     %"compartment" and "species" fields are not supposed to
@@ -705,8 +708,8 @@ for i=1:numel(sbmlFieldNames)
                     %to establish the fourth level, since libSBML requires
                     %it
                     if strcmp(sbmlSubsubfieldNames{1,k},'fbc_association')
-                        fbc_associationFieldNames=getStructureFieldnames('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-                        fbc_associationFieldValues=getDefaultValues('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+                        fbc_associationFieldNames=raven_sbml.getStructureFieldnames('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+                        fbc_associationFieldValues=raven_sbml.getDefaultValues('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
                         for l=1:numel(fbc_associationFieldNames)
                             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j}).(sbmlSubsubfieldNames{1,k}).(fbc_associationFieldNames{1,l})=fbc_associationFieldValues{1,l};
                         end
@@ -722,8 +725,8 @@ end
 
 modelSBML.unitDefinition.id='mmol_per_gDW_per_hr';
 
-unitFieldNames=getStructureFieldnames('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-unitDefaultValues=getDefaultValues('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+unitFieldNames=raven_sbml.getStructureFieldnames('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+unitDefaultValues=raven_sbml.getDefaultValues('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
 
 kinds={'mole','gram','second'};
 exponents=[1 -1 -1];

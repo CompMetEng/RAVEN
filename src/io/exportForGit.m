@@ -86,16 +86,8 @@ else
 end
 %Retrieve libSBML version:
 [ravenDir,prevDir]=findRAVENroot();
-try % 5.17.0 and newer
-    libSBMLver=OutputSBML_RAVEN;
-    libSBMLver=libSBMLver.libSBML_version_string;
-catch % before 5.17.0
-    fid = fopen('tempModelForLibSBMLversion.xml','w+');
-    fclose(fid);
-    evalc('[~,~,libSBMLver]=TranslateSBML_RAVEN(''tempModelForLibSBMLversion.xml'',0,0)');
-    libSBMLver=libSBMLver.libSBML_version_string;
-    delete('tempModelForLibSBMLversion.xml');
-end
+libSBMLver=raven_sbml.OutputSBML;
+libSBMLver=libSBMLver.libSBML_version_string;
 
 % Make the folders, no warnings if they already exist
 if subDirs

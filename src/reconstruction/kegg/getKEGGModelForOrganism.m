@@ -371,7 +371,7 @@ else
 end
 %Fetch the HMMER binary on demand if it is not already present
 if ~exist(fullfile(ravenPath,'src','external','hmmer',['hmmsearch' binEnd]),'file')
-    downloadRavenBinaries({'hmmer'});
+    downloadRavenBinaries({'hmmer'},'errorOnFailure',true);
 end
 tblFile=[tempname '.tblout'];
 fprintf('Querying the user-specified FASTA file against the KEGG Orthology specific HMMs... ');

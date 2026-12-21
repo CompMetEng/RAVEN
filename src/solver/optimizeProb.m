@@ -30,7 +30,7 @@ function res = optimizeProb(prob,varargin)
 %
 % Notes
 % -----
-% MILPs can be solved with GLPK, either RAVEN's bundled GLPK ('glpk') or
+% MILPs can be solved with GLPK, either RAVEN's GLPK interface ('glpk') or
 % the COBRA Toolbox's GLPK interface ('cobra' with GLPK as its MILP solver).
 % The RAVEN:glpkMILP warning then states that GLPK works for small problems
 % and that Gurobi is much faster and more reliable for larger ones (such as
@@ -54,9 +54,22 @@ global RAVENSOLVER;
 global CBT_MILP_SOLVER;
 if isempty(RAVENSOLVER)
     if(~ispref('RAVEN','solver'))
-        error('RAVEN:badInput', '%s', 'RAVEN solver not defined or unknown. Try using setRavenSolver(''solver'').');
+        % No solver is stored: HiGHS is the default (its MEX interface is downloaded if needed)
+        try
+            setRavenSolver('highs');
+        catch ME
+            error('RAVEN:badInput', '%s', ['RAVEN solver not defined and the default solver HiGHS is not available (' ME.message '). Try using setRavenSolver(''solver'').']);
+        end
+        RAVENSOLVER = getpref('RAVEN','solver');
     else
         RAVENSOLVER = getpref('RAVEN','solver');
+        if ~solverInterfaceFound(RAVENSOLVER)
+            bad = RAVENSOLVER;
+            RAVENSOLVER = '';
+            error('RAVEN:badInput', ['The stored RAVEN solver ''%s'' cannot be used because its interface ' ...
+                'is not on the MATLAB path. Run checkRaven to test the solvers, or select another solver ' ...
+                'with setRavenSolver.'], bad);
+        end
     end
 end
 solver=RAVENSOLVER;
@@ -211,7 +224,7 @@ switch solver
             % A status that claims a solution without returning one
             res.stat = 0;
         end
-        %% Use GLPK using RAVEN-provided binary
+        %% Use GLPK using the RAVEN-provided MEX interface
     case 'glpk'
         solverparams.scale   = 1; % Auto scaling
         %solverparams.tmlim   = defaultparams.timeLimit;
@@ -230,6 +243,9 @@ switch solver
         % Ensure that RAVEN glpk binary is used, return to original
         % directory afterwards
         [ravenDir,currDir]=findRAVENroot();
+        if ~isfile(fullfile(ravenDir,'src','external','GLPKmex',['glpkcc.' mexext]))
+            downloadRavenBinaries('glpk','errorOnFailure',true);
+        end
         cd(fullfile(ravenDir,'src','external','GLPKmex'))
         [xopt, fmin, errnum, extra] = glpk(prob.c, prob.A, prob.b, prob.lb, prob.ub, prob.csense, prob.vartype, prob.osense, solverparams);
         cd(currDir)
@@ -551,5 +567,23 @@ for i=1:numel(old)
 end
 if wasNoCell
     paramlist=paramlist{1};
+end
+end
+
+function found = solverInterfaceFound(solver)
+% true if the MATLAB interface of the solver can be found. It does not test a
+% licence or a solve, and an unknown name is accepted so that the solver switch
+% below reports it.
+switch solver
+    case 'gurobi'
+        found = ~isempty(which('gurobi'));
+    case 'highs'
+        found = ~isempty(which('callhighs'));
+    case 'glpk'
+        found = ~isempty(which('glpkcc'));
+    case 'scip'
+        found = ~isempty(which('scip'));
+    otherwise
+        found = true;
 end
 end

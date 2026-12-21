@@ -113,7 +113,7 @@ end
 
 %Fetch the BLAST+ binaries on demand if they are not already present
 if ~exist(fullfile(ravenPath,'src','external','blast+',['blastp' binEnd]),'file')
-    downloadRavenBinaries({'blast+'});
+    downloadRavenBinaries({'blast+'},'errorOnFailure',true);
 end
 
 %Run BLAST multi-threaded to use all logical cores assigned to MATLAB
