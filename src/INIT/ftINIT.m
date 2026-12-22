@@ -290,7 +290,9 @@ for initStep = 1:length(INITSteps)
         %the step 1 objective of the escalation ended 4.0 to 12.0 units below the
         %proven optimum (raven-toolbox's prove_abs_gap, raven-gecko-parity#104).
         if ~isempty(stp.MILPParams) && isfield(stp.MILPParams{1}, 'TimeLimit')
-            params = struct('TimeLimit', stp.MILPParams{1}.TimeLimit);
+            %The first run of the last step is a short one, so the longest limit is used
+            limits = cellfun(@(x) x.TimeLimit, stp.MILPParams(cellfun(@(x) isfield(x,'TimeLimit'), stp.MILPParams)));
+            params = struct('TimeLimit', max(limits));
         else
             params = struct('TimeLimit', 5000);
         end

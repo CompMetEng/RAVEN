@@ -18,7 +18,7 @@ function [deletedRxns,metProduction,res,turnedOnRxns,fluxes]=ftINITInternalAlg(m
 %                   reactions is optimised. The reward gives a reason for
 %                   including reactions with a negative score for
 %                   connectivity reasons, which gives a more functional
-%                   network (default 0.5)
+%                   network (default 5)
 %   allowExcretion  true if excretion of all metabolites is allowed.
 %                   This results in fewer reactions being considered
 %                   dead-ends, but not every reaction in the resulting model
@@ -111,7 +111,7 @@ if isempty(essentialRxns)
 end
 essentialRxns=essentialRxns(:);
 if isempty(prodWeight)
-    prodWeight=0.5;
+    prodWeight=5;
 end
 
 
