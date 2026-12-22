@@ -9,6 +9,10 @@ function model = setGAM(model, value, biomassRxn, cofactorMetNames, varargin)
 % balances charge are kept. For ATP, water, ADP and phosphate at 60 and a proton at 57, setting
 % GAM to 45 gives 45 and a proton at 42, whereas without keepOffsetsOf the proton becomes 45.
 %
+% The warning setGAM:missingCofactor names the entries of cofactorMetNames that are not in the
+% biomass reaction; their coefficients are not set. A GAM of 0 removes the cofactors from the
+% reaction, after which no other GAM can be set.
+%
 % If ngamRxn and ngamValue are given, both bounds of the NGAM reaction are set to ngamValue.
 % Errors are raised before the model is changed if ngamRxn is not in the model, if ngamValue is
 % given without ngamRxn (RAVEN:badInput), or if keepOffsetsOf is not in cofactorMetNames or does
@@ -83,6 +87,7 @@ if ~isempty(ngamRxn) && ~all(ismember(ngamRxn, model.rxns))
         'NGAM reaction %s not found in model.', strjoin(ngamRxn, ', '));
 end
 
+cofactorMetNames = cellstr(cofactorMetNames);
 shift = 0;
 if ~isempty(keepOffsetsOf)
     if ~any(strcmp(cofactorMetNames, keepOffsetsOf))
@@ -92,16 +97,18 @@ if ~isempty(keepOffsetsOf)
     shift = value - gamCoefficient(model, bioPos, biomassRxn, keepOffsetsOf);
 end
 
-for i = 1:length(model.mets)
-    S_ix = model.S(i, bioPos);
-    isCofactor = any(strcmp(cofactorMetNames, model.metNames{i}));
-    if S_ix ~= 0 && isCofactor
-        if isempty(keepOffsetsOf)
-            model.S(i, bioPos) = sign(S_ix) * value;
-        else
-            model.S(i, bioPos) = S_ix + sign(S_ix) * shift;
-        end
-    end
+inBiomass = full(model.S(:, bioPos) ~= 0);
+absent = setdiff(cofactorMetNames, model.metNames(inBiomass));
+if ~isempty(absent)
+    warning('setGAM:missingCofactor', ...
+        'The reaction %s has no metabolite with the name: %s.', biomassRxn, strjoin(absent, ', '));
+end
+cofactors = find(inBiomass & ismember(model.metNames, cofactorMetNames));
+coefs = full(model.S(cofactors, bioPos));
+if isempty(keepOffsetsOf)
+    model.S(cofactors, bioPos) = sign(coefs) * value;
+else
+    model.S(cofactors, bioPos) = coefs + sign(coefs) * shift;
 end
 
 if setNgam
