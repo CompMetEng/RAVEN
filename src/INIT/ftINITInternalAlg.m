@@ -462,8 +462,7 @@ end
 
 %Flux up to this value times the big-M can pass a reaction that is off. Gurobi
 %solves the problem at its smallest tolerance, the other solvers get a wider one
-global RAVENSOLVER
-if strcmp(RAVENSOLVER,'gurobi')
+if strcmp(getRavenSolver(),'gurobi')
     params.IntFeasTol = 10^-9;
 else
     params.IntFeasTol = 10^-7;
