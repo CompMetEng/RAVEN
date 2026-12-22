@@ -19,6 +19,7 @@
 * Stop with a list of the valid names when an option name is misspelled (was: all options were read by position)
 * Change the meaning of an empty selection: `[]` or no argument selects all, an empty cell array or mask selects none, in `addExchangeRxns`, `addTransport`, `copyToComps`, `setExchangeBounds`, `constructEquations`, `convertToIrrev`, `haveFlux`, `getAllowedBounds`, `canExchange`, `getElementalBalance` and `getMinNrFluxes` (was: all)
 * Change the default of `overwrite` in `addRavenToUserPath` to false; other lines of an existing `startup.m` are kept (was: the file was replaced)
+* Change the solver that is used when none is selected: Gurobi if it works, otherwise HiGHS, for the session only (was: HiGHS, which was stored, so that `checkRaven` kept it although Gurobi worked)
 * Refuse decimal commas and missing weights in the tables of `loadFluxData` and `readLipidConfig`
 
 ### Changes
@@ -65,6 +66,7 @@
 #### Simulation and solvers
 
 * Fix GLPK returning solutions that violate bounds by up to 1e-3 (the presolver is off for linear programs)
+* New: `getRavenSolver` returns the solver that RAVEN uses
 * Pass `TimeLimit`, `MIPGap`, `MIPGapAbs`, `Seed` and the tolerances to every solver under its own names; SCIP has the time limit of 1000 s of the other solvers
 * Use the solver of `setRavenSolver(..., 'persist', false)` also on parallel workers
 * Fix `getAllowedBounds` with a logical mask, `getEssentialRxns` with infinite bounds and `getMinimalMedium` leaving out trace nutrients
