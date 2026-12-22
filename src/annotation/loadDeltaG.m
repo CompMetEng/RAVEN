@@ -55,8 +55,12 @@ if isfield(model, fieldname)
 else
     model.(fieldname)=nan(numel(ids),1);
 end
-G=readtable(path, 'FileType','text', 'Delimiter',fileDelimiter(path,delimiter), ...
-    'TextType','char', 'VariableNamingRule','preserve');
+opts=detectImportOptions(path, 'FileType','text', ...
+    'Delimiter',fileDelimiter(path,delimiter), 'VariableNamingRule','preserve');
+%Identifiers that look like numbers stay text
+opts=setvartype(opts, 1, 'char');
+opts=setvartype(opts, 2, 'double');
+G=readtable(path, opts);
 values=G.(G.Properties.VariableNames{2});
 [a, b]=ismember(ids, G.(G.Properties.VariableNames{1}));
 model.(fieldname)(a)=values(b(a));
