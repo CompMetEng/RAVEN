@@ -88,7 +88,7 @@ if isfield(section, 'pools') && isstruct(section.pools)
 end
 
 tables = fullfile(fileparts(configYml), config.tables);
-config.classes = renameRows(readTsv(fullfile(tables, 'classes.tsv')), ...
+config.classes = readRows(fullfile(tables, 'classes.tsv'), ...
     {'class', 'positions', 'name_style', 'formula', 'split_comp', 'backbone_met', ...
      'backbone_formula', 'transport_rxn', 'biomass_met'}, ...
     {'name', 'positions', 'nameStyle', 'formula', 'splitComp', 'backboneMet', ...
@@ -99,18 +99,18 @@ for i = 1:numel(config.classes)
         config.classes(i).positions = 0;
     end
 end
-config.species = renameRows(readTsv(fullfile(tables, 'species.tsv')), ...
+config.species = readRows(fullfile(tables, 'species.tsv'), ...
     {'class', 'comp', 'chains', 'parent_met', 'met_id', 'name', 'formula', 'split_rxn_id'}, ...
     {'lipidClass', 'comp', 'chains', 'parentMet', 'metId', 'name', 'formula', 'splitRxnId'});
 for i = 1:numel(config.species)
     config.species(i).chains = chainsFromText(config.species(i).chains);
 end
-config.reactions = renameRows(readTsv(fullfile(tables, 'reactions.tsv')), ...
+config.reactions = readRows(fullfile(tables, 'reactions.tsv'), ...
     {'parent_rxn', 'chains', 'rxn_id', 'name', 'gpr', 'note', 'participants'}, ...
     {'parentRxn', 'chains', 'rxnId', 'name', 'gpr', 'note', 'participants'});
-config.exceptions = renameRows(readTsv(fullfile(tables, 'exceptions.tsv')), ...
+config.exceptions = readRows(fullfile(tables, 'exceptions.tsv'), ...
     {'parent_rxn', 'action', 'mapping'}, {'parentRxn', 'action', 'mapping'});
-config.unexpanded = renameRows(readTsv(fullfile(tables, 'unexpanded.tsv')), ...
+config.unexpanded = readRows(fullfile(tables, 'unexpanded.tsv'), ...
     {'class', 'comp', 'met'}, {'lipidClass', 'comp', 'met'});
 config.classAbundance = readAbundance(fullfile(tables, 'class_abundance.tsv'), 'class');
 config.chainAbundance = readAbundance(fullfile(tables, 'chain_abundance.tsv'), 'chain');
@@ -142,15 +142,17 @@ if isstruct(s) && isfield(s, field) && ~isempty(s.(field))
 end
 end
 
-function out = renameRows(rows, oldNames, newNames)
+function out = readRows(filename, oldNames, newNames)
 % Struct array with the columns oldNames of the table under the names newNames.
 % A column that the table lacks is ''; an empty table gives an empty struct array.
 args = [newNames; repmat({{}}, 1, numel(newNames))];
 out = struct(args{:});
-for i = 1:numel(rows)
+[header, cells] = readTsv(filename);
+[found, col] = ismember(oldNames, header);
+for i = 1:size(cells, 1)
     for j = 1:numel(oldNames)
-        if isfield(rows, oldNames{j})
-            out(i).(newNames{j}) = rows(i).(oldNames{j});
+        if found(j)
+            out(i).(newNames{j}) = cells{i, col(j)};
         else
             out(i).(newNames{j}) = '';
         end
@@ -160,29 +162,36 @@ end
 
 function out = readAbundance(filename, keyColumn)
 out = struct('key', {}, 'condition', {}, 'value', {});
-rows = readTsv(filename);
-if isempty(rows)
+[header, cells] = readTsv(filename);
+if isempty(cells)
     return;
 end
-columns = setdiff(fieldnames(rows), {keyColumn}, 'stable');
-for i = 1:numel(rows)
-    for j = 1:numel(columns)
-        text = rows(i).(columns{j});
+isKeyColumn = strcmp(header, keyColumn);
+if nnz(isKeyColumn) ~= 1
+    error('RAVEN:badInput', '%s needs one column %s', filename, keyColumn);
+end
+for i = 1:size(cells, 1)
+    for j = find(~isKeyColumn)
+        text = cells{i, j};
+        if contains(text, ',')
+            % str2double drops commas
+            error('RAVEN:badInput', '%s: the number %s has a comma; use a decimal point', filename, text);
+        end
         if ~isempty(text)
-            out(end+1) = struct('key', rows(i).(keyColumn), ...
-                'condition', columns{j}, 'value', str2double(text)); %#ok<AGROW>
+            out(end+1) = struct('key', cells{i, isKeyColumn}, ...
+                'condition', header{j}, 'value', str2double(text)); %#ok<AGROW>
         end
     end
 end
 end
 
-function rows = readTsv(filename)
-% readTsv  Read a tab-delimited file with a header line into a struct array.
+function [header, cells] = readTsv(filename)
+% readTsv  Read a tab-delimited file with a header line.
 %
 % Every field is a char row vector, empty fields give ''. A field can be quoted with double
 % quotes, as the csv module of Python writes a field that holds a quote, a tab or a line
-% break; a quote inside a quoted field is doubled. A missing file gives an empty struct array
-% with no fields. Rows keep the order of the file.
+% break; a quote inside a quoted field is doubled. A missing file gives empty outputs. Rows keep
+% the order of the file.
 %
 % Parameters
 % ----------
@@ -191,10 +200,13 @@ function rows = readTsv(filename)
 %
 % Returns
 % -------
-% rows : struct array
-%     one element per data line, one field per column of the header.
+% header : cell
+%     the names of the columns, as a cell row.
+% cells : cell
+%     the fields, data lines in rows and columns as in the header.
 
-rows = struct([]);
+header = {};
+cells = {};
 if ~isfile(filename)
     return;
 end
@@ -213,12 +225,10 @@ if isempty(table)
     return;
 end
 header = table{1};
+cells = repmat({''}, numel(table) - 1, numel(header));
 for i = 2:numel(table)
-    cells = table{i};
-    cells(end+1:numel(header)) = {''};
-    for j = 1:numel(header)
-        rows(i-1).(header{j}) = cells{j}; %#ok<AGROW>
-    end
+    n = min(numel(table{i}), numel(header));
+    cells(i-1, 1:n) = table{i}(1:n);
 end
 end
 
