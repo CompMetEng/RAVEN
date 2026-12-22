@@ -72,7 +72,92 @@ classdef tBinaries < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        % The functions that need an item download it when it is not present
+
+        function modelImportAndExportDownloadLibSBML(testCase)
+            d = testCase.useFolder();
+            testCase.hideFromPath('raven_sbml.TranslateSBML');
+            testCase.assumeEmpty(which('raven_sbml.TranslateSBML'));
+            xml = fullfile(findRAVENroot(), 'tutorials', 'data', 'empty.xml');
+            evalc('m = importModel(xml);');
+            testCase.verifyEqual(m.id, 'empty');
+            testCase.verifyTrue(startsWith(which('raven_sbml.TranslateSBML'), d));
+            testCase.verifyEqual(testCase.leftovers(d), {'libSBML'}, 'no temporary files stay behind');
+            rmpath(fullfile(d, 'libSBML'));
+            out = [tempname '.xml'];
+            testCase.addTeardown(@() delete(out));
+            evalc('exportModel(m, out);');
+            testCase.verifyTrue(isfile(out));
+        end
+
+        function storedSolverIsDownloaded(testCase)
+            d = testCase.useFolder();
+            testCase.hideFromPath('highsmex');
+            testCase.assumeEmpty(which('highsmex'));
+            global RAVENSOLVER %#ok<TLEV>
+            before = RAVENSOLVER;
+            stored = {};
+            if ispref('RAVEN', 'solver'), stored = {getpref('RAVEN', 'solver')}; end
+            testCase.addTeardown(@() testCase.restoreSolver(before, stored));
+            RAVENSOLVER = '';
+            setpref('RAVEN', 'solver', 'highs');
+            evalc('solver = getRavenSolver();');
+            testCase.verifyEqual(solver, 'highs');
+            testCase.verifyTrue(startsWith(which('highsmex'), d));
+        end
+
+        function homologySearchUsesTheFolderOfTheDownload(testCase)
+            % The files are not always in src/external (read-only installation,
+            % preference binaryDir). Scripts replace the executables and write a file.
+            testCase.assumeFalse(ispc, 'the replacements are shell scripts');
+            d = testCase.useFolder();
+            sfx = '';
+            if ismac, sfx = '.mac'; end
+            tools = {'blast+', 'blastp'; 'blast+', 'makeblastdb'; 'diamond', 'diamond'};
+            marker = fullfile(d, 'called');
+            for k = 1:size(tools, 1)
+                if ~isfolder(fullfile(d, tools{k,1})), mkdir(fullfile(d, tools{k,1})); end
+                exe = fullfile(d, tools{k,1}, [tools{k,2} sfx]);
+                testCase.writeText(exe, sprintf('#!/bin/sh\necho %s >> "%s"\nexit 1\n', tools{k,2}, marker));
+                system(['chmod +x "' exe '"']);
+            end
+            fa = [tempname '.fasta'];
+            testCase.addTeardown(@() delete(fa));
+            testCase.writeText(fa, sprintf('>p1\nMKTAYIAKQR\n'));
+            try evalc('getBlast(''a'', fa, {''b''}, {fa});'); catch, end
+            testCase.verifySubstring(fileread(marker), 'makeblastdb');
+            try evalc('getDiamond(''a'', fa, {''b''}, {fa});'); catch, end
+            testCase.verifySubstring(fileread(marker), 'diamond');
+        end
+    end
+
     methods (Access = private)
+
+        function hideFromPath(testCase, name)
+            % Take the folder of a function (or of its package) off the path for one test
+            f = which(name);
+            if isempty(f), return, end
+            folder = fileparts(f);
+            if contains(name, '.'), folder = fileparts(folder); end
+            rmpath(folder);
+            testCase.addTeardown(@() addpath(folder));
+        end
+
+        function names = leftovers(~, d)
+            % the names in a folder
+            names = setdiff({dir(d).name}, {'.', '..'});
+        end
+
+        function restoreSolver(~, before, stored)
+            global RAVENSOLVER
+            RAVENSOLVER = before;
+            if isempty(stored)
+                rmpref('RAVEN', 'solver');
+            else
+                setpref('RAVEN', 'solver', stored{1});
+            end
+        end
 
         function [d, plat] = useFolder(testCase)
             % A temporary folder that replaces src/external for one test
@@ -100,9 +185,10 @@ classdef tBinaries < matlab.unittest.TestCase
             else
                 setpref('RAVEN', 'binaryDir', old);
             end
+            clear mex %#ok<CLMEX> Windows cannot delete the file of a loaded MEX function
             subs = dir(d);
             for k = 1:numel(subs)
-                if subs(k).isdir && ~ismember(subs(k).name, {'.', '..'})
+                if subs(k).isdir && contains([pathsep path pathsep], [pathsep fullfile(d, subs(k).name) pathsep])
                     rmpath(fullfile(d, subs(k).name));
                 end
             end

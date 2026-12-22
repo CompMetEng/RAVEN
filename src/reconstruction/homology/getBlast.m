@@ -56,9 +56,6 @@ p=parseRAVENargs(varargin, {'developMode',false; 'hideVerbose',false});
 developMode=p.developMode;
 hideVerbose=p.hideVerbose;
 
-%Get the directory for RAVEN Toolbox
-ravenPath=findRAVENroot();
-
 %Identify the operating system
 if ispc
     binEnd='.exe';
@@ -69,11 +66,9 @@ else
     binEnd='';
 end
 
-%Fetch the BLAST+ binaries on demand if they are not already present
-binDir=fullfile(ravenPath,'src','external','blast+');
-if ~exist(fullfile(binDir,['blastp' binEnd]),'file')
-    downloadRavenBinaries({'blast+'},'errorOnFailure',true);
-end
+%Find the BLAST+ binaries, which are downloaded if they are not present
+binaries=downloadRavenBinaries('blast+','errorOnFailure',true);
+binDir=binaries.folder;
 
 tool.name='BLAST+';
 tool.message='BLASTing "%s" against "%s"..\n';

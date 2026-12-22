@@ -58,9 +58,6 @@ p=parseRAVENargs(varargin, {'developMode',false; 'hideVerbose',false});
 developMode=p.developMode;
 hideVerbose=p.hideVerbose;
 
-%Get the directory for RAVEN Toolbox
-ravenPath=findRAVENroot();
-
 %Identify the operating system
 if ispc
     binEnd='.exe';
@@ -70,11 +67,9 @@ else
     binEnd='';
 end
 
-%Fetch the DIAMOND binary on demand if it is not already present
-diamond=fullfile(ravenPath,'src','external','diamond',['diamond' binEnd]);
-if ~exist(diamond,'file')
-    downloadRavenBinaries({'diamond'},'errorOnFailure',true);
-end
+%Find the DIAMOND binary, which is downloaded if it is not present
+binaries=downloadRavenBinaries('diamond','errorOnFailure',true);
+diamond=fullfile(binaries.folder,['diamond' binEnd]);
 
 tool.name='DIAMOND';
 tool.message='Running DIAMOND blastp with "%s" against "%s"..\n';

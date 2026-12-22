@@ -858,16 +858,24 @@ classdef tIO < RavenTestCase
 
         function exportWithoutLibSBML(testCase)
             % The XML file needs libSBML; the other formats are written without it.
+            % downloadRavenBinaries is replaced by a function that cannot provide it.
             sbmlDir = fileparts(fileparts(which('raven_sbml.TranslateSBML')));
             rmpath(sbmlDir);
             c1 = onCleanup(@() addpath(sbmlDir));
+            shadow = tempname; mkdir(shadow);
+            fid = fopen(fullfile(shadow,'downloadRavenBinaries.m'),'w');
+            fprintf(fid,'function r=downloadRavenBinaries(varargin)\nr=[];\nerror(''RAVENtest:offline'',''%%s'',varargin{1});\nend\n');
+            fclose(fid);
+            addpath(shadow);
+            c0 = onCleanup(@() rmpath(shadow));
             m = ioSmallModel();
             f = [tempname '.xml'];
-            testCase.verifyError(@() exportModel(m,f), 'RAVEN:missingBinary');
+            testCase.verifyError(@() exportModel(m,f), 'RAVENtest:offline');
+            testCase.verifyError(@() importModel(fullfile(findRAVENroot(),'tutorials','data','empty.xml')), 'RAVENtest:offline');
             testCase.verifyFalse(isfile(f));
             d = tempname;
             c2 = onCleanup(@() rmdir(d,'s'));
-            testCase.verifyError(@() exportForGit(m,'path',d,'formats',{'xml'},'subDirs',false), 'RAVEN:missingBinary');
+            testCase.verifyError(@() exportForGit(m,'path',d,'formats',{'xml'},'subDirs',false), 'RAVENtest:offline');
             testCase.verifyFalse(isfolder(d));
             evalc("exportForGit(m,'path',d,'formats',{'txt','yml'},'subDirs',false)");
             testCase.verifyTrue(isfile(fullfile(d,'model.txt')) && isfile(fullfile(d,'model.yml')));

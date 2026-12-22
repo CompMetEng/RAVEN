@@ -192,7 +192,7 @@ fprintf('\n=== Binaries ===\n');
 if strcmp(binaryMode,'none')
     printOrange('    Skipping download and check of binaries\n')
     if isempty(which('raven_sbml.TranslateSBML'))
-        printOrange('    Model import and export need the libSBML files, run downloadRavenBinaries\n')
+        printOrange('    Model import and export need the libSBML files, which are downloaded on first use\n')
     end
 else
     if strcmp(binaryMode,'full')
@@ -239,20 +239,26 @@ end
 fprintf('\n=== Model import and export ===\n');
 fprintf(myStr(' > Checking libSBML version',40))
 model = [];
-try
-    evalc('model = importModel(fullfile(ravenDir,''tutorials'',''data'',''empty.xml''));');
+% importModel and exportModel download libSBML if it is not present
+skipSBML = strcmp(binaryMode,'none') && isempty(which('raven_sbml.TranslateSBML'));
+if skipSBML
+    printOrange('Not installed\n')
+else
     try
-        libSBMLver = raven_sbml.OutputSBML(); % Only works in libSBML 5.17.0+
-        fprintf([libSBMLver.libSBML_version_string '\n']);
+        evalc('model = importModel(fullfile(ravenDir,''tutorials'',''data'',''empty.xml''));');
+        try
+            libSBMLver = raven_sbml.OutputSBML(); % Only works in libSBML 5.17.0+
+            fprintf([libSBMLver.libSBML_version_string '\n']);
+        catch
+            printOrange('Fail\n')
+            fprintf('   The libSBML version could not be read\n');
+        end
     catch
         printOrange('Fail\n')
-        fprintf('   The libSBML version could not be read\n');
+        fprintf(['   The libSBML files are missing or do not work on this system.\n' ...
+                 '   Run downloadRavenBinaries(''libsbml''), or unpack the libsbmlmex ZIP of\n' ...
+                 '   https://github.com/CompMetEng/toolbox-assets/releases in RAVEN/src/external/libSBML\n']);
     end
-catch
-    printOrange('Fail\n')
-    fprintf(['   The libSBML files are missing or do not work on this system.\n' ...
-             '   Run downloadRavenBinaries(''libsbml''), or unpack the libsbmlmex ZIP of\n' ...
-             '   https://github.com/CompMetEng/toolbox-assets/releases in RAVEN/src/external/libSBML\n']);
 end
 
 % Import and export the small "empty" model directly, which is much faster
@@ -262,13 +268,19 @@ fprintf(' > Checking model import and export\n')
 tmpDir = tempname; mkdir(tmpDir);
 
 fprintf(myStr('   > Import SBML format',40))
-if ~isempty(model)
-    fprintf('Pass\n')
+if skipSBML
+    printOrange('Not installed\n')
+    fprintf(myStr('   > Export SBML format',40))
+    printOrange('Not installed\n')
+    model = readYAMLmodel(fullfile(ravenDir,'tutorials','data','empty.yml'));
 else
-    printOrange('Fail\n')
+    if ~isempty(model)
+        fprintf('Pass\n')
+    else
+        printOrange('Fail\n')
+    end
+    reportCheck('   > Export SBML format', @() exportModel(model, fullfile(tmpDir,'model.xml')));
 end
-
-reportCheck('   > Export SBML format', @() exportModel(model, fullfile(tmpDir,'model.xml')));
 reportCheck('   > Import YAML format', @() readYAMLmodel(fullfile(ravenDir,'tutorials','data','empty.yml')));
 reportCheck('   > Export YAML format', @() writeYAMLmodel(model, fullfile(tmpDir,'model.yml')));
 
@@ -332,7 +344,7 @@ for i = 1:size(tools,1)
     if isempty(binaryPath(ravenDir,tools{i,2},tools{i,3}))
         fprintf(myStr([' > Checking ' tools{i,1}],40))
         printOrange('Not installed\n')
-        fprintf('   This is needed to run %s; run checkRaven(false,''full'') to download it\n',tools{i,5})
+        fprintf('   This is needed to run %s, which downloads it on first use\n',tools{i,5})
     elseif ~reportCheck([' > Checking ' tools{i,1}], @() testBinary(ravenDir,tools{i,2},tools{i,3},tools{i,4}))
         fprintf('   This is needed to run %s\n',tools{i,5})
     end

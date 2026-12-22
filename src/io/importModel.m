@@ -152,9 +152,9 @@ model.metMiriams={};
 model.metCharges=[];
 model.unconstrained=[];
 
-%Load the model using libSBML
+%Load the model using libSBML, which is downloaded if it is not present
 if isempty(which('raven_sbml.TranslateSBML'))
-    error('RAVEN:missingBinary','The libSBML files are missing. Run checkRaven or downloadRavenBinaries(''libsbml'') to download them.');
+    downloadRavenBinaries('libsbml','errorOnFailure',true);
 end
 [modelSBML,errorMsg] = raven_sbml.TranslateSBML(fileName,0,0,[1 1]);
 if exist('tempFile','var')
