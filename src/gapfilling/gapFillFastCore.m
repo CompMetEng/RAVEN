@@ -29,7 +29,7 @@ function activeRxns = gapFillFastCore(model, coreRxns, epsilon)
 %
 % See also
 % --------
-% gapFillSwiftCore, gapFillFastLP
+% gapFillFastLP
 
 if nargin < 3 || isempty(epsilon)
     epsilon = 1e-4;
@@ -95,22 +95,28 @@ prob.vartype = repmat('C', 1, nIrrev);
 forceCopy   = {fwdCoreCopy, revCoreCopy};
 disableCopy = {revCoreCopy, fwdCoreCopy};
 nPasses     = 1 + ~isempty(fwdCoreCopy);   % a second pass only differs when a reversible core rxn exists
+isFeasible  = false;
 for pass = 1:nPasses
     lb = irrevModel.lb;
     lb(irrCoreCopy)         = max(lb(irrCoreCopy), epsilon);
     lb(forceCopy{pass})     = max(lb(forceCopy{pass}), epsilon);
     ub = irrevModel.ub;
     ub(disableCopy{pass})   = 0;
+    if any(lb > ub)
+        % The bounds do not allow this direction
+        continue;
+    end
     prob.lb = lb;
     prob.ub = ub;
 
     sol = optimizeProb(prob, [], false);
-    if checkSolution(sol)
+    isFeasible = checkSolution(sol);
+    if isFeasible
         break;
     end
 end
 
-if ~checkSolution(sol)
+if ~isFeasible
     activeRxns = false(numel(model.rxns), 1);
     return;
 end
