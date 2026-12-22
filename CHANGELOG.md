@@ -115,6 +115,8 @@
 * Fix `simulateConditions` when a hook removes reactions, and `fitParameters` with infeasible steps or measured zeros
 * Compare more than 10 models in `compareMultipleModels` without listing every combination, and compare single EC codes
 * Fix `setLipidComposition` after a condition without a chain, and `chainBalance` for classes with free positions
+* Read the text-mining files of COMPARTMENTS in `parseScores` (was: no scores, because the last column is a web address)
+* Add the input `source` to `defaultCompartmentMap`; the map for `'compartments'` has no "cytoplasm", which ties proteins of organelles with the cytosol
 
 ## 3.0.0b3 (2026-11-22)
 
