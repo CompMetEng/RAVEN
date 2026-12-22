@@ -58,6 +58,7 @@
 * Fix `mergeModels` and `copyToComps` for metabolites that share a name and compartment (was: one overwrote the stoichiometry of the other)
 * Fix `contractModel` for duplicates in opposite directions and for duplicates without gene rule or EC code
 * Fix `sortModel` and `reverseRxns`: the bounds, objective and `rxnDeltaG` follow the direction
+* Return `rev` as a number from `convertToIrrev` when the input is logical, as GECKO supplies it
 * Fix `addTransport` to the source compartment, `replaceMets` with repeated metabolites and `addMets` overwriting supplied charges
 * Fix `setParam` with missing reaction ids and `setExchangeBounds` with bounds beyond the present ones
 * Fix the swapped uptake and secretion tables of `modelSummary`
