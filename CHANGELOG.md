@@ -16,6 +16,9 @@
 * Change `metabolite_mass`: with `mass_strategy` `'grams'` it marks a metabolite whose stoichiometry is in mmol/gDW (was: ignored)
 * Remove `gapFillSwiftCore`, the option `variant` of `gapFillFastLP` and the algorithm `'swiftLP'` of `fillGaps`; use `'fastLP'`
 * Change `randomSampling` with `'randomObjective'`: every sample has its own random stream, so a seed gives other samples than before
+* Stop with a list of the valid names when an option name is misspelled (was: all options were read by position)
+* Change the meaning of an empty selection: `[]` or no argument selects all, an empty cell array or mask selects none, in `addExchangeRxns`, `addTransport`, `copyToComps`, `setExchangeBounds`, `constructEquations`, `convertToIrrev`, `haveFlux`, `getAllowedBounds`, `canExchange`, `getElementalBalance` and `getMinNrFluxes` (was: all)
+* Change the default of `overwrite` in `addRavenToUserPath` to false; other lines of an existing `startup.m` are kept (was: the file was replaced)
 * Refuse decimal commas and missing weights in the tables of `loadFluxData` and `readLipidConfig`
 
 ### Changes
@@ -55,6 +58,8 @@
 * Fix `addTransport` to the source compartment, `replaceMets` with repeated metabolites and `addMets` overwriting supplied charges
 * Fix `setParam` with missing reaction ids and `setExchangeBounds` with bounds beyond the present ones
 * Fix the swapped uptake and secretion tables of `modelSummary`
+* Keep existing boundary metabolites in `closeModel` (was: closing a model twice blocked all exchange)
+* Fix `simplifyModel` with `deleteMinMax` deleting reactions with a trace flux (was: yeast-GEM could not grow afterwards, and the template of `prepINITModel` neither)
 * Fix `removeBadRxns` removing balanced reactions with fractional coefficients
 
 #### Simulation and solvers
@@ -73,7 +78,8 @@
 
 * Fix `parseHPA` for tissues with several samples (was: the levels of the samples were added, so that two high levels became low); this concerns skin, endometrium, stomach and soft tissue
 * Fix ftINIT for merged reactions with a rounding residual (was: the stoichiometry of the merged reaction was lost)
-* Keep the metabolites of the tasks in the model of `ftINIT`
+* Keep the metabolites of the tasks in the model of `ftINIT`, and remove isolated loops with a negative score (was: every loop was kept)
+* Open the exchange reactions while `prepINITModel` and `ftINIT` select reactions, and return the bounds of the template (was: reactions of nutrients outside the medium of the template were removed whatever their score)
 * Accept templates with exchange metabolites in `prepINITModel` (was: all exchange was blocked)
 * Fix `scoreModel` with a row vector as threshold, and refuse a tissue and cell type that do not occur together
 * Fix `fitTasks` for metabolites that are in neither model and for tasks that change bounds
