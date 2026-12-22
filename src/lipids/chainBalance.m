@@ -2,10 +2,11 @@ function [supply, demand] = chainBalance(config, condition)
 % chainBalance  The chains that the chain abundances supply and that the class abundances need.
 %
 % The classes with chains in the biomass need abundance / mean species molar mass species per
-% gDW, each with one chain per acyl position. The chain abundances (g/gDW) divided by the molar
-% mass of the chain supply them. The two agree when both come from one lipidomics dataset; the
-% SLIME model needs them to agree within a few tenths of a percent to grow. slimer warns when
-% they differ by more than 0.5 %. balanceChainAbundance scales the chain abundances to the demand.
+% gDW, each with one chain per R group in the class formula (positions counts unoccupied positions
+% too). The chain abundances (g/gDW) divided by the molar mass of the chain supply them. The two
+% agree when both come from one lipidomics dataset; the SLIME model needs them to agree within a
+% few tenths of a percent to grow. slimer warns when they differ by more than 0.5 %.
+% balanceChainAbundance scales the chain abundances to the demand.
 %
 % Parameters
 % ----------
@@ -42,7 +43,11 @@ for i = 1:numel(config.classes)
     if isnan(value)
         continue;
     end
-    mw = meanSpeciesMass(formulaCounts(cls.formula), labels, fraction);
-    demand = demand + value / (mw / 1000) * cls.positions;
+    counts = formulaCounts(cls.formula);
+    if ~isfield(counts, 'R')
+        continue;
+    end
+    mw = meanSpeciesMass(counts, labels, fraction);
+    demand = demand + value / (mw / 1000) * counts.R;
 end
 end
