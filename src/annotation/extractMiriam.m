@@ -39,50 +39,40 @@ else
     miriamNames=convertCharArray(miriamNames);
 end
 
-%The annotation for all miriam names should be extracted
-if extractAllTypes
-    miriamNames={''};
-    for i=1:numel(modelMiriams)
-        if ~isempty(modelMiriams{i,1})
-            for j=1:numel(modelMiriams{i,1}.name)
-                miriamNames{numel(miriamNames)+1,1}=modelMiriams{i,1}.name{j};
-            end
-        end
-    end
-    miriamNames=sort(unique(miriamNames));
+%List all identifiers, with the entity (row) that each belongs to
+hasMiriam=find(~cellfun(@isempty,modelMiriams(:)));
+names=cell(numel(hasMiriam),1);
+values=cell(numel(hasMiriam),1);
+for i=1:numel(hasMiriam)
+    miriam=modelMiriams{hasMiriam(i)};
+    names{i}=miriam.name(:);
+    values{i}=reshape(miriam.value(1:numel(miriam.name)),[],1);
 end
+row=repelem(hasMiriam(:),cellfun(@numel,names));
+row=row(:); %a single entity gives a row vector
+names=vertcat(cell(0,1),names{:});
+values=vertcat(cell(0,1),values{:});
 
-%Aggregate the final cell array table with extracted miriam information
-miriams=cell(numel(modelMiriams),0);
-for i=1:numel(miriamNames)
-    miriams=[miriams, extractMiriamType(modelMiriams,miriamNames{i})];
+if extractAllTypes
+    miriamNames=unique([{''};names]);
 end
 extractedMiriamNames=miriamNames;
 
-end
-
-function miriams=extractMiriamType(modelMiriams,miriamName)
-%Create an empty cell array for ids vector
-tempMiriams = cell([size(modelMiriams,1) 1]);
-%Obtain the list of relevant miriam ids. Several entries may have
-%several miriam ids, such ids are kept in additional columns
-for i=1:numel(modelMiriams)
-    if (~isempty(modelMiriams{i,1})) && any(strcmp(modelMiriams{i,1}.name,miriamName))
-        for j=1:numel(modelMiriams{i,1}.name)
-            if strcmp(modelMiriams{i,1}.name(j),miriamName)
-                tempMiriams(i,j) = modelMiriams{i,1}.value(j);
-            end
-        end
-    else
-        modelMiriams{i,1} = '';
+%Fill one column per name; an entity can have several identifiers with one name
+[uniqueNames,~,requested]=unique(miriamNames(:));
+[isRequested,column]=ismember(names,uniqueNames);
+isUsed=isRequested & ~cellfun(@isempty,values);
+miriams=repmat({strjoin(cell(1,0),'; ')},numel(modelMiriams),numel(uniqueNames));
+if any(isUsed)
+    values=values(isUsed);
+    [position,order]=sort(sub2ind(size(miriams),row(isUsed),column(isUsed)));
+    values=values(order);
+    first=find([true;diff(position)~=0]);
+    last=[first(2:end)-1;numel(position)];
+    miriams(position(first))=values(first);
+    for i=find(last>first)'
+        miriams{position(first(i))}=strjoin(values(first(i):last(i)),'; ');
     end
 end
-
-%Concatenate multiple ids per miriam name in one column with semicolon as
-%separator
-miriams = cell([size(tempMiriams,1) 1]);
-notEmpty=~cellfun(@isempty,tempMiriams);
-for i=1:size(miriams,1)
-    miriams{i}=strjoin(tempMiriams(i,notEmpty(i,:)),{'; '});
-end
+miriams=miriams(:,requested);
 end

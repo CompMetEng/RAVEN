@@ -18,7 +18,8 @@ function writeExcel(fileName,sheets)
 %       data : cell
 %           cell matrix with the cell values. Supported value types are char
 %           (text), numeric scalar, logical, and empty (written as a blank
-%           cell).
+%           cell). An infinite value is written as the text Inf or -Inf, as
+%           a numeric cell cannot hold it.
 %       header : cell, optional
 %           column captions written as a bold, frozen first row above the
 %           data (default none).
@@ -125,7 +126,7 @@ if hasHeader
     cells=cell(1,numel(header));
     for c=1:numel(header)
         cells{c}=sprintf('<c r="%s1" t="inlineStr" s="1"><is><t xml:space="preserve">%s</t></is></c>', ...
-            colLetter(c),xmlEscape(toText(header{c})));
+            colLetter(c),escapeText(toText(header{c})));
     end
     rows{ri}=['<row r="1">' strjoin(cells,'') '</row>'];
 end
@@ -137,10 +138,11 @@ for r=1:nRows
         v=data{r,c};
         if iscell(v) && ~isempty(v); v=v{1}; end %tolerate {value,list} cells
         if isempty(v); continue; end
+        if isnumeric(v) && isscalar(v) && isinf(v); v=num2str(v); end
         ref=sprintf('%s%d',colLetter(c),rnum);
         if ischar(v) || isstring(v)
             cellStr=sprintf('<c r="%s" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>', ...
-                ref,xmlEscape(char(v)));
+                ref,escapeText(char(v)));
         elseif islogical(v)
             cellStr=sprintf('<c r="%s" t="b" s="%d"><v>%d</v></c>',ref,colStyle(c),v(1));
         elseif isnumeric(v)
@@ -148,7 +150,7 @@ for r=1:nRows
             cellStr=sprintf('<c r="%s" s="%d"><v>%.15g</v></c>',ref,colStyle(c),v);
         else
             cellStr=sprintf('<c r="%s" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>', ...
-                ref,xmlEscape(toText(v)));
+                ref,escapeText(toText(v)));
         end
         m=m+1;
         cells{m}=cellStr;
@@ -191,7 +193,7 @@ function xml=stylesXml(formatCodes)
 numFmts='';
 for i=1:numel(formatCodes)
     numFmts=[numFmts sprintf('<numFmt numFmtId="%d" formatCode="%s"/>', ...
-        163+i,xmlEscape(formatCodes{i}))]; %#ok<AGROW>
+        163+i,escapeText(formatCodes{i}))]; %#ok<AGROW>
 end
 if ~isempty(numFmts)
     numFmts=sprintf('<numFmts count="%d">%s</numFmts>',numel(formatCodes),numFmts);
@@ -227,7 +229,7 @@ function xml=workbookXml(S)
 tags=cell(1,numel(S));
 for k=1:numel(S)
     tags{k}=sprintf('<sheet name="%s" sheetId="%d" r:id="rId%d"/>', ...
-        xmlEscape(S(k).name),k,k);
+        escapeText(S(k).name),k,k);
 end
 xml=['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' ...
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' ...
@@ -279,14 +281,6 @@ fwrite(fid,str,'char');
 fclose(fid);
 end
 
-function s=xmlEscape(s)
-s=strrep(s,'&','&amp;');
-s=strrep(s,'<','&lt;');
-s=strrep(s,'>','&gt;');
-%Strip characters that are illegal in XML 1.0 (keep tab, LF, CR).
-s=regexprep(s,'[\x00-\x08\x0B\x0C\x0E-\x1F]','');
-end
-
 function t=toText(v)
 if ischar(v)
     t=v;
@@ -311,4 +305,9 @@ end
 function name=cleanSheetName(name)
 name=regexprep(name,'[\[\]\*\?/\\:]','');
 if numel(name)>31; name=name(1:31); end
+end
+
+function s=escapeText(s)
+%The text of a cell is written as it is, also if it holds an entity such as &amp;
+s=xmlEscape(strrep(s,'&','&amp;'));
 end

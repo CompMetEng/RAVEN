@@ -687,6 +687,398 @@ classdef tIO < RavenTestCase
             testCase.verifyEqual(raw{2,2},1.5,'AbsTol',1e-9);
         end
 
+
+        function exportModelKeepsSeveralObjectiveReactions(testCase)
+            % All reactions stay in the file, and the objective has one term per
+            % reaction with a coefficient.
+            m = ioSmallModel();
+            m.c = [0; 0; 1; 2];
+            m2 = ioRoundTrip(m, 'xml');
+            testCase.verifyEqual(m2.rxns, m.rxns);
+            testCase.verifyEqual(full(m2.c), m.c);
+            testCase.verifyEqual(full(m2.S), full(m.S));
+        end
+
+        function yamlRoundTripKeepsInfiniteBounds(testCase)
+            m = ioSmallModel();
+            m.ub(2) = Inf; m.lb(3) = -Inf; m.rev(3) = 1;
+            m2 = ioRoundTrip(m, 'yml');
+            testCase.verifyEqual(m2.lb, m.lb);
+            testCase.verifyEqual(m2.ub, m.ub);
+        end
+
+        function parseYAMLReadsSequenceAtIndentOfItsKey(testCase)
+            % The list items may have the same indent as the key, and the keys after
+            % the list are still read.
+            f = writeTempText(sprintf('media:\n- glucose\n- oxygen\nouter:\n  inner:\n  - 1\ngrowth: 0.4\n'), '.yml');
+            testCase.addTeardown(@() delete(f));
+            out = parseYAML(f);
+            testCase.verifyEqual(out.media, {'glucose'; 'oxygen'});
+            testCase.verifyEqual(out.outer.inner, {1});
+            testCase.verifyEqual(out.growth, 0.4);
+        end
+
+        function parseYAMLRefusesLinesItCannotPlace(testCase)
+            % Text that continues on a second line is not supported: it must not
+            % end the document without a message.
+            f = writeTempText(sprintf('text: first\n  second\nafter: 1\n'), '.yml');
+            testCase.addTeardown(@() delete(f));
+            testCase.verifyError(@() parseYAML(f), 'parseYAML:invalidLine');
+        end
+
+        function parseYAMLReadsHashApostropheAndEscapes(testCase)
+            lines = {'source: https://example.org/page#table2', ...
+                'pool: 5''-AMP pool # measured', ...
+                '3''-AMP: 10', ...
+                'single: ''it''''s # text'' # comment', ...
+                'double: "a \"b\" # c"', ...
+                'flow: {name: 5''-AMP, lb: -.inf}', ...
+                'ratio: a:b'};
+            f = writeTempText(strjoin(lines, newline), '.yml');
+            testCase.addTeardown(@() delete(f));
+            out = parseYAML(f);
+            testCase.verifyEqual(out.source, 'https://example.org/page#table2');
+            testCase.verifyEqual(out.pool, '5''-AMP pool');
+            testCase.verifyEqual(out.f_3_AMP, 10);
+            testCase.verifyEqual(out.single, 'it''s # text');
+            testCase.verifyEqual(out.double, 'a "b" # c');
+            testCase.verifyEqual(out.flow.name, '5''-AMP');
+            testCase.verifyEqual(out.flow.lb, -Inf);
+            testCase.verifyEqual(out.ratio, 'a:b');
+        end
+
+        function exportForGitCOBRAtextUsesMetaboliteIds(testCase)
+            m = ioSmallModel();
+            d = tempname; mkdir(d);
+            c = onCleanup(@() rmdir(d, 's'));
+            evalc("exportForGit(m,'path',d,'formats',{'txt'},'subDirs',false,'COBRAtext',true)");
+            lines = strsplit(fileread(fullfile(d, 'model.txt')), newline);
+            fields = strsplit(lines{startsWith(lines, ['R1' char(9)])}, char(9), 'CollapseDelimiters', false);
+            testCase.verifyEqual(regexprep(strtrim(fields{2}), '\s+', ' '), 'a_c -> b_c');
+        end
+
+        function exportForGitWritesTxtOfModelWithoutGenes(testCase)
+            m = rmfield(ioSmallModel(), {'genes','grRules','rxnGeneMat'});
+            d = tempname; mkdir(d);
+            c = onCleanup(@() rmdir(d, 's'));
+            evalc("exportForGit(m,'path',d,'formats',{'txt'},'subDirs',false)");
+            lines = strsplit(strtrim(fileread(fullfile(d, 'model.txt'))), newline);
+            testCase.verifyNumElements(lines, 5);
+        end
+
+        function exportForGitFindsVersionWithoutGitFolder(testCase)
+            % A RAVEN folder without .git, inside a repository that has its own
+            % version.txt: the version is that of RAVEN.
+            d = tempname; mkdir(fullfile(d, '.git'));
+            c = onCleanup(@() rmdir(d, 's'));
+            conversionDir = fullfile(d, 'RAVEN', 'src', 'conversion');
+            mkdir(conversionDir);
+            copyfile(which('ravenCobraWrapper'), conversionDir);
+            fid = fopen(fullfile(d, 'version.txt'), 'w'); fprintf(fid, '9.9.9'); fclose(fid);
+            fid = fopen(fullfile(d, 'RAVEN', 'version.txt'), 'w'); fprintf(fid, '1.2.3\n'); fclose(fid);
+            oldPath = addpath(conversionDir);
+            c2 = onCleanup(@() path(oldPath));
+            m = ioSmallModel();
+            evalc("exportForGit(m,'path',d,'formats',{'txt'},'subDirs',false)");
+            testCase.verifySubstring(fileread(fullfile(d, 'dependencies.txt')), sprintf('RAVEN_toolbox\t1.2.3'));
+        end
+
+        function exportModelKeepsFormulaOfMetaboliteWithInchi(testCase)
+            % The InChI has the formula of the neutral molecule. The formula of the
+            % charged metabolite in the model must be the one in the file, and an
+            % InChI without formula in the model must be written too.
+            m = ioSmallModel();
+            m.metFormulas = {'C10H12N5O13P3'; ''};
+            m.metCharges = [-4; 0];
+            m.inchis = {'1S/C10H16N5O13P3/c11-8-5-9(13-2-12-8)'; '1S/H2O/h1H2'};
+            m2 = ioRoundTrip(m, 'xml');
+            testCase.verifyEqual(m2.metFormulas{1}, 'C10H12N5O13P3');
+            testCase.verifyEqual(m2.metCharges(1), -4);
+            testCase.verifyEqual(m2.inchis, m.inchis);
+        end
+
+        function yamlRoundTripKeepsSubsystemWithColon(testCase)
+            m = ioSmallModel();
+            m.subSystems = {'Exchange'; 'Lipid metabolism: sphingolipids'; 'Glycolysis'; 'Exchange'};
+            m2 = ioRoundTrip(m, 'yml');
+            testCase.verifyEqual(m2.subSystems, m.subSystems);
+        end
+
+        function yamlRoundTripKeepsTextThatNeedsQuotes(testCase)
+            % Line breaks, quotes, backslashes, apostrophes, white space at the
+            % ends, and texts that look like another type.
+            texts = {sprintf('first line\nsecond: line'); 'a "quote" and \n \ backslash'; ''' x''s # 1 '; '1e5'};
+            m = ioSmallModel();
+            m.rxnNotes = texts;
+            m.rxnNames = texts([2 3 4 1]);
+            m2 = ioRoundTrip(m, 'yml');
+            testCase.verifyEqual(m2.rxnNotes, texts);
+            testCase.verifyEqual(m2.rxnNames, m.rxnNames);
+        end
+
+        function sbmlRoundTripKeepsSpecialCharactersInNotes(testCase)
+            m = ioSmallModel();
+            m.rxnReferences = {''; 'Smith & Jones 2010'; ''; ''};
+            m.rxnNotes = {''; 'growth <5% without it, yeast''s "A > B"'; ''; ''};
+            m.annotation.familyName = 'Doe'; m.annotation.givenName = 'J'; m.annotation.email = 'j@example.org';
+            m.annotation.organization = 'Biology & Engineering';
+            m.annotation.note = 'x < 5 & y';
+            m2 = ioRoundTrip(m, 'xml');
+            testCase.verifyEqual(string(m2.rxnReferences), string(m.rxnReferences));
+            testCase.verifyEqual(string(m2.rxnNotes), string(m.rxnNotes));
+            testCase.verifyEqual(m2.annotation.organization, m.annotation.organization);
+            testCase.verifyEqual(m2.annotation.note, m.annotation.note);
+        end
+
+        function yamlRoundTripKeepsCompartmentWithoutName(testCase)
+            m = ioSmallModel();
+            m.mets = {'a_e'; 'a_c'}; m.metNames = {'a'; 'a'};
+            m.comps = {'c'; 'e'}; m.compNames = {'cytosol'; ''}; m.metComps = [2; 1];
+            m2 = ioRoundTrip(m, 'yml');
+            testCase.verifyEqual(m2.comps, m.comps);
+            testCase.verifyEqual(m2.metComps, m.metComps);
+            m2 = ioRoundTrip(rmfield(m, 'compNames'), 'yml');
+            testCase.verifyEqual(m2.compNames, m.comps);
+            testCase.verifyEqual(m2.metComps, m.metComps);
+        end
+
+        function exportModelWritesFileWithoutSubsystems(testCase)
+            % Empty subsystem entries give no group.
+            m = ioSmallModel();
+            for subSystems = {repmat({{}},4,1), {''; 'S1'; ''; ''}}
+                m.subSystems = subSystems{1};
+                f = [tempname '.xml'];
+                evalc('exportModel(m, f);');
+                testCase.assertTrue(isfile(f));
+                txt = fileread(f);
+                delete(f);
+                testCase.verifyEqual(numel(strfind(txt, '<groups:group ')), sum(strcmp(cellfun(@char,m.subSystems,'UniformOutput',false),'S1')));
+            end
+        end
+
+        function exportModelAcceptsAbsentOptionalFields(testCase)
+            % Without compNames and rxnNames, and with a reaction compartment that is
+            % not given (NaN).
+            m = rmfield(ioSmallModel(), {'compNames','rxnNames'});
+            m.rxnComps = [1; NaN; 1; 1];
+            m2 = ioRoundTrip(m, 'xml');
+            testCase.verifyEqual(m2.rxns, m.rxns);
+            testCase.verifyEqual(m2.compNames, m.comps);
+            f = [tempname '.xlsx'];
+            testCase.addTeardown(@() delete(f));
+            m = ioSmallModel();
+            m.rxnComps = [1; NaN; 1; 1]; m.geneComps = [NaN; 1; 1];
+            evalc('exportToExcelFormat(m, f);');
+            sheet = readcell(f, 'Sheet', 'RXNS');
+            comps = sheet(2:end, strcmp(string(sheet(1,:)), 'COMPARTMENT'));
+            testCase.verifyEqual(comps([1 3 4]), {'c'; 'c'; 'c'});
+            testCase.verifyTrue(ismissing(comps{2}));
+        end
+
+        function exportWarnsAboutLostFields(testCase)
+            % One warning names the fields that the format cannot hold; none is
+            % given if these fields are empty.
+            m = ioSmallModel();
+            m.metSmiles = {'C'; ''};
+            m.metNotes = {''; ''};
+            m.unconstrained = [0; 1];
+            xmlFile = [tempname '.xml'];
+            ymlFile = [tempname '.yml'];
+            testCase.addTeardown(@() delete(xmlFile));
+            testCase.addTeardown(@() delete(ymlFile));
+            lastwarn('');
+            evalc('exportModel(m, xmlFile);');
+            [msg, id] = lastwarn;
+            testCase.verifyEqual(id, 'RAVEN:lostFields');
+            testCase.verifySubstring(msg, 'metSmiles');
+            testCase.verifyFalse(contains(msg, 'metNotes'));
+            lastwarn('');
+            evalc('writeYAMLmodel(m, ymlFile);');
+            [msg, id] = lastwarn;
+            testCase.verifyEqual(id, 'RAVEN:lostFields');
+            testCase.verifySubstring(msg, 'unconstrained');
+            testCase.verifyFalse(contains(msg, 'metSmiles'));
+            m.unconstrained = [0; 0];
+            lastwarn('');
+            evalc('writeYAMLmodel(m, ymlFile);');
+            [~, id] = lastwarn;
+            testCase.verifyNotEqual(id, 'RAVEN:lostFields');
+        end
+
+        function yamlRoundTripKeepsDescription(testCase)
+            m = ioSmallModel();
+            m.description = 'A model: with a description';
+            m2 = ioRoundTrip(m, 'yml');
+            testCase.verifyEqual(m2.description, m.description);
+        end
+
+        function importModelReadsMinimisation(testCase)
+            % RAVEN maximises, so a minimised objective gets the opposite sign.
+            txt = ioEdgeCaseSBML(testCase);
+            f = writeTempText(strrep(txt, 'fbc:type="maximize"', 'fbc:type="minimize"'), '.xml');
+            testCase.addTeardown(@() delete(f));
+            evalc('m = importModel(f);');
+            testCase.verifyEqual(full(m.c([find(strcmp(m.rxns,'r1')) find(strcmp(m.rxns,'r2'))])), [-1; -2]);
+        end
+
+        function importModelKeepsInchikeyAndBothLinkForms(testCase)
+            % InChIKeys are ordinary identifiers, http and https links can be mixed
+            % and a link has a slash or a colon after the namespace.
+            links = {'https://identifiers.org/inchikey/CZMRCDWAGMRECN-UGDNZRGBSA-N', ...
+                'http://identifiers.org/kegg.compound/C00089', ...
+                'https://identifiers.org/chebi/CHEBI:17992', ...
+                'https://identifiers.org/slm:000000510'};
+            f = writeTempText(ioAnnotate(ioEdgeCaseSBML(testCase), links), '.xml');
+            testCase.addTeardown(@() delete(f));
+            evalc('m = importModel(f);');
+            miriam = m.metMiriams{strcmp(m.mets, 'm1')};
+            [found, idx] = ismember({'inchikey','kegg.compound','chebi','slm'}, miriam.name);
+            testCase.assertTrue(all(found));
+            testCase.verifyEqual(miriam.value(idx), ...
+                {'CZMRCDWAGMRECN-UGDNZRGBSA-N'; 'C00089'; 'CHEBI:17992'; '000000510'});
+        end
+
+        function importModelReadsTaxonomyAmongOtherLinks(testCase)
+            % The annotation of the model links to several databases, and one link
+            % is not of identifiers.org.
+            txt = ioEdgeCaseSBML(testCase);
+            li = @(x) ['<rdf:li rdf:resource="' x '"/>'];
+            annotation = ['<annotation><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" ' ...
+                'xmlns:bqbiol="http://biomodels.net/biology-qualifiers/"><rdf:Description rdf:about="#edge">' ...
+                '<bqbiol:is><rdf:Bag>' li('https://identifiers.org/bigg.model/iJO1366') li('https://example.org/x') ...
+                li('https://identifiers.org/taxonomy/511145') '</rdf:Bag></bqbiol:is></rdf:Description></rdf:RDF></annotation>'];
+            f = writeTempText(strrep(txt, '<listOfUnitDefinitions>', [annotation '<listOfUnitDefinitions>']), '.xml');
+            testCase.addTeardown(@() delete(f));
+            evalc('m = importModel(f);');
+            testCase.verifyEqual(m.annotation.taxonomy, 'taxonomy/511145');
+        end
+
+        function importModelReadsSubsystemOfNotesAndGroupOnce(testCase)
+            % A reaction with its subsystem in the notes and in a group; the group
+            % also has a member that is not a reaction.
+            txt = ioEdgeCaseSBML(testCase);
+            txt = strrep(txt, 'level="3" version="1" fbc:required="false"', ['level="3" version="1" fbc:required="false" ' ...
+                'xmlns:groups="http://www.sbml.org/sbml/level3/version1/groups/version1" groups:required="false"']);
+            group = ['<groups:listOfGroups><groups:group groups:id="g_sub" groups:kind="partonomy" groups:name="Sucrose metabolism">' ...
+                '<groups:listOfMembers><groups:member groups:idRef="M_m1"/><groups:member groups:idRef="R_r1"/>' ...
+                '<groups:member groups:idRef="R_r2"/></groups:listOfMembers></groups:group></groups:listOfGroups>'];
+            f = writeTempText(strrep(txt, '</model>', [group '</model>']), '.xml');
+            testCase.addTeardown(@() delete(f));
+            evalc('m = importModel(f);');
+            testCase.verifyEqual(sort(reshape(m.subSystems{strcmp(m.rxns,'r1')},[],1)), ...
+                {'Starch and sucrose metabolism'; 'Sucrose metabolism'});
+            testCase.verifyEqual(reshape(m.subSystems{strcmp(m.rxns,'r2')},[],1), {'Sucrose metabolism'});
+        end
+
+        function sbmlRoundTripKeepsShortNamesAndNote(testCase)
+            % The label of a gene without short name is its id: it is not read as a
+            % short name. The note that exportModel adds is not read as a note.
+            m = ioSmallModel();
+            m.genes{1} = 'YAL001C-A';
+            m.grRules = {''; '(YAL001C-A and G2) or G3'; 'YAL001C-A'; ''};
+            m2 = ioRoundTrip(m, 'xml');
+            testCase.verifyEqual(m2.genes, m.genes);
+            testCase.verifyEqual(string(m2.grRules), string(m.grRules));
+            testCase.verifyFalse(isfield(m2, 'geneShortNames'));
+            testCase.verifyFalse(isfield(m2, 'annotation'));
+            m.geneShortNames = {''; 'ABC1'; ''};
+            m2 = ioRoundTrip(m, 'xml');
+            testCase.verifyEqual(m2.geneShortNames, m.geneShortNames);
+        end
+
+        function readYAMLmodelKeepsKcatPerReaction(testCase)
+            % One ec reaction catalysed by a complex of two enzymes.
+            m = ioSmallModel();
+            m.ec = struct('geckoLight',false,'rxns',{{'R1'}},'kcat',10,'source',{{'brenda'}}, ...
+                'notes',{{''}},'eccodes',{{'1.1.1.1'}},'genes',{{'G1';'G2'}},'enzymes',{{'P1';'P2'}}, ...
+                'mw',[50000;40000],'sequence',{{'MA';'MC'}},'concs',[NaN;NaN],'rxnEnzMat',[1 1]);
+            m2 = ioRoundTrip(m, 'yml');
+            testCase.verifyEqual(m2.ec.kcat, 10);
+            testCase.verifyEqual(full(m2.ec.rxnEnzMat), [1 1]);
+            testCase.verifyEqual(m2.ec.eccodes, {'1.1.1.1'});
+        end
+
+        function readYAMLmodelSkipsNotesAndAnnotationOfCobrapyModel(testCase)
+            % cobrapy writes notes and annotation of the model after the
+            % compartments, and notes of genes.
+            m = ioSmallModel();
+            f = [tempname '.yml'];
+            evalc('writeYAMLmodel(m, f);');
+            txt = fileread(f);
+            delete(f);
+            txt = strrep(txt, sprintf('    - id: G1\n'), sprintf('    - id: G1\n    - notes: !!omap\n      - name: other\n'));
+            txt = [txt sprintf(['- notes: !!omap\n  - curator: someone\n- annotation: !!omap\n' ...
+                '  - taxonomy: ''511145''\n- version: ''1.2''\n'])];
+            f = writeTempText(txt, '.yml');
+            testCase.addTeardown(@() delete(f));
+            evalc('m2 = readYAMLmodel(f);');
+            testCase.verifyEqual(m2.comps, m.comps);
+            testCase.verifyEqual(m2.genes, m.genes);
+            testCase.verifyFalse(isfield(m2, 'geneShortNames'));
+            testCase.verifyEqual(m2.version, '1.2');
+        end
+
+        function readYAMLmodelFillsMissingBounds(testCase)
+            % A reaction without a bound gets the lowest or highest one of the
+            % model, at any position.
+            m = ioSmallModel();
+            m.lb = [-10; 0; 0; 0]; m.rev(1) = 1;
+            f = [tempname '.yml'];
+            evalc('writeYAMLmodel(m, f);');
+            lines = splitlines(fileread(f));
+            delete(f);
+            isLB = find(startsWith(lines, '    - lower_bound:'));
+            isUB = find(startsWith(lines, '    - upper_bound:'));
+            lines([isLB([2 4]); isUB(1)]) = [];
+            f = writeTempText(strjoin(lines, newline), '.yml');
+            testCase.addTeardown(@() delete(f));
+            evalc('m2 = readYAMLmodel(f);');
+            testCase.verifyEqual(m2.lb, [-10; -10; 0; -10]);
+            testCase.verifyEqual(m2.ub, 1000*ones(4,1));
+        end
+
+        function writeExcelWritesInfinityAsText(testCase)
+            f = [tempname '.xlsx']; d = tempname;
+            testCase.addTeardown(@() delete(f));
+            testCase.addTeardown(@() rmdir(d, 's'));
+            s.name = 'A "quoted" name'; s.data = {Inf, -Inf, 2.5};
+            writeExcel(f, s);
+            unzip(f, d);
+            xml = fileread(fullfile(d, 'xl', 'worksheets', 'sheet1.xml'));
+            testCase.verifyEqual(regexp(xml, '<v>([^<]*)</v>', 'tokens'), {{'2.5'}});
+            raw = readcell(f);
+            testCase.verifyEqual(string(raw(1:2)), ["Inf" "-Inf"]);
+            testCase.verifyEqual(sheetnames(f), "A ""quoted"" name");
+        end
+
+        function exportToExcelFormatWritesFormulaOfMetaboliteWithInchi(testCase)
+            m = ioSmallModel();
+            m.metFormulas = {'H2O'; 'CO2'};
+            m.inchis = {'1S/H2O/h1H2'; ''};
+            f = [tempname '.xlsx'];
+            testCase.addTeardown(@() delete(f));
+            evalc('exportToExcelFormat(m, f);');
+            sheet = readcell(f, 'Sheet', 'METS');
+            testCase.verifyEqual(sheet(2:3, strcmp(string(sheet(1,:)), 'COMPOSITION')), {'H2O'; 'CO2'});
+        end
+
+        function checkFileExistenceReadsHomeFolder(testCase)
+            % MATLAB opens a path that starts with ~/, so the RAVEN functions do too.
+            testCase.assumeFalse(ispc, 'The notation ~/ is for Linux and macOS');
+            f = writeTempText('x', '.txt');
+            testCase.addTeardown(@() delete(f));
+            p = ['~/' repmat('../',1,20) f(2:end)];
+            testCase.assumeTrue(isfile(p));
+            testCase.verifyTrue(isfile(checkFileExistence(p, 1)));
+            testCase.verifyEqual(checkFileExistence('~/new.xml', 1, true, false), [getenv('HOME') '/new.xml']);
+        end
+
+        function writeExcelKeepsTextWithEntities(testCase)
+            f = [tempname '.xlsx']; testCase.addTeardown(@() delete(f));
+            texts = {'R&amp;D'; 'a & b <c>'};
+            writeExcel(f, struct('name','S','header',{{'text'}},'data',{texts}));
+            testCase.verifyEqual(readcell(f, 'Sheet', 'S', 'Range', 'A2:A3'), texts);
+        end
     end
 
     methods (Access = private)
@@ -707,4 +1099,53 @@ classdef tIO < RavenTestCase
             m.ec.rxnEnzMat = [1 2; 0 0; 0 1];
         end
     end
+end
+
+function m=ioSmallModel()
+% a -> b by two reactions, with one exchange reaction per metabolite
+m.id='small'; m.name='small model';
+m.rxns={'EX_a';'R1';'R2';'EX_b'};
+m.rxnNames={'a exchange';'conversion one';'conversion two';'b exchange'};
+m.mets={'a_c';'b_c'}; m.metNames={'a';'b'}; m.metComps=[1;1];
+m.S=sparse([1 -1 -1 0;0 1 1 -1]);
+m.lb=zeros(4,1); m.ub=1000*ones(4,1); m.rev=zeros(4,1);
+m.c=[0;0;0;1]; m.b=zeros(2,1);
+m.comps={'c'}; m.compNames={'cytosol'};
+m.genes={'G1';'G2';'G3'};
+m.grRules={'';'(G1 and G2) or G3';'G1';''};
+m.rxnGeneMat=sparse([0 0 0;1 1 1;1 0 0;0 0 0]);
+end
+
+function m2=ioRoundTrip(m,format)
+% Write a model to a temporary file and read it back.
+f=[tempname '.' format];
+cleanup=onCleanup(@() delete(f));
+if strcmp(format,'yml')
+    evalc('writeYAMLmodel(m,f);');
+    evalc('m2=readYAMLmodel(f);');
+else
+    evalc('exportModel(m,f);');
+    evalc('m2=importModel(f);');
+end
+end
+
+function f=writeTempText(text,extension)
+f=[tempname extension];
+fid=fopen(f,'w');
+fwrite(fid,text);
+fclose(fid);
+end
+
+function txt=ioEdgeCaseSBML(testCase)
+txt=fileread(fullfile(testCase.ravenRoot,'tests','function_tests','test_data','importModelEdgeCases.xml'));
+end
+
+function txt=ioAnnotate(txt,links)
+% Give the first species an annotation with links.
+old='fbc:chemicalFormula="C12H22O11" fbc:charge="0"/>';
+links=strcat('<rdf:li rdf:resource="',links,'"/>');
+new=[old(1:end-2) '><annotation><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" ' ...
+    'xmlns:bqbiol="http://biomodels.net/biology-qualifiers/"><rdf:Description rdf:about="#M_m1"><bqbiol:is>' ...
+    '<rdf:Bag>' links{:} '</rdf:Bag></bqbiol:is></rdf:Description></rdf:RDF></annotation></species>'];
+txt=strrep(txt,old,new);
 end

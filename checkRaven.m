@@ -139,7 +139,8 @@ fprintf([computer('arch'),'\n'])
 
 fprintf(myStr(' > Set RAVEN in MATLAB path',40))
 subpath=regexp(genpath(ravenDir),pathsep,'split'); %List all subdirectories
-pathsToKeep=cellfun(@(x) ~contains(x,'.git'),subpath) & cellfun(@(x) ~contains(x,'doc'),subpath);
+relativePath=strrep(subpath,ravenDir,''); %the folder that holds RAVEN can have any name
+pathsToKeep=~contains(relativePath,{'.git','doc'});
 try
     addpath(strjoin(subpath(pathsToKeep),pathsep));
     fprintf('Pass\n');

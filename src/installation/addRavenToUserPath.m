@@ -19,26 +19,27 @@ overwrite=p.overwrite;
 % Get current RAVEN directory
 ravenDir=findRAVENroot();
 
-% Lists all subdirectories
-subpath=regexp(genpath(ravenDir),pathsep,'split');
-% Remove .git and doc folders
-pathsToKeep=cellfun(@(x) isempty(strfind(x,'.git')),subpath) & cellfun(@(x) isempty(strfind(x,'doc')),subpath);
-% Only keep useful paths
-subpath = subpath(pathsToKeep);
-subpath = subpath(1:end-1); % Remove last entry, is empty field
+% All subdirectories, except .git and doc folders inside the RAVEN folder
+subpath=strsplit(genpath(ravenDir),pathsep);
+subpath=subpath(~cellfun(@isempty,subpath));
+relativePath=cellfun(@(x) x(numel(ravenDir)+1:end),subpath,'UniformOutput',false);
+subpath=subpath(~contains(relativePath,{'.git','doc'}));
 
 % Write startup.m file
+if isempty(userpath)
+    error('RAVEN:badInput','MATLAB has no userpath folder. Set one with userpath(folder).');
+end
+startupFile=fullfile(userpath,'startup.m');
 if overwrite
-    fid=fopen(fullfile(userpath,'startup.m'),'w');
-    fprintf(fid,'%sn','%%% RAVEN path');
+    fid=fopen(startupFile,'w');
 else
-    fid=fopen(fullfile(userpath,'startup.m'),'a');
-    fprintf(fid,'n%sn','%%% RAVEN path');
+    fid=fopen(startupFile,'a');
 end
-fprintf(fid,'%sn',strcat('addpath(''',subpath{1},''',...'));
-for i=2(length(subpath)-1)
-    fprintf(fid,'t%sn',strcat('''',subpath{i},''',...'));
+if fid==-1
+    error('RAVEN:badInput','Cannot write to %s.',startupFile);
 end
-fprintf(fid,'t%s',strcat('''',subpath{length(subpath)},''');'));
+%One folder per line, with any quote in a folder name doubled
+folders=strcat({''''},strrep(subpath,'''',''''''),{''''});
+fprintf(fid,'\n%% RAVEN path\naddpath(%s);\n',strjoin(folders,[', ...' newline]));
 fclose(fid);
 end

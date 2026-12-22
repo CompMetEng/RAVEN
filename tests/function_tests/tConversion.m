@@ -84,5 +84,111 @@ classdef tConversion < RavenTestCase
             testCase.verifyEqual(fieldnames(m3), fieldnames(m2));
         end
 
+
+        function ravenCobraWrapperRoundTripKeepsGrRules(testCase)
+            % A rule with a complex and an isozyme keeps its brackets, and a gene
+            % in brackets is found.
+            m = conversionSmallModel();
+            m.grRules{3} = '(G1)';
+            evalc('cobra = ravenCobraWrapper(m);');
+            testCase.verifyEqual(string(cobra.rules), [""; "(x(1) & x(2)) | x(3)"; "(x(1))"; ""]);
+            evalc('back = ravenCobraWrapper(cobra);');
+            testCase.verifyEqual(string(back.grRules), [""; "(G1 and G2) or G3"; "G1"; ""]);
+        end
+
+        function ravenCobraWrapperReadsCobraRuleForms(testCase)
+            % Outer brackets, spaces and gene numbers that start with each other.
+            evalc('cobra = ravenCobraWrapper(conversionSmallModel());');
+            cobra.genes = strcat('g', string(1:12)');
+            cobra.genes = cellstr(cobra.genes);
+            cobra.rules = {''; '( x(1) & x(12) ) | ( x(2) & x(3) )'; '( x(1) | x(2) )'; 'x(12)'};
+            cobra.rxnGeneMat = sparse(4, 12);
+            evalc('back = ravenCobraWrapper(cobra);');
+            testCase.verifyEqual(string(back.grRules), [""; "(g1 and g12) or (g2 and g3)"; "g1 or g2"; "g12"]);
+        end
+
+        function ravenCobraWrapperRemovesEcPrefix(testCase)
+            evalc('cobra = ravenCobraWrapper(conversionSmallModel());');
+            cobra.rxnECNumbers = {''; 'EC:1.1.1.1'; 'EC 1.1.1.2;EC:1.1.1.3'; '1.1.1.4'};
+            evalc('back = ravenCobraWrapper(cobra);');
+            testCase.verifyEqual(string(back.eccodes), [""; "1.1.1.1"; "1.1.1.2;1.1.1.3"; "1.1.1.4"]);
+        end
+
+        function ravenCobraWrapperKeepsSeveralIdentifiers(testCase)
+            m = conversionSmallModel();
+            m.metMiriams = {struct('name',{{'chebi';'kegg.compound';'kegg.compound';'kegg.glycan'}}, ...
+                'value',{{'CHEBI:4167';'C00031';'C00221';'G10545'}}); []};
+            m.rxnMiriams = cell(4,1);
+            m.rxnMiriams{2} = struct('name',{{'pubmed'}},'value',{{'123'}});
+            m.rxnReferences = {'Smith 2010; Jones 2011'; 'Doe 2012'; ''; ''};
+            evalc('cobra = ravenCobraWrapper(m);');
+            evalc('back = ravenCobraWrapper(cobra);');
+            [~, order] = sort(back.metMiriams{1}.value);
+            testCase.verifyEqual(back.metMiriams{1}.value(order), {'C00031';'C00221';'CHEBI:4167';'G10545'});
+            testCase.verifyEqual(back.metMiriams{1}.name(order), {'kegg.compound';'kegg.compound';'chebi';'kegg.glycan'});
+            testCase.verifyEmpty(back.metMiriams{2});
+            testCase.verifyEqual(string(back.rxnReferences), string(m.rxnReferences));
+            testCase.verifyEqual(back.rxnMiriams{2}.value, {'123'});
+        end
+
+        function ravenCobraWrapperConvertsLimitsAndDirection(testCase)
+            % b with csense are the two columns of b in RAVEN, and a minimised
+            % objective gets the opposite sign.
+            m = conversionSmallModel();
+            evalc('cobra = ravenCobraWrapper(m);');
+            testCase.verifyEqual(cobra.osenseStr, 'max');
+            cobra.osenseStr = 'min';
+            cobra.b = [2; 1];
+            cobra.csense = ['G'; 'L'];
+            evalc('back = ravenCobraWrapper(cobra);');
+            testCase.verifyEqual(back.b, [2 Inf; -Inf 1]);
+            testCase.verifyEqual(full(back.c), [0; 0; 0; -1]);
+            evalc('again = ravenCobraWrapper(back);');
+            testCase.verifyEqual(again.b, cobra.b);
+            testCase.verifyEqual(again.csense, cobra.csense);
+            back.b = [0 5; 0 0];
+            testCase.verifyError(@() ravenCobraWrapper(back), 'RAVEN:badInput');
+        end
+
+        function ravenCobraWrapperReadsMinimalCobraStructure(testCase)
+            % metNames, compNames, modelID and modelName are optional in COBRA. The
+            % result can be written, which needs an id and a name.
+            evalc('cobra = ravenCobraWrapper(conversionSmallModel());');
+            cobra = rmfield(cobra, {'metNames','compNames','modelID','modelName'});
+            f = [tempname '.yml'];
+            testCase.addTeardown(@() delete(f));
+            evalc('writeYAMLmodel(cobra, f);');
+            evalc('m = readYAMLmodel(f);');
+            testCase.verifyEqual(m.metNames, m.mets);
+            testCase.verifyEqual(m.id, 'blankID');
+            testCase.verifyEqual(m.name, 'blankName');
+        end
+
+        function ravenCobraWrapperHandlesNamesAndInchisLiterally(testCase)
+            % A compartment name with brackets is removed from the metabolite names,
+            % and an InChI that has its prefix does not get a second one.
+            m = conversionSmallModel();
+            m.compNames = {'Golgi (cis)'};
+            m.inchis = {'InChI=1S/H2O/h1H2'; '1S/CO2/c2-1-3'};
+            evalc('cobra = ravenCobraWrapper(m);');
+            testCase.verifyEqual(cobra.metInChIString, {'InChI=1S/H2O/h1H2'; 'InChI=1S/CO2/c2-1-3'});
+            evalc('back = ravenCobraWrapper(cobra);');
+            testCase.verifyEqual(back.metNames, m.metNames);
+        end
     end
+end
+
+function m=conversionSmallModel()
+% a -> b by two reactions, with one exchange reaction per metabolite
+m.id='small'; m.name='small model';
+m.rxns={'EX_a';'R1';'R2';'EX_b'};
+m.rxnNames={'a exchange';'conversion one';'conversion two';'b exchange'};
+m.mets={'a_c';'b_c'}; m.metNames={'a';'b'}; m.metComps=[1;1];
+m.S=sparse([1 -1 -1 0;0 1 1 -1]);
+m.lb=zeros(4,1); m.ub=1000*ones(4,1); m.rev=zeros(4,1);
+m.c=[0;0;0;1]; m.b=zeros(2,1);
+m.comps={'c'}; m.compNames={'cytosol'};
+m.genes={'G1';'G2';'G3'};
+m.grRules={'';'(G1 and G2) or G3';'G1';''};
+m.rxnGeneMat=sparse([0 0 0;1 1 1;1 0 0;0 0 0]);
 end
