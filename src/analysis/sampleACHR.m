@@ -39,7 +39,7 @@ function solutions = sampleACHR(model, nSamples, thinning, warmup, seed)
 % randomSampling, sampleCHRR, sampleWarmupPoints
 
 if nargin < 2 || isempty(nSamples); nSamples = 1000; end
-if nargin < 3 || isempty(thinning); thinning = 100;  end
+if nargin < 3 || isempty(thinning); thinning = 1000; end
 if nargin < 4 || isempty(warmup);   warmup = sampleWarmupPoints(model); end
 if nargin < 5;                      seed = [];        end
 if ~isempty(seed)

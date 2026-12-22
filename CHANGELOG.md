@@ -23,10 +23,12 @@
 * Refuse decimal commas and missing weights in the tables of `loadFluxData` and `readLipidConfig`
 * Change the default `minScoreRatioG` of `getKEGGModelForOrganism` to 1, so that a gene keeps its best KO (was: 0.9)
 * Compare expression with 1 TPM in `ftINIT` and `scoreModel` when `threshold` is not given, the standard for ftINIT (was: the mean of each gene over all samples); `getINITModel` keeps the mean
+* Use the order of `models` in `getModelFromHomology` when `preferredOrder` is not given, so that a gene gives reactions from one template; `'preferredOrder','all'` combines all templates (was: the default)
 
 ### Changes
 
 * New: `sampleCRHMC` and the method `'crhmc'` of `randomSampling` sample the flux space with CRHMC (#47)
+* Change the default `thinning` of `sampleACHR` to 1000 (was: 100) and `maxTime` of `sampleCRHMC` to 8 hours (was: 1 hour)
 * New: `downloadPolytopeSolver` fetches the compiled solver of `sampleCRHMC` from toolbox-assets (#47)
 * Add the option `verifyEnds` and the output `nSolved` to `getAllowedBounds` (#47)
 * Assign SBO:0000243 (Gene) to genes in `assignSBOterms` (#34)

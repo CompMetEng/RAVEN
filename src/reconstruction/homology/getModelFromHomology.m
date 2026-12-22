@@ -22,9 +22,10 @@ function [draftModel, hitGenes]=getModelFromHomology(models,blastStructure,...
 % --------------------
 % preferredOrder : cell
 %     the order in which reactions are added from the models, as a cell array
-%     of model IDs. If not supplied, reactions are included from all models,
-%     otherwise one gene results in reactions from one model only
-%     (default {}). A gene of a later model that maps to a new gene which an
+%     of model IDs. One gene results in reactions from one model only (default
+%     {}, the order of "models", so the closest organism should come first).
+%     'all' includes the reactions of all models, with a copy of a reaction
+%     from each model that has it (the default in earlier versions). A gene of a later model that maps to a new gene which an
 %     earlier model already maps loses its mappings and counts as a subunit
 %     without an ortholog, so complexPolicy decides what happens to it. For
 %     the rule (a and b) or x with a taken by an earlier model, "flag" gives
@@ -153,7 +154,9 @@ end
 keepGeneFree=p.keepGeneFree;
 preserveNotes=p.preserveNotes;
 preferredOrder=p.preferredOrder;
-if isempty(preferredOrder)
+%'all' combines the reactions of all models without an order
+combineAll=(ischar(preferredOrder) || (isstring(preferredOrder) && isscalar(preferredOrder))) && strcmpi(preferredOrder,'all');
+if combineAll || isempty(preferredOrder)
     preferredOrder=[];
 else
     preferredOrder=convertCharArray(preferredOrder);
@@ -222,6 +225,9 @@ for i=1:numel(blastStructure)
 end
 
 %A reaction can only be ordered if its model is in preferredOrder
+if isempty(preferredOrder) && ~combineAll
+    preferredOrder=modelNames;
+end
 if ~isempty(preferredOrder)
     notOrdered=setdiff(modelNames,preferredOrder,'stable');
     if ~isempty(notOrdered)

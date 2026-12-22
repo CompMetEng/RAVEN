@@ -70,7 +70,7 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 %     seed gives the same samples only with the same solver files (see the
 %     README of the package).
 % maxTime : double
-%     longest run time of the sampler in seconds (default 3600). If the
+%     longest run time of the sampler in seconds (default 28800, 8 hours). If the
 %     effective sample size has not reached nSamples by then, the samples drawn
 %     so far are returned with a warning.
 % nWorkers : double
@@ -222,7 +222,7 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % --------
 % randomSampling, sampleCHRR, sampleACHR, getAllowedBounds, downloadPolytopeSolver
 
-p = parseRAVENargs(varargin, {'nSamples',1000; 'seed',[]; 'maxTime',3600; 'nWorkers',1; ...
+p = parseRAVENargs(varargin, {'nSamples',1000; 'seed',[]; 'maxTime',28800; 'nWorkers',1; ...
     'minFluxWidth',1e-6; 'fluxBounds',[]; 'solverThreshold',1e-1; 'solverBuild','auto'; ...
     'threads',[]; 'maxStep',Inf; 'runParallel',true; 'fallback',true; 'testInject',{}});
 nSamples = p.nSamples;
@@ -230,7 +230,7 @@ seed = p.seed;
 maxTime = p.maxTime;
 nWorkers = p.nWorkers;
 if isempty(nSamples); nSamples = 1000; end
-if isempty(maxTime); maxTime = 3600; end
+if isempty(maxTime); maxTime = 28800; end
 if isempty(nWorkers); nWorkers = 1; end
 if ~isRealScalar(nSamples) || ~isfinite(nSamples) || nSamples < 1 || nSamples ~= floor(nSamples)
     error('RAVEN:badInput', 'sampleCRHMC: nSamples must be a positive integer.');
