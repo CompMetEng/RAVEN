@@ -54,7 +54,9 @@ for i=1:numel(model.comps)
 end
 
 if isfield(model,'eccodes')
-    fprintf(['EC-numbers\t\t\t' num2str(numel(unique(model.eccodes))) '\n']);
+    ecCodes=strtrim(strsplit(strjoin(model.eccodes(:)',';'),';'));
+    ecCodes=unique(ecCodes(~cellfun(@isempty,ecCodes)));
+    fprintf(['EC-numbers\t\t\t' num2str(numel(ecCodes)) '\n']);
 end
 
 %Print information about genes
@@ -139,8 +141,13 @@ if printModelIssues==true
         fprintf(errorText);
     end
     
-    %Ignore non-used metabolites
-    deletedMetabolites=setdiff(deletedMetabolites,model.mets(notPresent));
+    %Ignore non-used metabolites and boundary metabolites, which simplifyModel
+    %deletes as well
+    ignoredMets=notPresent;
+    if isfield(model,'unconstrained')
+        ignoredMets=[ignoredMets;find(model.unconstrained~=0)];
+    end
+    deletedMetabolites=setdiff(deletedMetabolites,model.mets(ignoredMets));
     %Must map to indexes in order to print names
     deletedMetabolites=find(ismember(model.mets,deletedMetabolites));
     if ~isempty(deletedMetabolites)
