@@ -76,6 +76,7 @@
 * Fix `reporterMetabolites` for P-values of 0, `analyzeSampling` for fluxes that change direction, `traceFluxPath` in cycles and `getAllSubGraphs`
 * Fix `runPhenotypePhasePlane` and `runRobustnessAnalysis` with an objective of several reactions
 * Speed up `findGeneDeletions` (yeast-GEM: 127 s to 4 s), `haveFlux` (Human-GEM: 147 s to 8 s) and `checkProduction` (yeast-GEM: 160 s to 6 s)
+* Fix `runDynamicFBA` without reactions to plot (was: an error after the calculation)
 
 #### INIT, tasks and gap-filling
 
