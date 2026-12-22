@@ -36,9 +36,14 @@
 %     - levels : GENESxTISSUES array with the expression level for each gene in
 %       each tissue and cell type. NaN marks a gene that was not measured.
 %     - threshold : a single value or a vector of gene expression thresholds,
-%       above which genes are considered to be "expressed". If omitted, the
-%       mean expression level of each gene across all tissues in transcrData
-%       is used as the threshold.
+%       above which genes are considered to be "expressed" (default 1, for
+%       levels in TPM). This default has changed in RAVEN 3, to follow what
+%       has been the standard for ftINIT: the code of the ftINIT publication
+%       and the Human-GEM guide use 1 TPM. RAVEN 2 used the mean level of
+%       each gene across all tissues in transcrData, so that a model
+%       depended on the other samples in the data. That reference is set with
+%       transcrData.threshold = mean(transcrData.levels,2,'omitnan').
+%       Levels in another unit need another threshold.
 % metabolomicsData : cell
 %     cell array with metabolite names that the model should produce (default
 %     []).
