@@ -93,6 +93,12 @@ line_value = regexprep(line_value, '[^":]+: (.+)$','$1');
 % existing anchored logic below already handles both without further
 % changes.
 line_value = regexprep(line_value, '^ {4,}- ','');
+% A quoted list item is text as a whole, also with ": " in it.
+isQuotedItem = ~cellfun('isempty', regexp(line_raw, '^ {4,}- (["'']).*\1$', 'once'));
+if any(isQuotedItem)
+    line_key(isQuotedItem) = "";
+    line_value(isQuotedItem) = regexprep(line_raw(isQuotedItem), '^ +- ', '');
+end
 % Strips wrapping quotes, either style, but only a matching pair anchored
 % at both ends of the value --- not every quote character in it. Some
 % writers single-quote anything YAML requires quoting (a value that would
@@ -105,19 +111,16 @@ line_value = regexprep(line_value, '^ {4,}- ','');
 wasSingleQuoted = ~cellfun('isempty', regexp(line_value, '^''.*''$', 'once'));
 wasDoubleQuoted = ~cellfun('isempty', regexp(line_value, '^".*"$', 'once'));
 line_value = regexprep(line_value, '^(["''])(.*)\1$','$2');
-% Undo each quote style's own escaping so the reader recovers the exact
-% original text: single-quoted YAML doubles a literal apostrophe ('' -> ');
-% double-quoted YAML backslash-escapes a literal backslash and double quote
-% (\\ -> \, \" -> "). The backslash pass goes through a sentinel character
-% first so an escaped backslash immediately followed by an escaped quote
-% (\\\" in the file, a literal \" in the value) round-trips correctly
-% instead of the second pass misreading the first's output.
-line_value(wasSingleQuoted) = strrep(line_value(wasSingleQuoted), '''''', '''');
-line_value(wasDoubleQuoted) = strrep(line_value(wasDoubleQuoted), '\\', char(1));
-line_value(wasDoubleQuoted) = strrep(line_value(wasDoubleQuoted), '\"', '"');
-line_value(wasDoubleQuoted) = strrep(line_value(wasDoubleQuoted), char(1), '\');
+line_value(wasSingleQuoted) = unescapeYAML(line_value(wasSingleQuoted), '''');
+line_value(wasDoubleQuoted) = unescapeYAML(line_value(wasDoubleQuoted), '"');
 line_value(strcmp(line_value,'''''')) = {''};
 line_value(strcmp(line_value,line_raw)) = {''};
+% Number of leading spaces. The lines are read one by one below, which is
+% faster from cell arrays than from string arrays.
+indent = strlength(line_raw) - strlength(strip(line_raw,'left',' '));
+line_raw = cellstr(line_raw);
+line_key = cellstr(line_key);
+line_value = cellstr(line_value);
 
 modelFields =   {'id',char();...
                'name',char();...
@@ -244,7 +247,7 @@ for i=1:numel(line_key)
             % header is matched fresh on the next iteration regardless of
             % what `section` is left as.
             continue
-        case '- compartments: !!omap'
+        case {'- compartments: !!omap', '- compartments:'}
             section = 5;
             if verbose
                 fprintf('\t%d\n', section);
@@ -271,7 +274,7 @@ for i=1:numel(line_key)
     % at the top level with no metaData section. RAVEN's own writer
     % normally puts them inside metaData, but we accept both layouts so a
     % YAML file using the top-level convention can be ingested directly.
-    if isempty(regexp(tline_raw, '^ {2,}', 'once'))
+    if indent(i) < 2
         switch tline_key
             case 'id'
                 if isempty(model.id), model.id = tline_value; end
@@ -289,6 +292,16 @@ for i=1:numel(line_key)
                     model.ec.geckoLight = true;
                 end
                 continue
+        end
+        % Any other root key, such as the notes and annotation of the model
+        % that cobrapy writes, ends the section. Its content is skipped.
+        if startsWith(tline_raw,'- ')
+            if any(strcmp(tline_key,{'metaData','metabolites','reactions','genes','ec-rxns','ec-enzymes'})) ...
+                    && ~strcmp(tline_value,'[]')
+                error('RAVEN:badInput','%s',['Unknown entry in yaml file: ' tline_raw])
+            end
+            section = 0;
+            continue
         end
     end
 
@@ -349,8 +362,8 @@ for i=1:numel(line_key)
     if section == 2
         % The lines of a notes map are indented below the entry's own
         % fields; their keys are not entry fields, whatever their name.
-        if strcmp(readList, 'notes') && ~isempty(regexp(tline_raw, '^ {6,}', 'once'))
-            model = appendNote(model, 'metNotes', tline_raw, tline_key, tline_value, pos);
+        if strcmp(readList, 'notes') && indent(i) > noteIndent
+            model = appendNote(model, 'metNotes', tline_key, tline_value, pos);
             continue
         end
         switch tline_key
@@ -375,6 +388,7 @@ for i=1:numel(line_key)
                 % raven-toolbox write them) is read into the note text.
                 if isempty(tline_value) || strcmp(tline_value, '!!omap')
                     readList = 'notes';
+                    noteIndent = indent(i);
                 else
                     model = readFieldValue(model, 'metNotes', tline_value, pos);
                     readList=''; miriamKey='';
@@ -436,8 +450,8 @@ for i=1:numel(line_key)
     if section == 3
         % The lines of a notes map are indented below the entry's own
         % fields; their keys are not entry fields, whatever their name.
-        if strcmp(readList, 'notes') && ~isempty(regexp(tline_raw, '^ {6,}', 'once'))
-            model = appendNote(model, 'rxnNotes', tline_raw, tline_key, tline_value, pos);
+        if strcmp(readList, 'notes') && indent(i) > noteIndent
+            model = appendNote(model, 'rxnNotes', tline_key, tline_value, pos);
             continue
         end
         switch tline_key
@@ -466,6 +480,7 @@ for i=1:numel(line_key)
                 % backward-compatible reads.
                 if isempty(tline_value) || strcmp(tline_value, '!!omap')
                     readList = 'notes';
+                    noteIndent = indent(i);
                 else
                     model = readFieldValue(model, 'rxnNotes', tline_value, pos);
                     readList=''; miriamKey='';
@@ -559,6 +574,10 @@ for i=1:numel(line_key)
 
     % import genes:
     if section == 4
+        % The model has no field for the notes that cobrapy writes for genes.
+        if strcmp(readList, 'notes') && indent(i) > noteIndent
+            continue
+        end
         switch tline_key
             case 'id'
                 pos = pos + 1;
@@ -569,6 +588,9 @@ for i=1:numel(line_key)
                 model = readFieldValue(model, 'geneShortNames', tline_value, pos);
             case 'protein'
                 model = readFieldValue(model, 'proteins', tline_value, pos);
+            case 'notes'
+                readList = 'notes';
+                noteIndent = indent(i);
             case 'annotation'
                 readList = 'annotation';
             otherwise
@@ -590,7 +612,7 @@ for i=1:numel(line_key)
                 % Annotation entries are indented deeper than the
                 % compartment they belong to, so anything at compartment
                 % level ends the annotation and starts a new compartment.
-                if strcmp(readList,'annotation') && ~isempty(regexp(tline_raw,'^ {6,}','once'))
+                if strcmp(readList,'annotation') && indent(i) >= 6
                     [compMiriams, miriamKey, compMirNo] = gatherAnnotation(pos,compMiriams,tline_key,tline_value,miriamKey,compMirNo);
                 else
                     pos = pos + 1;
@@ -661,53 +683,21 @@ for i=1:numel(line_key)
     end
 end
 
-%Parse annotations
-if ~isempty(metMiriams)
-    locs = cell2mat(metMiriams(:,1));
-    for i=unique(locs)'
-        model.metMiriams{i,1}.name=metMiriams(locs==i,2);
-        model.metMiriams{i,1}.value=metMiriams(locs==i,3);
-    end
+%Combine the entries of each metabolite, reaction, gene and compartment
+model.metMiriams = combineMiriams(metMiriams);
+model.rxnMiriams = combineMiriams(rxnMiriams);
+model.geneMiriams = combineMiriams(geneMiriams);
+model.compMiriams = combineMiriams(compMiriams);
+[owner,first,last] = entryBlocks(subSystems);
+for i=1:numel(owner)
+    model.subSystems{owner(i),1} = subSystems(first(i):last(i),2);
 end
-if ~isempty(rxnMiriams)
-    locs = cell2mat(rxnMiriams(:,1));
-    for i=unique(locs)'
-        model.rxnMiriams{i,1}.name=rxnMiriams(locs==i,2);
-        model.rxnMiriams{i,1}.value=rxnMiriams(locs==i,3);
-    end
+[owner,first,last] = entryBlocks(eccodes);
+if ~isempty(owner)
+    model.eccodes(1:owner(end),1) = {''};
 end
-if ~isempty(geneMiriams)
-    locs = cell2mat(geneMiriams(:,1));
-    for i=unique(locs)'
-        model.geneMiriams{i,1}.name=geneMiriams(locs==i,2);
-        model.geneMiriams{i,1}.value=geneMiriams(locs==i,3);
-    end
-end
-if ~isempty(compMiriams)
-    locs = cell2mat(compMiriams(:,1));
-    for i=unique(locs)'
-        model.compMiriams{i,1}.name=compMiriams(locs==i,2);
-        model.compMiriams{i,1}.value=compMiriams(locs==i,3);
-    end
-end
-
-%Parse subSystems
-if ~isempty(subSystems)
-    locs = cell2mat(subSystems(:,1));
-    for i=unique(locs)'
-        model.subSystems{i,1}=subSystems(locs==i,2);
-    end
-end
-
-%Parse ec-codes
-if ~isempty(eccodes)
-    locs = cell2mat(eccodes(:,1));
-    for i=unique(locs)'
-        eccodesCat=strjoin(eccodes(locs==i,2),';');
-        model.eccodes{i,1}=eccodesCat;
-    end
-    emptyEc=cellfun('isempty',model.eccodes);
-    model.eccodes(emptyEc)={''};
+for i=1:numel(owner)
+    model.eccodes{owner(i),1} = strjoin(eccodes(first(i):last(i),2),';');
 end
 
 % follow-up data processing
@@ -750,20 +740,17 @@ model.rxnDeltaG = str2double(model.rxnDeltaG);
 % Fill some other fields
 model.annotation.defaultLB = min(model.lb);
 model.annotation.defaultUB = max(model.ub);
-if numel(model.lb)<numel(model.rxns) %No LB reported = min
-    model.lb(end+1:numel(model.rxns)-numel(model.lb),1) = double(model.annotation.defaultLB);
+%A file without any bounds gets the usual ones
+if ~isempty(model.rxns) && ~any(~isnan(model.lb))
+    model.annotation.defaultLB = -1000;
 end
-if numel(model.ub)<numel(model.rxns) %No UB reported = max
-    model.ub(end+1:numel(model.rxns)-numel(model.ub),1) = double(model.annotation.defaultUB);
+if ~isempty(model.rxns) && ~any(~isnan(model.ub))
+    model.annotation.defaultUB = 1000;
 end
-if ~all(cellfun('isempty',model.rev))
-    model.rev = str2double(model.rev);
-else
-    model.rev = [];
-end
-if numel(model.rev)<numel(model.rxns) %No rev reported, assume from LB and UB
-    model.rev(end+1:numel(model.rxns)-numel(model.rev),1) = double(model.lb<0 & model.ub>0);
-end
+%No LB reported = min, no UB reported = max, no rev reported = from LB and UB
+model.lb = fillMissing(model.lb,numel(model.rxns),model.annotation.defaultLB);
+model.ub = fillMissing(model.ub,numel(model.rxns),model.annotation.defaultUB);
+model.rev = fillMissing(str2double(model.rev),numel(model.rxns),double(model.lb<0 & model.ub>0));
 
 % Remove empty fields, otherwise fill to correct length
 % Reactions
@@ -850,7 +837,6 @@ if isGECKO
         model.ec = emptyOrFill(model.ec,i{1},{''},'genes',true);
     end
     model.ec = emptyOrFill(model.ec,'concs',{'NaN'},'genes',true);
-    model.ec = emptyOrFill(model.ec,'kcat',{'0'},'genes',true);
     % Change string to double
     for i={'kcat','mw','concs'}
         if isfield(model.ec,i{1})
@@ -867,14 +853,9 @@ if isGECKO
     linearIndices       = sub2ind([numel(model.ec.rxns), numel(model.ec.genes)], rxnIdx, enzIdx);
     model.ec.rxnEnzMat(linearIndices) = coeffs;
     %Parse ec-codes
-    if ~isempty(ecGecko)
-        locs = cell2mat(ecGecko(:,1));
-        for i=unique(locs)'
-            ecGeckoCat=strjoin(ecGecko(locs==i,2),';');
-            model.ec.eccodes{i,1}=ecGeckoCat;
-        end
-        emptyEc=cellfun('isempty',model.ec.eccodes);
-        model.ec.eccodes(emptyEc)={''};
+    [owner,first,last] = entryBlocks(ecGecko);
+    for i=1:numel(owner)
+        model.ec.eccodes{owner(i),1} = strjoin(ecGecko(first(i):last(i),2),';');
     end
 end
 
@@ -906,17 +887,46 @@ end
 model.(fieldName)(pos,1) = {value};
 end
 
-function model = appendNote(model, fieldName, raw, key, value, pos)
+function [owner,first,last] = entryBlocks(entries)
+% The rows of entries that belong to each owner (first column): entries are in file order,
+% so the rows of an owner follow each other. Rows without owner are unused.
+owner = [entries{:,1}]';
+if isempty(owner)
+    owner = []; first = []; last = [];
+    return
+end
+first = find([true; diff(owner)~=0]);
+last = [first(2:end)-1; numel(owner)];
+owner = owner(first);
+end
+
+function miriams = combineMiriams(entries)
+miriams = cell(0,0);
+[owner,first,last] = entryBlocks(entries);
+if ~isempty(owner)
+    miriams = cell(owner(end),1);
+end
+for i=1:numel(owner)
+    rows = first(i):last(i);
+    miriams{owner(i)} = struct('name',{entries(rows,2)},'value',{entries(rows,3)});
+end
+end
+
+function values = fillMissing(values,n,default)
+% Extend values to n elements and replace NaN by the default (one value, or one per element)
+values(end+1:n,1) = NaN;
+isMissing = isnan(values);
+if isscalar(default)
+    values(isMissing) = default;
+else
+    values(isMissing) = default(isMissing);
+end
+end
+
+function model = appendNote(model, fieldName, key, value, pos)
 % One line of a notes map: a 'note' entry adds its value (RAVEN's own note
 % text), another entry adds 'key: value', a list item adds its value to the
-% entry above it. Entries are separated by '; ', list items by ', '. A
-% quoted list item is read whole, as the key detection would split it at
-% a ': ' inside the quotes.
-item = regexp(raw, '^ +- ([''"])(.*)\1$', 'tokens', 'once');
-if ~isempty(item)
-    key = '';
-    value = item{2};
-end
+% entry above it. Entries are separated by '; ', list items by ', '.
 if strcmp(value, '!!omap')
     value = '';
 end
