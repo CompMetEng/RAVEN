@@ -221,5 +221,98 @@ classdef tUtils < RavenTestCase
             testCase.verifyEqual(grRuleToString(parseGrRule('')), '');
         end
 
+
+        function convertCharArrayFromStringArray(testCase)
+            testCase.verifyEqual(convertCharArray(["R1","R10"]), {'R1','R10'});
+            testCase.verifyEqual(convertCharArray({"R1";'R10'}), {'R1';'R10'});
+        end
+
+        function extendModelFieldsExtendsAllFields(testCase)
+            % Every registry field gets a copy of entry 2 and an entry with the
+            % default value, and the other entity types are left alone.
+            m = registryModel();
+            reg = ravenModelFields();
+            for type = {'rxn','met','gene','comp'}
+                r = extendModelFields(m, type{1}, [2 0]);
+                for i = 1:numel(reg)
+                    old = m.(reg(i).name); new = r.(reg(i).name);
+                    if ~strcmp(reg(i).type, type{1})
+                        testCase.verifyEqual(new, old, reg(i).name);
+                        continue
+                    end
+                    testCase.verifySize(new, [numel(old)+2 1], reg(i).name);
+                    testCase.verifyEqual(new(1:end-1), old([1:end 2]), reg(i).name);
+                    if iscell(new)
+                        testCase.verifyEmpty(new{end}, reg(i).name);
+                    else
+                        testCase.verifyEqual(double(new(end)), double(reg(i).default), reg(i).name);
+                    end
+                end
+            end
+        end
+
+        function extendModelFieldsExtendsMatrices(testCase)
+            m = registryModel();
+            r = extendModelFields(m, 'rxn', [3;0;1]);
+            testCase.verifyEqual(full(r.S), [full(m.S) full(m.S(:,3)) zeros(4,1) full(m.S(:,1))]);
+            testCase.verifyEqual(full(r.rxnGeneMat), [full(m.rxnGeneMat);full(m.rxnGeneMat(3,:));0 0;full(m.rxnGeneMat(1,:))]);
+            testCase.verifyEqual(r.b, m.b);
+            r = extendModelFields(m, 'met', [0;4]);
+            testCase.verifyEqual(full(r.S), [full(m.S);zeros(1,3);full(m.S(4,:))]);
+            testCase.verifyEqual(r.b, [m.b;0 0;m.b(4,:)]);
+            r = extendModelFields(m, 'gene', 2);
+            testCase.verifyEqual(full(r.rxnGeneMat), full(m.rxnGeneMat(:,[1 2 2])));
+        end
+
+        function extendModelFieldsOnOneReactionModel(testCase)
+            % A field with one element takes the orientation of the index, so
+            % the new entries must be forced into a column.
+            m = struct('rxns',{{'R1'}},'mets',{{'A';'B'}},'S',sparse([-1;1]),'lb',0,'ub',10,'rev',0,'c',1);
+            r = extendModelFields(m, 'rxn', [1 1 0]);
+            testCase.verifyEqual(r.rxns, {'R1';'R1';'R1';''});
+            testCase.verifyEqual(r.ub, [10;10;10;1000]);
+            testCase.verifyEqual(full(r.S), [-1 -1 -1 0;1 1 1 0]);
+            testCase.verifyFalse(isfield(r, 'rxnNames'));
+        end
+
+        function extendModelFieldsRefusesWrongInput(testCase)
+            m = registryModel();
+            testCase.verifyError(@() extendModelFields(m, 'rxns', 1), 'RAVEN:badInput');
+            for bad = {4, -1, 1.5}
+                testCase.verifyError(@() extendModelFields(m, 'rxn', bad{1}), 'RAVEN:badInput');
+            end
+            testCase.verifyEqual(extendModelFields(m, 'rxn', []), m);
+        end
+
+        function mapRuleGenesReplacesWholeGenesOnce(testCase)
+            % Ids that are part of one another or have regular expression
+            % characters, and a new id that equals another old one.
+            rules = {'(G1 and G1.2) or  G12'; ''; 'G2 or G1'};
+            testCase.verifyEqual(mapRuleGenes(rules, {'G1','G2'}, {'G2','X'}), ...
+                {'(G2 and G1.2) or  G12'; ''; 'X or G2'});
+        end
     end
+end
+
+function m=registryModel()
+% Model with all fields of the registry: 3 reactions, 4 metabolites, 2 genes and
+% 2 compartments
+m=struct();
+sizes=struct('rxn',3,'met',4,'gene',2,'comp',2);
+reg=ravenModelFields();
+for i=1:numel(reg)
+    n=sizes.(reg(i).type);
+    if ischar(reg(i).default)
+        m.(reg(i).name)=arrayfun(@(k) sprintf('%s%d',reg(i).name,k),(1:n)','UniformOutput',false);
+    elseif iscell(reg(i).default)
+        m.(reg(i).name)=arrayfun(@(k) struct('name',{{'id'}},'value',{{num2str(k)}}),(1:n)','UniformOutput',false);
+    elseif islogical(reg(i).default)
+        m.(reg(i).name)=mod((1:n)',2)==1;
+    else
+        m.(reg(i).name)=(1:n)';
+    end
+end
+m.S=sparse([-1 0 2;1 -1 0;0 1 -2;0 0 3]);
+m.rxnGeneMat=sparse([1 0;0 1;1 1]);
+m.b=[0 0;0 1;0 2;0 3];
 end
