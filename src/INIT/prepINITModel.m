@@ -7,7 +7,9 @@ function prepData = prepINITModel(origRefModel, taskStruct, varargin)
 % Parameters
 % ----------
 % origRefModel : struct
-%     the template model, such as Human-GEM or Mouse-GEM.
+%     the template model, such as Human-GEM or Mouse-GEM. Exchange
+%     metabolites (marked in model.unconstrained) are removed, so that the
+%     exchange reactions are open; the tasks set their own exchange.
 % taskStruct : struct
 %     the essential tasks, for example loaded with
 %     taskStruct = parseTaskList('../data/metabolicTasks_Essential.txt').
@@ -28,8 +30,9 @@ function prepData = prepINITModel(origRefModel, taskStruct, varargin)
 %     reactions that are left outside the MILP when bit b7 of the
 %     RxnsToIgnoreMask of INITStepDesc is 1 (default {}).
 % extComp : char
-%     name of the external compartment, such as 's' or 'e'. This is used for
-%     identifying exchange and import reactions (default 'e').
+%     id of the external compartment in model.comps, such as 's' or 'e'. This
+%     is used for identifying exchange and import reactions. An error is
+%     raised if the model does not have it (default 'e').
 % skipScaling : logical
 %     if true the scaling step is not run on the minimal model. The scaling
 %     removes large differences between the stoichiometric coefficients
@@ -75,6 +78,11 @@ if ~isempty(taskStruct)
     end
 end
 
+extComp = char(extComp);
+if ~ismember(extComp,origRefModel.comps)
+    error('RAVEN:badInput','%s',ravenList(['The external compartment "' extComp '" is not in the model. Set extComp to one of:'],origRefModel.comps));
+end
+
 disp('Step 1: Gene rules')
 [origRefModel.grRules, origRefModel.rxnGeneMat] = standardizeGrRules(origRefModel, true);
 
@@ -99,6 +107,10 @@ disp('Step 2: First simplification')
 
 % get reduced model
 cModel = removeReactions(origRefModel,deletedDeadEndRxns,false,true);
+%Exchange metabolites would be mass balanced in the MILP and block all exchange
+if isfield(cModel,'unconstrained')
+    cModel = simplifyModel(cModel);
+end
 
 
 %Then, run the tasks to find out which reactions are essential. These rxns
@@ -185,6 +197,12 @@ if ~isempty(taskStruct)
 else
     minModel1 = cModel;
 end
+%Write the reactions that can only run backwards in the forward direction,
+%since mergeLinear reads the direction from S and rev
+backward = minModel1.lb < 0 & minModel1.ub <= 0;
+minModel1 = reverseRxns(minModel1, minModel1.rxns(backward));
+minModel1.rev(backward) = 0;
+
 %Now, remove reversibility on any reactions that can only be run in one direction - that simplifies the problem
 %This takes a long time to run (at least an hour or so).
 %This is an important step, we go from 5533 to 3734 reversible rxns, which reduces the size of the MILP,
@@ -247,7 +265,7 @@ toIgnoreS = false(numel(minModel2.rxns),1);
 %We really only skip the reactions with two metabolites
 %where they are the same but different compartments - only skip the transport into the cell for now
 numMets = sum(minModel2.S ~= 0, 1);
-scomp = find(strcmp(minModel2.comps,extComp));
+[~,scomp] = ismember(extComp,minModel2.comps);
 for i = 1:length(minModel2.rxns)
     %check that it has no GPR and that the rxn has two metabolites
     if strcmp(minModel2.grRules(i),'') && (numMets(i) == 2)
@@ -302,12 +320,11 @@ end
 toIgnoreSpont = ismember(minModel2.rxns, spontRxnNames);%only 10 rxns in human-GEM
 
 %rxns without GPRs in the s compartment (outside the cell)
-sCompInd = find(strcmp(minModel2.comps, extComp));
 for i = 1:length(minModel2.rxns)
     metsInd = find(minModel2.S(:,i) ~= 0);
     %check that it has more than 1 metabolite (not exch rxn) and no GPR
     if length(metsInd) > 1 && isempty(minModel2.grRules{i})
-        if  all(minModel2.metComps(metsInd) == sCompInd)
+        if  all(minModel2.metComps(metsInd) == scomp)
             toIgnoreS(i) = true;
         end
     end
