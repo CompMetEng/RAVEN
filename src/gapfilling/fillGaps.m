@@ -36,11 +36,13 @@ function [newConnected, cannotConnect, addedRxns, newModel, exitFlag]=fillGaps(m
 %     true to allow net production of all metabolites. A reaction can be
 %     unable to carry flux because one of the reactants is unavailable or
 %     because one of the products cannot be further processed. If true,
-%     only the first cause is considered (default false).
+%     only the first cause is considered. The returned model keeps the b
+%     field of model (default false). Used by the 'reference' algorithm.
 % useModelConstraints : logical
 %     true to use the constraints specified in the model structure. If
 %     false, reactions are included from the template model(s) so that as
 %     many reactions as possible in model can carry flux (default false).
+%     Used by the 'reference' algorithm.
 % supressWarnings : logical
 %     true to suppress the warning and the note about missing exchange
 %     reactions (default false).
@@ -53,17 +55,19 @@ function [newConnected, cannotConnect, addedRxns, newModel, exitFlag]=fillGaps(m
 %     solver parameters passed to getMinNrFluxes (algorithm 'reference') or
 %     to gapFillMILP (algorithm 'gapfillMILP') (default empty struct).
 % algorithm : char
-%     gap-filling algorithm to use (default 'reference'):
+%     gap-filling algorithm to use (default 'reference'). The algorithms
+%     other than 'reference' merge several reference models into one database
+%     first; another value raises RAVEN:badInput:
 %
 %     - 'reference'   : MILP-based connectivity maximisation
 %     - 'fastLP'      : L1-norm LP relaxation via FASTCORE (gapFillFastLP)
-%     - 'swiftLP'     : SWIFTCORE single-LP variant (gapFillFastLP)
 %     - 'gapfillMILP' : growth-floor MILP adding database reactions
-%                       (gapFillMILP). Uses only models{1} as the database.
+%                       (gapFillMILP)
 %     - 'topological' : BFS metabolite producibility pre-screening
-%                       (gapFillTopological); no model modification.
+%                       (gapFillTopological); no model modification. The
+%                       reference models do not affect the outputs.
 % epsilon : double
-%     minimum flux threshold used by fastLP and swiftLP (default 1e-4).
+%     minimum flux threshold used by fastLP (default 1e-4).
 % minGrowth : double
 %     minimum growth rate for gapfillMILP (default [], which is 10% of the
 %     maximum growth rate found by FBA on the merged model).
@@ -79,7 +83,7 @@ function [newConnected, cannotConnect, addedRxns, newModel, exitFlag]=fillGaps(m
 %     useModelConstraints is true or if the algorithm is not 'reference'.
 % cannotConnect : cell
 %     cell array with the other reactions of model that cannot carry flux
-%     in model. For the algorithms 'fastLP' and 'swiftLP' it holds the
+%     in model. For the algorithm 'fastLP' it holds the
 %     reactions that remain blocked after merging (from gapFillFastLP), and
 %     for 'topological' the ids of the metabolites that cannot be reached.
 %     Empty if useModelConstraints is true or for 'gapfillMILP'.
@@ -137,30 +141,30 @@ rxnScores=p.rxnScores;
 params=p.params;
 
 % ---- Dispatch to alternative gap-filling algorithms ----
-switch lower(p.algorithm)
-    case {'fastlp', 'swiftlp'}
-        if numel(models) < 1
-            error('RAVEN:badInput', 'fillGaps: fastLP/swiftLP requires at least one reference model.');
-        end
-        variant = strrep(lower(p.algorithm), 'lp', '');
+models=models(:);
+if isempty(models)
+    error('RAVEN:badInput', 'fillGaps requires at least one reference model.');
+end
+algorithm=lower(char(p.algorithm));
+if ismember(algorithm,{'fastlp','gapfillmilp'}) && numel(models)>1
+    models={mergeModels(models,'metNames',true)};
+end
+switch algorithm
+    case 'reference'
+        %Continues below
+    case 'fastlp'
         [addedRxns, newModel, cannotConnect] = gapFillFastLP(model, models{1}, ...
-            'epsilon', p.epsilon, 'verbose', p.verbose, 'variant', variant);
+            'epsilon', p.epsilon, 'verbose', p.verbose);
         newConnected = {};
         exitFlag = 1;
         return;
     case 'gapfillmilp'
-        if numel(models) < 1
-            error('RAVEN:badInput', 'fillGaps: gapfillMILP requires at least one reference model.');
-        end
         [addedRxns, newModel, exitFlag] = gapFillMILP(model, models{1}, ...
             'minGrowth', p.minGrowth, 'verbose', p.verbose, 'params', params);
         newConnected = {};
         cannotConnect = {};
         return;
     case 'topological'
-        if numel(models) < 1
-            error('RAVEN:badInput', 'fillGaps: topological requires at least one reference model.');
-        end
         result = gapFillTopological(model, models{1}, 'verbose', p.verbose);
         addedRxns    = {};
         newModel     = model;
@@ -168,8 +172,9 @@ switch lower(p.algorithm)
         newConnected = {};
         exitFlag = 1;
         return;
+    otherwise
+        error('RAVEN:badInput', 'Unknown algorithm "%s". Use "reference", "fastLP", "gapfillMILP" or "topological".', algorithm);
 end
-% Falls through to the 'reference' algorithm for all other values.
 
 if isempty(rxnScores)
     rxnScores=cell(numel(models),1);
@@ -185,7 +190,6 @@ if ~iscell(rxnScores)
     rxnScores={rxnScores};
 end
 
-models=models(:);
 rxnScores=rxnScores(:);
 
 %Check if the original model has an unconstrained field. If so, give a
@@ -216,6 +220,7 @@ end
 %This is a rather ugly solution to the issue that it is a bit tricky to keep
 %track of which scores belong to which reactions. This requires that
 %removeReactions and mergeModels are modified to check for the new field.
+origModel=model;
 model.rxnScores=zeros(numel(model.rxns),1);
 
 %First merge all models into one big one
@@ -237,7 +242,7 @@ if useModelConstraints==true
     sol=solveLP(model);
     if ~isempty(sol.f)
         addedRxns={};
-        newModel=model;
+        newModel=origModel;
         exitFlag=1;
         return;
     end
@@ -293,10 +298,14 @@ else
     %This is because all reversible rxns can have a flux in the
     %irreversible model format that is used by getMinNrFluxes
     [~, I]=ismember(K,model.rxns);
-    K(model.rev(I)~=0)=[];
+    K(model.rev(I)~=0 | (model.lb(I)<0 & model.ub(I)>0))=[];
     
-    %Constrain all reactions in the original model to have a flux
-    allModels.lb(ismember(allModels.rxns,K))=0.1;
+    %Constrain all reactions in the original model to have a flux, in the
+    %direction that their bounds allow
+    [~, I]=ismember(K,allModels.rxns);
+    backward=allModels.lb(I)<0;
+    allModels.lb(I(~backward))=0.1;
+    allModels.ub(I(backward))=-0.1;
     
     newConnected=K;
     cannotConnect=setdiff(model.rxns(~originalFlux),newConnected);
@@ -306,6 +315,18 @@ end
 %do not need to participate; see the comment above on why this is
 %identified by rxn ID rather than allModels.rxnFrom.
 templateRxns=find(~ismember(allModels.rxns,model.rxns));
+if isempty(templateRxns)
+    %No template reaction can carry flux. getMinNrFluxes would read the empty
+    %list as all reactions
+    addedRxns={};
+    newModel=origModel;
+    if useModelConstraints==true
+        exitFlag=-1;
+    else
+        exitFlag=1;
+    end
+    return;
+end
 [~, J, exitFlag]=getMinNrFluxes(allModels,templateRxns,params,allModels.rxnScores(templateRxns));
 
 %Remove everything except for the added ones
@@ -313,7 +334,12 @@ I=true(numel(allModels.rxns),1);
 I(templateRxns(J))=false;
 addedModel=removeReactions(allModels,I,true,true,true);
 
-newModel=mergeModels({model;addedModel},'metNames',true);
-addedRxns=setdiff(newModel.rxns,model.rxns);
-newModel=rmfield(newModel,'rxnScores');
+%The model as it was given, without the scores and the b field used above
+addedModel=rmfield(addedModel,'rxnScores');
+newModel=mergeModels({origModel;addedModel},'metNames',true);
+newModel.id=origModel.id;
+if isfield(origModel,'name')
+    newModel.name=origModel.name;
+end
+addedRxns=setdiff(newModel.rxns,origModel.rxns);
 end
