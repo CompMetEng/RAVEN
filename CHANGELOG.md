@@ -21,6 +21,7 @@
 * Change the default of `overwrite` in `addRavenToUserPath` to false; other lines of an existing `startup.m` are kept (was: the file was replaced)
 * Change the solver that is used when none is selected: Gurobi if it works, otherwise HiGHS, for the session only (was: HiGHS, which was stored, so that `checkRaven` kept it although Gurobi worked)
 * Refuse decimal commas and missing weights in the tables of `loadFluxData` and `readLipidConfig`
+* Change the default `minScoreRatioG` of `getKEGGModelForOrganism` to 1, so that a gene keeps its best KO (was: 0.9)
 
 ### Changes
 
