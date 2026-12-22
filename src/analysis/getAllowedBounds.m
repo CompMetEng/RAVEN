@@ -43,7 +43,9 @@ function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varar
 %
 % Notes
 % -----
-% In cases where no solution can be calculated, NaN is returned.
+% In cases where no solution can be calculated, NaN is returned. A flux without
+% limit (only possible with infinite bounds) is returned as Inf or -Inf, with
+% exit flag 0.
 %
 % Examples
 % --------
@@ -57,7 +59,10 @@ if isempty(rxns)
 elseif ~islogical(rxns) && ~isnumeric(rxns)
     rxns = convertCharArray(rxns);
     rxns = getIndexes(model,rxns, 'rxns');
+elseif islogical(rxns)
+    rxns = find(rxns);
 end
+rxns = rxns(:);
 
 nW = parallelWorkersRAVEN(runParallel);
 
@@ -67,14 +72,7 @@ exitFlags = zeros(numel(rxns),2);
 c = zeros(numel(model.rxns),1);
 
 if p.verifyEnds
-    if islogical(rxns)
-        rxns = find(rxns);
-    end
-    rxns = rxns(:);
     k = numel(rxns);
-    minFluxes = zeros(k,1);
-    maxFluxes = zeros(k,1);
-    exitFlags = zeros(k,2);
     nChunk = 1;
     if nW > 0 && k > 0
         pool = gcp;
@@ -109,7 +107,9 @@ parfor (i = 1:numel(rxns), nW)
     % Get maximal flux
     tmpModel.c(rxns(i)) = 1;
     [solMax,hsSol]=solveLP(tmpModel);
-    if ~isempty(solMax.f)
+    if isequal(solMax.f,Inf)
+        maxFluxes(i) = Inf;
+    elseif ~isempty(solMax.f)
         maxFluxes(i) = solMax.x(rxns(i));
     else
         maxFluxes(i) = NaN;
@@ -118,7 +118,9 @@ parfor (i = 1:numel(rxns), nW)
     % Get minimal flux
     tmpModel.c(rxns(i)) = -1;
     solMin = solveLP(tmpModel,[],[],hsSol);
-    if ~isempty(solMin.f)
+    if isequal(solMin.f,Inf)
+        minFluxes(i) = -Inf;
+    elseif ~isempty(solMin.f)
         minFluxes(i) = solMin.x(rxns(i));
     else
         minFluxes(i) = NaN;
@@ -165,10 +167,15 @@ for a = 1:k
         end
         hs = hsNew;
         x = sol.x(idx);
-        if e == 2
-            mx(a) = x(a);
+        if isinf(sol.f)     % unbounded; x is some feasible flux distribution
+            value = (2*e - 3)*Inf;
         else
-            mn(a) = x(a);
+            value = x(a);
+        end
+        if e == 2
+            mx(a) = value;
+        else
+            mn(a) = value;
         end
         if all(isfinite(x))
             okMax = okMax | (isfinite(ub) & x >= ub - tol);
