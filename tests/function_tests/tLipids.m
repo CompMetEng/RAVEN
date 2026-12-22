@@ -144,6 +144,62 @@ classdef tLipids < RavenTestCase
             testCase.verifyError(@() slimer(pooled, config, 'verbose', false), 'slimer:existingIds');
         end
 
+        function checkLipidConfigAcceptsMatchingConfig(testCase)
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            problems = checkLipidConfig(pooled, config);
+            testCase.verifyClass(problems, 'cell');
+            testCase.verifyEmpty(problems);
+        end
+
+        function checkLipidConfigListsEveryProblem(testCase)
+            % the messages and their order are those of raven_toolbox.lipids.validate_config
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            config.species(1).metId = 's_0101';
+            config.species(1).parentMet = 's_9999';
+            config.species(1).splitRxnId = 'r_0001';
+            config.species(2).metId = 's_0002';
+            config.reactions(1).parentRxn = 'r_9999';
+            config.classes(1).backboneMet = 's_9998';
+            config.classes(1).biomassMet = 's_9997';
+            config.classes(1).transportRxn = 'r_9998';
+            expected = { ...
+                'species s_0101: parent metabolite s_9999 is not in the model'; ...
+                'species s_0101: split reaction r_0001 is in the model'; ...
+                'species s_0002: id is in the model, but class ''lyso B'' is not a metabolite class'; ...
+                'reaction r_0002: parent reaction r_9999 is not in the model'; ...
+                'reaction r_0002 is in the model'; ...
+                'class lyso A: metabolite s_9998 is not in the model'; ...
+                'class lyso A: metabolite s_9997 is not in the model'; ...
+                'class lyso A: transport reaction r_9998 is not in the model'};
+            testCase.verifyEqual(checkLipidConfig(pooled, config), expected);
+        end
+
+        function checkLipidConfigNeedsMetabolitesOfKeptClasses(testCase)
+            % the species of a class with the name style metabolite are metabolites of the pooled model
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            isB = strcmp({config.species.lipidClass}, 'lyso B');
+            config.classes(strcmp({config.classes.name}, 'lyso B')).nameStyle = 'metabolite';
+            [config.species(isB).metId] = deal('s_0006', 's_9996');
+            testCase.verifyEqual(checkLipidConfig(pooled, config), ...
+                {'species s_9996: id is not in the model, but class ''lyso B'' is a metabolite class'});
+        end
+
+        function checkLipidConfigRunsWithoutTables(testCase)
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            config.species = config.species([]);
+            config.reactions = config.reactions([]);
+            config.classes = config.classes([]);
+            testCase.verifyEmpty(checkLipidConfig(pooled, config));
+        end
+
         function readLipidConfigReadsQuotedTableFields(testCase)
             % Python's csv writer quotes a field with a quote, a tab or a line break
             folder = tempname;

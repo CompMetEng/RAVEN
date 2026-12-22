@@ -34,6 +34,7 @@
 * Assign SBO:0000243 (Gene) to genes in `assignSBOterms` (#34)
 * Fix the shape of `S` in `readYAMLmodel` and the reading of `- key: value` in `parseYAML` (#40)
 * New: `slimer`, `unslimer`, `chainBalance` and `balanceChainAbundance` for SLIME lipid models (#40)
+* New: `checkLipidConfig` lists the ids of a lipid config that do not fit the pooled model
 * Add the biomass fields `metabolite_name`, `scale_with` and `metabolite_mass` (#35, #39)
 * New: `setRavenSolver('highs')` and downloads of the GLPK, SCIP and HiGHS interfaces (#42, #44)
 * Change `downloadRavenBinaries`: it also downloads the solver interfaces, libSBML and the polytope solver (`downloadRavenSolver` is removed), for the architecture of the installation; without input it downloads HiGHS, libSBML and the polytope solver, with `'full'` every item; files go to a folder of the MATLAB preferences if `src/external` is not writable; a failed item gives a warning instead of an error unless `errorOnFailure` is set
