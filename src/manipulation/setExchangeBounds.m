@@ -11,7 +11,8 @@ function [exchModel,unusedMets] = setExchangeBounds(model,varargin)
 % mets : cell or double
 %     a cell array of metabolite names (case insensitive) or metabolite
 %     IDs, or a vector of indices in model.mets (default all exchanged
-%     metabolites).
+%     metabolites). An empty cell array selects none, so that closeOthers
+%     closes the import of all of them.
 % lb : double
 %     lower bound of exchange flux. Either a vector of bounds corresponding
 %     to each of the provided metabolites, or a single value that is applied
@@ -61,7 +62,10 @@ function [exchModel,unusedMets] = setExchangeBounds(model,varargin)
 % handle input arguments
 p=parseRAVENargs(varargin, {'mets',[]; 'lb',[]; 'ub',[]; 'closeOthers',true; 'mediaOnly',false});
 mets=p.mets;
-if ~isempty(mets) && ~islogical(mets) && ~isnumeric(mets)
+selectsNone=isempty(mets) && ~isequal(mets,[]);
+if selectsNone
+    mets=cell(0,1);
+elseif ~islogical(mets) && ~isnumeric(mets)
     mets=convertCharArray(mets);
 end
 
@@ -143,7 +147,7 @@ else
 end
 
 % prepare exchanged metabolites and bounds
-if ~isempty(mets)
+if ~isequal(mets,[])
     
     % prepare lb and ub variables
     if numel(lb) == 1
@@ -189,7 +193,7 @@ else
 end
 
 % check that at least one exchanged metabolite matches
-if isempty(exchMetInd)
+if isempty(exchMetInd) && ~selectsNone
     fprintf('None of the provided metabolites were found in any exchange reactions.\n');
     exchModel = model;
     return

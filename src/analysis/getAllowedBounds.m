@@ -11,7 +11,8 @@ function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varar
 % rxns : cell or logical or double
 %     either a cell array of reaction IDs, a logical vector with the same
 %     number of elements as reactions in the model, or a vector of
-%     reaction indexes (default model.rxns).
+%     reaction indexes (default model.rxns). An empty cell array or mask
+%     selects none.
 % runParallel : logical
 %     run the calculations in parallel (default true). Parallel processing
 %     requires the MATLAB Parallel Computing Toolbox; without it, the
@@ -54,7 +55,7 @@ function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varar
 p=parseRAVENargs(varargin, {'rxns',[]; 'runParallel',true; 'verifyEnds',false});
 rxns=p.rxns;
 runParallel=p.runParallel;
-if isempty(rxns)
+if isequal(rxns,[])
     rxns = 1:numel(model.rxns);
 elseif ~islogical(rxns) && ~isnumeric(rxns)
     rxns = convertCharArray(rxns);

@@ -11,7 +11,7 @@ function equationStrings=constructEquations(model,varargin)
 % rxns : cell or logical or double
 %     either a cell array of reaction IDs, a logical vector with the same
 %     number of elements as reactions in the model, or a vector of reaction
-%     indexes (default model.rxns).
+%     indexes (default model.rxns). An empty cell array or mask selects none.
 % useComps : logical
 %     include the compartment of each metabolite (default true).
 % sortRevRxns : logical
@@ -49,7 +49,7 @@ function equationStrings=constructEquations(model,varargin)
 
 p=parseRAVENargs(varargin, {'rxns',[]; 'useComps',true; 'sortRevRxns',false; 'sortMetNames',false; 'useMetID',false; 'useFormula',false; 'useRevField',true});
 rxns=p.rxns;
-if isempty(rxns)
+if isequal(rxns,[])
     rxns=model.rxns;
 elseif ~islogical(rxns) && ~isnumeric(rxns)
     rxns=convertCharArray(rxns);

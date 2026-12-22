@@ -17,6 +17,7 @@ function balanceStructure=getElementalBalance(model,varargin)
 %     either a cell array of reaction IDs, a logical vector with the same
 %     number of elements as reactions in the model, or a vector of
 %     indexes. Only these reactions are checked (default model.rxns).
+%     An empty cell array or mask selects none.
 % printUnbalanced : logical
 %     print warnings about the reactions that are unbalanced
 %     (default false).
@@ -53,13 +54,14 @@ function balanceStructure=getElementalBalance(model,varargin)
 
 p=parseRAVENargs(varargin, {'rxns',[]; 'printUnbalanced',false; 'printUnparsable',false});
 rxns=p.rxns;
-if ~isempty(rxns) && ~islogical(rxns) && ~isnumeric(rxns)
+selectsAll=isequal(rxns,[]); %an empty cell array or mask selects none
+if ~selectsAll && ~islogical(rxns) && ~isnumeric(rxns)
     rxns=convertCharArray(rxns);
 end
 printUnbalanced=p.printUnbalanced;
 printUnparsable=p.printUnparsable;
 
-if ~isempty(rxns)
+if ~selectsAll
     %rxnOrder maps the reactions of the reduced model to those requested
     [keptRxns,~,rxnOrder]=unique(getIndexes(model,rxns,'rxns'));
     toRemove=true(numel(model.rxns),1);
@@ -163,7 +165,7 @@ for i=1:numel(toPrint)
 end
 
 % Give the entries in the order of the input reactions
-if ~isempty(rxns)
+if ~selectsAll
     for field={'balanceStatus','chargeStatus','chargeResidual','leftComp','rightComp'}
         balanceStructure.(field{1})=balanceStructure.(field{1})(rxnOrder,:);
     end
