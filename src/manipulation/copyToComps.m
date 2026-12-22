@@ -14,6 +14,7 @@ function model=copyToComps(model,toComps,varargin)
 % rxns : cell or logical or double
 %     a cell array of reaction ids, a logical vector with one element per reaction of
 %     the model, or a vector of reaction indexes to copy (default model.rxns).
+%     An empty cell array or mask selects none.
 % deleteOriginal : logical
 %     true to remove the original reactions, which moves the reactions (default false).
 % compNames : cell
@@ -41,7 +42,7 @@ function model=copyToComps(model,toComps,varargin)
 p=parseRAVENargs(varargin, {'rxns',[]; 'deleteOriginal',false; 'compNames',[]; 'compOutside',[]});
 toComps=convertCharArray(toComps);
 rxns=p.rxns;
-if isempty(rxns)
+if isequal(rxns,[])
     rxns=model.rxns;
 elseif ~islogical(rxns) && ~isnumeric(rxns)
     rxns=convertCharArray(rxns);

@@ -14,7 +14,8 @@ function [x,I,exitFlag]=getMinNrFluxes(model, varargin)
 % toMinimize : cell or logical or double
 %     a cell array of reaction IDs, a logical vector with the same number
 %     of elements as reactions in the model, or a vector of indexes for the
-%     reactions that should be minimised (default model.rxns).
+%     reactions that should be minimised (default model.rxns). An empty cell
+%     array or mask selects none.
 % params : struct
 %     solver parameters passed to optimizeProb. With formulation
 %     'reversible', intTol (10^-9), TimeLimit (300) and Seed (26) are set
@@ -90,12 +91,15 @@ scores=p.scores;
 formulation=p.formulation;
 verbose=p.verbose;
 resolveTies=p.resolveTies;
-if isempty(toMinimize)
+if isequal(toMinimize,[])
     toMinimize=model.rxns;
 elseif ~islogical(toMinimize) && ~isnumeric(toMinimize)
     toMinimize=convertCharArray(toMinimize);
 else
     toMinimize=model.rxns(toMinimize);
+end
+if isempty(toMinimize)
+    toMinimize=cell(0,1);
 end
 
 if isempty(formulation)

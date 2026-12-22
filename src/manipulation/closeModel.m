@@ -4,8 +4,9 @@ function closedModel=closeModel(model)
 % Adds a compartment "b" (boundary) and boundary metabolites in it for the reactions
 % that have metabolites on one side only (exchange, sink and demand reactions). The
 % boundary metabolite takes part in the reaction with the coefficient 1 or -1 and is
-% marked as unconstrained in model.unconstrained; all other metabolites are marked as
-% constrained. Reactions with one metabolite get the boundary metabolite "<id>_b" with
+% marked as unconstrained in model.unconstrained. Boundary metabolites that the model
+% already has keep their mark, and an existing compartment "b" is used, so closing a
+% model twice changes nothing. Reactions with one metabolite get the boundary metabolite "<id>_b" with
 % the annotation of that metabolite; reactions of the same metabolite share it. A
 % reaction with several metabolites gets "<reaction id>_b" without annotation.
 %
@@ -23,12 +24,19 @@ function closedModel=closeModel(model)
 % --------
 %     closedModel = closeModel(model);
 
-closedModel=extendModelFields(model,'comp',0);
-closedModel.comps{end}='b';
-if isfield(closedModel,'compNames')
-    closedModel.compNames{end}='boundary';
+if ~isfield(model,'unconstrained')
+    model.unconstrained=zeros(numel(model.mets),1);
 end
-closedModel.unconstrained=zeros(numel(model.mets),1);
+closedModel=model;
+boundaryComp=find(strcmp(model.comps,'b'),1);
+if isempty(boundaryComp)
+    closedModel=extendModelFields(model,'comp',0);
+    boundaryComp=numel(closedModel.comps);
+    closedModel.comps{end}='b';
+    if isfield(closedModel,'compNames')
+        closedModel.compNames{end}='boundary';
+    end
+end
 
 %A boundary/exchange/sink/demand reaction has metabolites on only one side, same
 %definition as getExchangeRxns: no substrates or no products. The coefficient
@@ -66,7 +74,7 @@ end
 if isfield(model,'metFrom')
     closedModel.metFrom(newMets)={''};
 end
-closedModel.metComps(newMets)=numel(closedModel.comps);
+closedModel.metComps(newMets)=boundaryComp;
 closedModel.unconstrained(newMets)=1;
 closedModel.b(newMets,:)=0;
 if isfield(model,'metCharges')

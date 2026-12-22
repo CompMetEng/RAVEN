@@ -114,6 +114,8 @@
 % model : struct
 %     the resulting model structure. It holds the metabolites that the tasks
 %     use, also those that take part in no reaction of the model.
+%     Reactions that form an isolated loop are kept if the sum of their
+%     scores is not negative.
 % metProduction : logical
 %     array from the last MILP step that indicates which of the metabolites in
 %     metabolomicsData could be produced (true) or not (false). Metabolites
@@ -397,6 +399,17 @@ deletedRxnsInINIT = prepData.minModel.rxns(deletedRxnsInINITSel);
 groupIdsRemoved = prepData.groupIds(ismember(prepData.refModel.rxns, deletedRxnsInINIT)); %can improve this slightly, use sel above
 groupIdsRemoved = groupIdsRemoved(groupIdsRemoved ~= 0);%zero means that the reaction was not grouped, all with zeros are not a group!
 rxnsToRem = union(prepData.refModel.rxns(ismember(prepData.groupIds,groupIdsRemoved)), deletedRxnsInINIT);%make a union here to include the ungrouped (unmerged) as well
+
+%A group that forms an isolated loop cancels out when it is merged, so it is
+%not in minModel and the steps do not decide on it. Its score does
+groupIds = prepData.groupIds(:);
+inMinModel = ismember(prepData.refModel.rxns, prepData.minModel.rxns);
+isLoop = groupIds ~= 0 & ~ismember(groupIds, groupIds(inMinModel));
+if any(isLoop)
+    loopScores = accumarray(groupIds(isLoop), origRxnScores(isLoop).*~rxnsToIgnore(isLoop));
+    isLoop(isLoop) = loopScores(groupIds(isLoop)) < 0;
+    rxnsToRem = union(rxnsToRem, prepData.refModel.rxns(isLoop));
+end
 
 initModel = removeReactions(prepData.refModel,rxnsToRem,false,true);
 

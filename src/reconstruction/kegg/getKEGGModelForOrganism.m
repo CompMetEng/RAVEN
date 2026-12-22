@@ -39,7 +39,8 @@ function model=getKEGGModelForOrganism(organismID,varargin)
 %     temporary directory, where all *.out files are deleted before the
 %     reconstruction).
 % keepSpontaneous : logical
-%     include reactions labelled as "spontaneous" (default true).
+%     include reactions labelled as "spontaneous", also those whose genes
+%     have no hit in the HMM search (default true).
 % keepUndefinedStoich : logical
 %     include reactions in the form n A <=> n+1 A. These are treated as
 %     two separate metabolites (default true).
@@ -307,7 +308,6 @@ end
 if keepSpontaneous==true
     fprintf('Removing non-spontaneous reactions without GPR rules... ');
     I=~any(model.rxnGeneMat,2)&~ismember(model.rxns,isSpontaneous);
-    spontRxnsWithGenes=model.rxns(any(model.rxnGeneMat,2)&~ismember(model.rxns,isSpontaneous));
 else
     fprintf('Removing reactions without GPR rules... ');
     I=~any(model.rxnGeneMat,2);
@@ -459,21 +459,11 @@ fprintf('COMPLETE\n');
 
 %Find and delete all reactions without genes. This also removes genes that
 %are not used (which could happen because minScoreRatioG and
-%minScoreRatioKO). If keepSpontaneous==true, the spontaneous reactions
-%without genes are kept in the model. Spontaneous reactions with original
-%gene associations are treated in the same way, like the rest of the
-%reactions - if gene associations were removed during HMM search, such
-%reactions are deleted from the model
+%minScoreRatioKO). If keepSpontaneous==true, all spontaneous reactions are
+%kept, also those that lost their genes in the HMM search
 if keepSpontaneous==true
-    %Not the most comprise way to delete reactions without genes, but this
-    %makes the code easier to understand. Firstly the non-spontaneous
-    %reactions without genes are removed. After that, the second deletion
-    %step removes spontaneous reactions, which had gene associations before
-    %HMM search, but no longer have after it
     fprintf('Removing non-spontaneous reactions which after HMM search no longer have GPR rules... ');
     I=~any(model.rxnGeneMat,2)&~ismember(model.rxns,isSpontaneous);
-    model=removeReactions(model,I,true,true);
-    I=~any(model.rxnGeneMat,2)&ismember(model.rxns,spontRxnsWithGenes);
     model=removeReactions(model,I,true,true);
 else
     %Just simply check for any new reactions without genes and remove

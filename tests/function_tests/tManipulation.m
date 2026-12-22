@@ -1610,6 +1610,63 @@ classdef tManipulation < RavenTestCase
             % 'rxn' would permute the annotation without the S matrix.
             testCase.verifyError(@() permuteModel(testCase.model, numel(testCase.model.rxns):-1:1, 'rxn'), 'RAVEN:badInput');
         end
+
+        function emptySelectionSelectsNone(testCase)
+            % [] selects all; an empty cell array or mask selects none.
+            m = testCase.model;
+            nRxns = numel(m.rxns);
+            none = m.mets(false(numel(m.mets), 1));
+            for empty = {none, {}, false(0, 1)}
+                [added, ids] = addExchangeRxns(m, 'in', empty{1});
+                testCase.verifyNumElements(added.rxns, nRxns);
+                testCase.verifyEmpty(ids);
+                testCase.verifyEmpty(constructEquations(m, empty{1}));
+                testCase.verifyEmpty(haveFlux(m, 1e-6, empty{1}));
+                testCase.verifyEmpty(getAllowedBounds(m, empty{1}, false));
+                balance = getElementalBalance(m, empty{1});
+                testCase.verifyEmpty(balance.balanceStatus);
+            end
+            [added, ids] = addExchangeRxns(m, 'in', []);
+            testCase.verifyNumElements(ids, numel(m.mets));
+            testCase.verifyNumElements(added.rxns, nRxns + numel(m.mets));
+            testCase.verifyNumElements(addTransport(m, 'c', {'e'}, {}).rxns, nRxns);
+            testCase.verifyNumElements(copyToComps(m, {'e'}, {}).rxns, nRxns);
+            testCase.verifyNumElements(convertToIrrev(m, {}).rxns, nRxns);
+        end
+
+        function setExchangeBoundsWithEmptyMediumClosesImport(testCase)
+            m = testCase.model;
+            evalc('closed = setExchangeBounds(m, {});');
+            [~, exchange] = getExchangeRxns(m);
+            testCase.verifyGreaterThanOrEqual(closed.lb(exchange), 0);
+            testCase.verifyEqual(closed.ub(exchange), m.ub(exchange));
+        end
+
+        function closeModelTwiceChangesNothing(testCase)
+            once = closeModel(testCase.model);
+            testCase.verifyEqual(closeModel(once), once);
+            % A reaction that is added later gets its boundary metabolite in the same compartment
+            m = addExchangeRxns(once, 'out', once.mets(find(once.unconstrained == 0, 1)));
+            twice = closeModel(m);
+            testCase.verifyEqual(nnz(strcmp(twice.comps, 'b')), 1);
+            testCase.verifyEqual(nnz(twice.unconstrained), nnz(once.unconstrained) + 1);
+            testCase.verifyEmpty(getExchangeRxns(rmfield(twice, 'unconstrained')));
+        end
+
+        function simplifyModelKeepsReactionsWithTraceFlux(testCase)
+            % Growth needs 1e-7 of the vitamin that V makes, so V has a flux of at most 1e-7.
+            m = struct('id','toy','name','toy');
+            m.rxns = {'UP';'V';'BIO';'DEAD'}; m.rxnNames = m.rxns;
+            m.mets = {'a';'v';'x'}; m.metNames = m.mets; m.metComps = [1;1;1];
+            m.comps = {'c'}; m.compNames = {'c'};
+            m.S = sparse([1 -1 -1 -1; 0 1 -1e-7 0; 0 0 0 1]);
+            m.lb = zeros(4,1); m.ub = [1;1000;1000;1000]; m.rev = zeros(4,1);
+            m.c = [0;0;1;0]; m.b = zeros(3,1);
+            m.genes = cell(0,1); m.grRules = repmat({''},4,1); m.rxnGeneMat = sparse(4,0);
+            [reduced, deleted] = simplifyModel(m, 'deleteMinMax', true);
+            testCase.verifyEqual(deleted, {'DEAD'});
+            testCase.verifyEqual(reduced.ub, m.ub(1:3));
+        end
     end
 
     methods (Access = private)

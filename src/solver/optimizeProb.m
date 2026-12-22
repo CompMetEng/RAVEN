@@ -29,7 +29,7 @@ function res = optimizeProb(prob,varargin)
 % Returns
 % -------
 % res : struct
-%     the output structure from the selected solver RAVENSOLVER (COBRA
+%     the output structure from the solver of getRavenSolver (COBRA
 %     style), with the same meaning for every solver:
 %
 %     - full : the solution, if stat is 1 or 2
@@ -64,32 +64,10 @@ verbose=p.verbose;
 origProb=prob;
 origParams=params;
 
-%Set as global variable for speed improvement if optimizeProb is run many times
-global RAVENSOLVER;
 %CBT_MILP_SOLVER is a COBRA Toolbox global, set by changeCobraSolver, and
 %has to be declared as such to be readable in the MILP check below
 global CBT_MILP_SOLVER;
-if isempty(RAVENSOLVER)
-    if(~ispref('RAVEN','solver'))
-        % No solver is stored: HiGHS is the default (its MEX interface is downloaded if needed)
-        try
-            setRavenSolver('highs');
-        catch ME
-            error('RAVEN:badInput', '%s', ['RAVEN solver not defined and the default solver HiGHS is not available (' ME.message '). Try using setRavenSolver(''solver'').']);
-        end
-        RAVENSOLVER = getpref('RAVEN','solver');
-    else
-        RAVENSOLVER = getpref('RAVEN','solver');
-        if ~solverInterfaceFound(RAVENSOLVER)
-            bad = RAVENSOLVER;
-            RAVENSOLVER = '';
-            error('RAVEN:badInput', ['The stored RAVEN solver ''%s'' cannot be used because its interface ' ...
-                'is not on the MATLAB path. Run checkRaven to test the solvers, or select another solver ' ...
-                'with setRavenSolver.'], bad);
-        end
-    end
-end
-solver=RAVENSOLVER;
+solver=getRavenSolver();
 if ~all(lower(prob.vartype) == 'c')
     milp=true;
     if strcmp(solver,'glpk') || (strcmp(solver,'cobra') && strcmp(CBT_MILP_SOLVER,'glpk'))
@@ -717,23 +695,5 @@ for i=1:numel(old)
 end
 if wasNoCell
     paramlist=paramlist{1};
-end
-end
-
-function found = solverInterfaceFound(solver)
-% true if the MATLAB interface of the solver can be found. It does not test a
-% licence or a solve, and an unknown name is accepted so that the solver switch
-% below reports it.
-switch solver
-    case 'gurobi'
-        found = ~isempty(which('gurobi'));
-    case 'highs'
-        found = ~isempty(which('callhighs'));
-    case 'glpk'
-        found = ~isempty(which('glpkcc'));
-    case 'scip'
-        found = ~isempty(which('scip'));
-    otherwise
-        found = true;
 end
 end

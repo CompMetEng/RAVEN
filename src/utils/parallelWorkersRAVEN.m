@@ -42,11 +42,10 @@ end
 
 function shareSolver()
 %Workers do not see the global variable that holds the solver of the client
-global RAVENSOLVER
-if ~isempty(RAVENSOLVER) && isempty(getCurrentTask)
+if isempty(getCurrentTask)
     pool = gcp;
     if ~isempty(pool)
-        wait(parfevalOnAll(pool,@useSolver,0,RAVENSOLVER));
+        wait(parfevalOnAll(pool,@useSolver,0,getRavenSolver()));
     end
 end
 end

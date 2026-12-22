@@ -6,6 +6,7 @@ function setRavenSolver(solver, varargin)
 % every RAVEN folder of this MATLAB installation. With persist set to false
 % the choice holds for the current MATLAB session only and the stored
 % preference is left unchanged.
+% Without a choice, getRavenSolver uses Gurobi if it works and HiGHS otherwise.
 %
 % Parameters
 % ----------

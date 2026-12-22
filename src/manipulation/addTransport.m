@@ -22,7 +22,7 @@ function [model, addedRxns]=addTransport(model,fromComp,toComps,varargin)
 % --------------------
 % metNames : cell
 %     the metabolite names to add transport for (default all metabolites
-%     in fromComp).
+%     in fromComp). An empty cell array selects none.
 % isRev : logical
 %     true if the transport reactions should be reversible (default true).
 % onlyToExisting : logical
@@ -65,9 +65,11 @@ p=parseRAVENargs(varargin, {'metNames',[]; 'isRev',true; 'onlyToExisting',true; 
 isRev=p.isRev;
 onlyToExisting=p.onlyToExisting;
 prefix=char(p.prefix);
-if isempty(p.metNames)
+if isequal(p.metNames,[])
     %Find all metabolites in fromComp
     metNames=model.metNames(model.metComps==fromID);
+elseif isempty(p.metNames)
+    metNames=cell(0,1);
 else
     metNames=convertCharArray(p.metNames);
 end

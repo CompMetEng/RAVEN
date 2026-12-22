@@ -9,11 +9,12 @@ function addRavenToUserPath(varargin)
 %
 % Name-Value Arguments
 % --------------------
-%   overwrite       logical, true if startup.m in the userpath is
-%                   overwritten and false if the RAVEN paths are appended
-%                   (default true)
+%   overwrite       logical, true to replace the whole startup.m in the
+%                   userpath. With false, the other lines of an existing
+%                   startup.m are kept, and only the RAVEN paths of an
+%                   earlier call are replaced (default false)
 
-p=parseRAVENargs(varargin, {'overwrite',true});
+p=parseRAVENargs(varargin, {'overwrite',false});
 overwrite=p.overwrite;
 
 % Get current RAVEN directory
@@ -30,16 +31,16 @@ if isempty(userpath)
     error('RAVEN:badInput','MATLAB has no userpath folder. Set one with userpath(folder).');
 end
 startupFile=fullfile(userpath,'startup.m');
-if overwrite
-    fid=fopen(startupFile,'w');
-else
-    fid=fopen(startupFile,'a');
+otherLines='';
+if ~overwrite && isfile(startupFile)
+    otherLines=regexprep(fileread(startupFile),'\r?\n% RAVEN path\r?\naddpath\(.*?\);\r?\n','');
 end
+fid=fopen(startupFile,'w');
 if fid==-1
     error('RAVEN:badInput','Cannot write to %s.',startupFile);
 end
 %One folder per line, with any quote in a folder name doubled
 folders=strcat({''''},strrep(subpath,'''',''''''),{''''});
-fprintf(fid,'\n%% RAVEN path\naddpath(%s);\n',strjoin(folders,[', ...' newline]));
+fprintf(fid,'%s\n%% RAVEN path\naddpath(%s);\n',otherLines,strjoin(folders,[', ...' newline]));
 fclose(fid);
 end

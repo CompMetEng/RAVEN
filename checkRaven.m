@@ -216,7 +216,7 @@ else
     end
     fprintf(' > Testing the binaries\n')
     if ~reportCheck('   > HiGHS (callhighs)', @() testHighs())
-        fprintf('     HiGHS is the default solver of RAVEN\n')
+        fprintf('     RAVEN uses HiGHS when Gurobi is not available\n')
     end
     if ~reportCheck('   > Polytope sampler (sampleCRHMC)', @() testPolytope())
         fprintf('     This is needed to run sampleCRHMC(), the default random sampler\n')

@@ -25,7 +25,7 @@ function [model, addedRxns]=addExchangeRxns(model,reactionType,varargin)
 % mets : cell or logical or double
 %     a cell array of metabolite ids, a logical vector with one element per metabolite of
 %     the model, or a vector of metabolite indexes to add reactions for
-%     (default model.mets).
+%     (default model.mets). An empty cell array or mask selects none.
 %
 % Returns
 % -------
@@ -40,7 +40,7 @@ function [model, addedRxns]=addExchangeRxns(model,reactionType,varargin)
 
 p=parseRAVENargs(varargin, {'mets',[]});
 mets=p.mets;
-if isempty(mets)
+if isequal(mets,[])
     mets=model.mets;
 elseif ~islogical(mets) && ~isnumeric(mets)
     mets=convertCharArray(mets);

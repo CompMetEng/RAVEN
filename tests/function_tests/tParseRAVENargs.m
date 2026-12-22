@@ -60,5 +60,22 @@ classdef tParseRAVENargs < matlab.unittest.TestCase
             testCase.verifyEqual(p.n, 7);
         end
 
+
+        function misspelledNameErrors(testCase)
+            spec = {'deleteAll', false; 'deleteZero', false; 'level', 1; 'names', []};
+            testCase.verifyError(@() parseRAVENargs({'deleteAll', true, 'deleteZeros', true}, spec), ...
+                'parseRAVENargs:unknownName');
+            testCase.verifyError(@() parseRAVENargs({'deletAll', true}, spec), 'parseRAVENargs:unknownName');
+            testCase.verifyError(@() parseRAVENargs({true, 'deleteZreo', true}, spec), 'parseRAVENargs:unknownName');
+        end
+
+        function positionalTextIsNotAMisspelledName(testCase)
+            % Text that is no option name, and text where text is expected.
+            spec = {'fileName', []; 'sortIds', false; 'prefix', 'tr_'};
+            p = parseRAVENargs({'fileNames', true}, spec);
+            testCase.verifyEqual(p.fileName, 'fileNames');
+            p = parseRAVENargs({[], 'm_', 'x'}, spec);
+            testCase.verifyEqual(p.sortIds, 'm_');
+        end
     end
 end
