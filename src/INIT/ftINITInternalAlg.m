@@ -127,6 +127,8 @@ essential = ismember(model.rxns,essentialRxns);
 
 %Some nice to have numbers
 nMets=numel(model.mets);
+%A reaction with a negative lower bound can run backwards, whatever model.rev says
+model.rev=double(model.rev~=0 | model.lb<0);
 nRxns=numel(model.rxns);
 nRxnsWithOnOff = nRxns;
 
@@ -458,15 +460,14 @@ else
     prob.csense = repmat('E', 1, length(prob.b));
 end
 
-params.intTol = 10^-7; %This value is very important. If set too low
-                       %there is a risk that gurobi fails due to numerical
-                       %issues - this happened for Gurobi v. 10.0 with TestModelL.
-                       %On the other hand, it should not be too large
-                       %either. With this value, fluxes of 10-7 can slip
-                       %through, which should be fine. Another option if
-                       %this becomes a problem is to set NumericFocus=2,
-                       %which makes the solver slower but fixes the issue
-                       %with TestModelL.
+%Flux up to this value times the big-M can pass a reaction that is off. Gurobi
+%solves the problem at its smallest tolerance, the other solvers get a wider one
+global RAVENSOLVER
+if strcmp(RAVENSOLVER,'gurobi')
+    params.IntFeasTol = 10^-9;
+else
+    params.IntFeasTol = 10^-7;
+end
 
 prob.osense = 1; %minimize
 

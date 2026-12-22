@@ -386,6 +386,50 @@ classdef tTasks < RavenTestCase
             testCase.verifyEqual(taskStruct(2), expTask2);
         end
 
+
+        function checkTasksIgnoresChangedReactionThatIsMissing(testCase)
+            % One of the two changed reactions is not in the model. The bound
+            % of the other one is applied: R2 cannot run with UB 0.
+            m = testCase.taskTestModel();
+            task = testCase.taskTestStruct();
+            task.changed = {'NotInModel';'R2'};
+            task.LBrxn = [NaN;NaN];
+            task.UBrxn = [5;1000];
+            lastwarn('');
+            [~, report] = evalc('checkTasks(m, [], true, false, false, task);');
+            testCase.verifyTrue(report.ok);
+            testCase.verifySubstring(lastwarn, 'NotInModel');
+            task.UBrxn = [5;0];
+            [~, report] = evalc('checkTasks(m, [], true, false, false, task);');
+            testCase.verifyFalse(report.ok);
+        end
+
+        function checkTasksOpensClosedReaction(testCase)
+            % The new lower bound is above the upper bound of the model.
+            m = testCase.taskTestModel();
+            m = setParam(m, 'eq', 'R7', 0);
+            task = testCase.taskTestStruct();
+            [~, report] = evalc('checkTasks(m, [], true, false, false, task);');
+            testCase.verifyFalse(report.ok);
+            task.changed = {'R7'}; task.LBrxn = 1; task.UBrxn = 1000;
+            [~, report] = evalc('checkTasks(m, [], true, false, false, task);');
+            testCase.verifyTrue(report.ok);
+        end
+
+        function checkTasksPrintsDescriptionAsText(testCase)
+            m = testCase.taskTestModel();
+            task = testCase.taskTestStruct();
+            task.description = 'Use 50% of a\b for growth';
+            out = evalc('checkTasks(m, [], true, false, false, task);');
+            testCase.verifySubstring(out, task.description);
+            task.inputs = {'unknown[s]'};
+            out = evalc('checkTasks(m, [], true, false, false, task);');
+            testCase.verifySubstring(out, task.description);
+            warnState = warning('off','RAVEN:warning');
+            testCase.addTeardown(@() warning(warnState));
+            out = evalc('checkTasks(m, [], false, false, false, task);');
+            testCase.verifyEmpty(out);
+        end
     end
 
     methods (Static, Access = private)

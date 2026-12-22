@@ -1,14 +1,14 @@
 function [addedRxns, newModel, cannotConnect] = gapFillFastLP(model, universalModel, varargin)
-% gapFillFastLP  LP-based gap-filling (fastGapFill or swiftGapFill).
+% gapFillFastLP  LP-based gap-filling (fastGapFill).
 %
 % Merges the draft model with a universal reaction database, then for each
-% blocked draft reaction calls an LP subroutine (FASTCORE or SWIFTCORE) to
+% blocked draft reaction calls an LP subroutine (FASTCORE) to
 % find the minimum set of database reactions that makes the blocked reaction
 % carry flux. The union of all activated database reactions across all blocked
-% reactions is returned as addedRxns.
+% reactions is returned as addedRxns. A draft reaction that already carries
+% flux in the solution for an earlier one is not solved again.
 %
-% Based on fastGapFill (Thiele et al. 2014, PLoS Comput Biol 10:e1003515)
-% and swiftGapFill (Tefagh & Boyd 2020, BMC Bioinformatics 21:23).
+% Based on fastGapFill (Thiele et al. 2014, PLoS Comput Biol 10:e1003515).
 %
 % Parameters
 % ----------
@@ -23,13 +23,6 @@ function [addedRxns, newModel, cannotConnect] = gapFillFastLP(model, universalMo
 % epsilon : double
 %     minimum flux threshold for a reaction to be considered active
 %     (default 1e-4).
-% variant : char
-%     the LP subroutine (default 'fast'):
-%
-%     - 'fast' : use the FASTCORE L1-norm LP (gapFillFastCore).
-%     - 'swift' : use the SWIFTCORE single LP (gapFillSwiftCore), which
-%       maximises the sum of the non-core fluxes. The LP is degenerate, so
-%       results can vary between runs and solvers.
 % verbose : logical
 %     true to print progress messages (default true).
 %
@@ -39,23 +32,22 @@ function [addedRxns, newModel, cannotConnect] = gapFillFastLP(model, universalMo
 %     reaction IDs from universalModel that should be added to rescue
 %     blocked reactions.
 % newModel : struct
-%     copy of model with addedRxns incorporated.
+%     copy of model with addedRxns, and their metabolites and genes,
+%     incorporated.
 % cannotConnect : cell
 %     IDs of blocked draft reactions that remain blocked after merging with
 %     the full universalModel (the database cannot rescue them).
 %
 % See also
 % --------
-% gapFillFastCore, gapFillSwiftCore, gapFillMILP, fillGaps
+% gapFillFastCore, gapFillMILP, fillGaps
 
 % ---- Parse optional arguments ----
 p = inputParser();
 addParameter(p, 'epsilon', 1e-4,   @isnumeric);
-addParameter(p, 'variant', 'fast', @ischar);
 addParameter(p, 'verbose', true,   @islogical);
 parse(p, varargin{:});
 epsilon = p.Results.epsilon;
-variant = lower(p.Results.variant);
 verbose = p.Results.verbose;
 
 % ---- Initialise outputs ----
@@ -107,14 +99,17 @@ if isempty(rescuable)
     return;
 end
 if verbose
-    fprintf('gapFillFastLP: %d/%d blocked reaction(s) are rescuable; running %s...\n', ...
-        numel(rescuable), nBlocked, variant);
+    fprintf('gapFillFastLP: %d/%d blocked reaction(s) are rescuable.\n', ...
+        numel(rescuable), nBlocked);
 end
 
 % ---- For each rescuable blocked reaction, run the LP subroutine ----
 % Accumulate which merged-model reactions are activated.
 isUniversal   = ~ismember(mergedModel.rxns, model.rxns);
 candidateSet  = false(numel(mergedModel.rxns), 1);
+% The model is split into irreversible reactions once; only the bounds differ
+% between the LPs
+[irrevModel, matchRev, ~, irrev2rev] = convertToIrrev(mergedModel);
 
 nSkipped = 0;
 for i = 1:numel(rescuable)
@@ -124,14 +119,25 @@ for i = 1:numel(rescuable)
         continue;
     end
 
-    if strcmp(variant, 'swift')
-        active = gapFillSwiftCore(mergedModel, coreIdxInMerged, epsilon);
-    else
-        active = gapFillFastCore(mergedModel, coreIdxInMerged, epsilon);
+    if candidateSet(coreIdxInMerged)
+        continue;
+    end
+
+    % Force the forward copy, and the reverse copy if that is infeasible. The
+    % other copy is closed, since the two could cycle without the network
+    copies = [coreIdxInMerged, matchRev(coreIdxInMerged)];
+    copies = copies(copies > 0);
+    for copy = copies
+        directedModel = irrevModel;
+        directedModel.ub(setdiff(copies, copy)) = 0;
+        active = gapFillFastCore(directedModel, copy, epsilon);
+        if any(active)
+            break;
+        end
     end
 
     if any(active)
-        candidateSet = candidateSet | active;
+        candidateSet(irrev2rev(active)) = true;
     else
         nSkipped = nSkipped + 1;
         if verbose
@@ -156,11 +162,11 @@ if isempty(addedRxns)
 end
 
 % ---- Build new model: draft + selected universal reactions ----
-toRemove = find(isUniversal & ~addedMask);
-if ~isempty(toRemove)
-    newModel = removeReactions(mergedModel, mergedModel.rxns(toRemove));
-else
-    newModel = mergedModel;
+addedModel = removeReactions(mergedModel, ~addedMask, true, true, true);
+newModel = mergeModels({model; addedModel}, 'metNames', true);
+newModel.id = model.id;
+if isfield(model, 'name')
+    newModel.name = model.name;
 end
 
 if verbose

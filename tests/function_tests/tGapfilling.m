@@ -255,32 +255,6 @@ classdef tGapfilling < RavenTestCase
             testCase.verifyFalse(active(coreIdx));
         end
 
-        function gapFillSwiftCoreReturnsLogical(testCase)
-            % gapFillSwiftCore returns same shape as gapFillFastCore.
-            model = testCase.model;
-            coreIdx = 1;
-            active = gapFillSwiftCore(model, coreIdx, 1e-4);
-            testCase.verifyClass(active, 'logical');
-            testCase.verifyNumElements(active, numel(model.rxns));
-            testCase.verifyTrue(active(coreIdx));
-        end
-
-        function gapFillSwiftCoreRejectsTriviallySelfCancelingReversibleCore(testCase)
-            % Same issue as gapFillFastCore's identically-named test: a
-            % reversible core reaction touching only its own,
-            % otherwise-unused metabolites cannot carry any real
-            % steady-state flux, so forcing both its forward and reverse
-            % irreversible copies to >= epsilon must not let them satisfy
-            % the core requirement by canceling each other out.
-            model = testCase.model;
-            r.rxns = {'isolatedRev'};
-            r.equations = {'newA[c] <=> newB[c]'};
-            evalc('model = addRxns(model, r, 3, ''c'', true);');
-            coreIdx = getIndexes(model,'isolatedRev','rxns');
-            active = gapFillSwiftCore(model, coreIdx, 1e-4);
-            testCase.verifyFalse(active(coreIdx));
-        end
-
         function fillGapsIdentifiesOwnRxnsWhenRxnFromPreset(testCase)
             % model.rxnFrom, as e.g. getModelFromHomology output already
             % carries it, must not stop fillGaps from recognising the
@@ -314,16 +288,6 @@ classdef tGapfilling < RavenTestCase
                 testCase.verifyTrue(all(ismember(addedRxns, newModel.rxns)));
                 testCase.verifyFalse(any(ismember(addedRxns, gapModel.rxns)));
             end
-        end
-
-        function gapFillSwiftLPReturnsAddedRxns(testCase)
-            % swiftLP variant should produce consistent results with fastLP.
-            modelDB = testCase.model; modelDB.id = 'DB';
-            gapModel = removeReactions(modelDB, modelDB.rxns(1:5));
-            gapModel.id = 'gapModel';
-            evalc('[addedRxns, newModel, ~] = gapFillFastLP(gapModel, modelDB, ''variant'', ''swift'', ''verbose'', false);');
-            testCase.verifyClass(addedRxns, 'cell');
-            testCase.verifyClass(newModel, 'struct');
         end
 
         function gapFillTopologicalIdentifiesGaps(testCase)
@@ -581,6 +545,276 @@ classdef tGapfilling < RavenTestCase
             testCase.verifyEqual(exitFlag, 1);
         end
 
+
+        function fillGapsAddsReactionThatRunsBackwards(testCase)
+            % The only repair is an irreversible reaction written backwards.
+            testCase.assumeMILPSolver();
+            model = growthGapModel();
+            model.lb(2) = 1;
+            db = buildToyModel('DB', {'T1'}, {'a';'b'}, [1;-1], -1000, 0);
+            evalc(['[~,~,added,newModel,exitFlag] = fillGaps(model, db, ' ...
+                '''useModelConstraints'', true, ''supressWarnings'', true);']);
+            testCase.verifyEqual(added, {'T1'});
+            testCase.verifyEqual(exitFlag, 1);
+            sol = solveLP(newModel);
+            testCase.verifyNotEmpty(sol.x);
+        end
+
+        function fillGapsConnectsDraftReactionThatRunsBackwards(testCase)
+            % The blocked draft reaction R1 (d => m, lb<0, ub=0) needs m.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'ExA';'R1';'ExD'}, {'a';'m';'d'}, ...
+                [1 0 0;0 1 0;0 -1 -1], [0;-1000;0], [10;0;1000]);
+            db = buildToyModel('DB', {'T1'}, {'a';'m'}, [-1;1], 0, 1000);
+            evalc('[connected,~,added] = fillGaps(model, db, ''supressWarnings'', true);');
+            testCase.verifyTrue(ismember('R1', connected));
+            testCase.verifyEqual(added, {'T1'});
+        end
+
+        function fillGapsWithoutUsableTemplateReactionAddsNothing(testCase)
+            % The template holds a dead end only, and the model has a forced flux.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'ExA';'Maint'}, {'a'}, [1 -1], [0;1], [10;1000]);
+            db = buildToyModel('DB', {'U1'}, {'x';'y'}, [-1;1], 0, 1000);
+            evalc('[~,~,added,newModel,exitFlag] = fillGaps(model, db, ''supressWarnings'', true);');
+            testCase.verifyEmpty(added);
+            testCase.verifyEqual(exitFlag, 1);
+            testCase.verifyEqual(newModel, model);
+        end
+
+        function fillGapsWithNetProductionKeepsTheBField(testCase)
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'ExA';'R2'}, {'a';'m';'d'}, ...
+                [1 0;0 -1;0 1], [0;0], [10;1000]);
+            db = buildToyModel('DB', {'T1'}, {'a';'m'}, [-1;1], 0, 1000);
+            evalc(['[~,~,added,newModel] = fillGaps(model, db, ' ...
+                '''allowNetProduction'', true, ''supressWarnings'', true);']);
+            testCase.verifyEqual(added, {'T1'});
+            testCase.verifyEqual(newModel.b, zeros(numel(newModel.mets),1));
+            testCase.verifyEqual(newModel.id, 'draft');
+            testCase.verifyEqual(newModel.name, 'draft');
+        end
+
+        function fillGapsFastLPUsesAllTemplates(testCase)
+            model = growthGapModel();
+            db1 = buildToyModel('DB1', {'U1'}, {'x';'y'}, [-1;1], 0, 1000);
+            db2 = buildToyModel('DB2', {'T1'}, {'a';'b'}, [-1;1], 0, 1000);
+            evalc(['[~,cannotConnect,added] = fillGaps(model, {db1,db2}, ' ...
+                '''algorithm'', ''fastLP'', ''verbose'', false);']);
+            testCase.verifyEqual(added, {'T1'});
+            testCase.verifyEmpty(cannotConnect);
+        end
+
+        function fillGapsRefusesUnknownAlgorithm(testCase)
+            model = growthGapModel();
+            db = buildToyModel('DB', {'T1'}, {'a';'b'}, [-1;1], 0, 1000);
+            testCase.verifyError(@() fillGaps(model, db, 'algorithm', 'swiftLP'), ...
+                'RAVEN:badInput');
+        end
+
+        function gapFillingReturnsNoUnusedMetabolitesAndGenes(testCase)
+            % U1 of the database is not needed; x, y and GX belong to it only.
+            testCase.assumeMILPSolver();
+            model = growthGapModel();
+            db = buildToyModel('DB', {'T1';'U1'}, {'a';'b';'x';'y'}, ...
+                [-1 0;1 0;0 -1;0 1], [0;0], [1000;1000]);
+            db.genes = {'GX'}; db.grRules = {'';'GX'}; db.rxnGeneMat = sparse([0;1]);
+            evalc('[~, fast] = gapFillFastLP(model, db, ''verbose'', false);');
+            evalc('[~, milp] = gapFillMILP(model, db, ''minGrowth'', 1, ''verbose'', false);');
+            for m = [{fast} {milp}]
+                testCase.verifyEqual(sort(m{1}.rxns), {'Bio';'ExA';'T1'});
+                testCase.verifyEqual(sort(m{1}.mets), {'a';'b'});
+                testCase.verifyEmpty(m{1}.genes);
+                testCase.verifyEqual(m{1}.id, 'draft');
+            end
+        end
+
+        function gapFillMILPIgnoresObjectiveOfTheDatabase(testCase)
+            % The database has a biomass reaction that needs a only. The draft
+            % biomass needs e, which takes two reactions.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'ExA';'Bio'}, {'a';'e'}, [1 0;0 -1], [0;0], [10;1000]);
+            model.c = [0;1];
+            db = buildToyModel('DB', {'T1';'T2';'BioDB'}, {'a';'m';'e'}, ...
+                [-1 0 -1;1 -1 0;0 1 0], zeros(3,1), 1000*ones(3,1));
+            db.c = [0;0;1];
+            evalc(['[added,newModel,exitFlag] = gapFillMILP(model, db, ''minGrowth'', 1, ' ...
+                '''verbose'', false);']);
+            testCase.verifyEqual(exitFlag, 1);
+            testCase.verifyEqual(sort(added), {'T1';'T2'});
+            sol = solveLP(newModel);
+            testCase.verifyEqual(sol.x(strcmp(newModel.rxns,'Bio')), 10, 'AbsTol', 1e-6);
+        end
+
+        function gapFillFastLPAddsReactionThatRunsBackwards(testCase)
+            model = growthGapModel();
+            db = buildToyModel('DB', {'T1'}, {'a';'b'}, [1;-1], -1000, 0);
+            evalc('[added,newModel,cannotConnect] = gapFillFastLP(model, db, ''verbose'', false);');
+            testCase.verifyEqual(added, {'T1'});
+            testCase.verifyEmpty(cannotConnect);
+            sol = solveLP(newModel);
+            testCase.verifyEqual(sol.f, 10, 'AbsTol', 1e-6);
+        end
+
+        function gapFillFastCoreActivatesBackwardCoreReaction(testCase)
+            % T1 only allows a negative flux: a => b.
+            m = buildToyModel('m', {'ExA';'T1';'ExB'}, {'a';'b'}, ...
+                [1 1 0;0 -1 -1], [0;-1000;0], [10;0;1000]);
+            testCase.verifyEqual(gapFillFastCore(m, {'T1'}, 1e-4), true(3,1));
+        end
+
+        function gapFillTopologicalSkipsClosedUptake(testCase)
+            % => a is closed, so neither a nor b can be produced. T1 of the
+            % database is closed too, and is no candidate.
+            m = buildToyModel('draft', {'UpA';'R1';'Bio'}, {'a';'b'}, ...
+                [1 -1 0;0 1 -1], zeros(3,1), [0;1000;1000]);
+            m.c = [0;0;1];
+            db = buildToyModel('DB', {'T1';'T2'}, {'b'}, [1 1], [0;0], [0;1000]);
+            lastwarn('');
+            evalc('r = gapFillTopological(m, db, ''verbose'', false);');
+            testCase.verifyFalse(any(r.reachableMets));
+            testCase.verifyEqual(r.blockedMets, {'b'});
+            testCase.verifyEqual(r.candidateRxns, {{'T2'}});
+        end
+
+        function checkProductionConnectsCoSubstrates(testCase)
+            % a => b, and p + q => r where nothing supplies p or q. An uptake
+            % of p alone produces p, but not r.
+            m = buildToyModel('m', {'R1';'R2'}, {'a';'b';'p';'q';'r'}, ...
+                [-1 0;1 0;0 -1;0 -1;0 1], [0;0], [1000;1000]);
+            evalc('[notProduced,~,needed,minToConnect] = checkProduction(m, true, [], false);');
+            testCase.verifyEqual(notProduced, (1:5)');
+            expected = logical(eye(5));
+            expected(1,2) = true;
+            testCase.verifyEqual(needed, expected);
+            testCase.verifyEqual(minToConnect{1}, 'a[c] (connects 2 metabolites)');
+            testCase.verifyEqual(numel(minToConnect), 4);
+        end
+
+        function checkProductionMatchesHaveFluxOnTextbookModel(testCase)
+            % The matrix is the one that haveFlux gives when the uptake of one
+            % metabolite is opened at a time.
+            m = removeReactions(testCase.model, (1:5));
+            m.lb(m.lb>0) = 0;
+            [~,ex] = getExchangeRxns(m);
+            m.lb(ex) = 0; m.ub(ex) = 0;
+            evalc('[notProduced,~,needed,~,exModel] = checkProduction(m, true, [], false);');
+            testCase.assertGreaterThan(numel(notProduced), 3);
+            cols = numel(m.rxns) + notProduced;
+            for i = [1 numel(notProduced)]
+                t = exModel;
+                t.lb(cols(i)) = -1000; t.ub(cols(i)) = 0;
+                expected = haveFlux(t, 1e-5, t.rxns(cols));
+                expected(i) = true;
+                testCase.verifyEqual(needed(i,:)', expected);
+            end
+        end
+
+        function gapReportReturnsIdsOfMetabolitesThatAreNotProduced(testCase)
+            m = buildToyModel('m', {'ExA';'R1';'Out';'R2'}, {'a';'b';'x';'y'}, ...
+                [1 -1 0 0;0 1 -1 0;0 0 0 -1;0 0 0 1], zeros(4,1), [10;1000;1000;1000]);
+            evalc('[~,~,~,notProduced] = gapReport(m);');
+            testCase.verifyEqual(notProduced, {'x';'y'});
+        end
+
+        function fitTasksFailsTaskWithUnknownMetabolite(testCase)
+            % The input is in neither model. The last metabolite p of the
+            % model must not be opened instead.
+            model = buildToyModel('draft', {'R1'}, {'e';'p'}, [1;-1], 0, 1000);
+            ref = buildToyModel('DB', {'R9'}, {'e';'p'}, [-1;1], 0, 1000);
+            tasks = [buildToyTask('glukose[c]','e[c]'), buildToyTask('p[c]','nothing[c]'), ...
+                buildToyTask('p[c]','e[c]')];
+            lastwarn('');
+            evalc(['[outModel,added,failed] = fitTasks(model, ref, [], ' ...
+                '''printOutput'', false, ''taskStructure'', tasks);']);
+            testCase.verifyEqual(failed, [true;true;false]);
+            testCase.verifyFalse(any(added(:)));
+            testCase.verifyEqual(outModel.mets, model.mets);
+            testCase.verifySubstring(lastwarn, 'in neither model');
+        end
+
+        function fitTasksAppliesChangedBoundsToTheReference(testCase)
+            % The task blocks R2, which only the reference has.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'Dummy'}, {'a';'b';'z'}, [-1;0;1], 0, 1000);
+            ref = buildToyModel('DB', {'R2';'R3a';'R3b'}, {'a';'b';'m'}, ...
+                [-1 -1 0;1 0 1;0 1 -1], zeros(3,1), 1000*ones(3,1));
+            task = buildToyTask('a[c]','b[c]');
+            task.changed = {'R2'}; task.LBrxn = 0; task.UBrxn = 0;
+            evalc(['[outModel,added] = fitTasks(model, ref, [], ''printOutput'', false, ' ...
+                '''taskStructure'', task);']);
+            testCase.verifyEqual(added, [false;true;true]);
+            testCase.verifyEqual(outModel.id, 'draft');
+        end
+
+        function fitTasksForcesFluxOnlyInTheReactionOfTheModel(testCase)
+            % The task forces R1, which both models have. Only T1 is missing.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'R1'}, {'a';'m';'b'}, [-1;1;0], 0, 1000);
+            ref = buildToyModel('DB', {'R1';'T1'}, {'a';'m';'b'}, ...
+                [-1 0;1 -1;0 1], [0;0], [1000;1000]);
+            task = buildToyTask('a[c]','b[c]');
+            task.changed = {'R1'}; task.LBrxn = 1; task.UBrxn = NaN;
+            evalc(['[~,added] = fitTasks(model, ref, [], ''printOutput'', false, ' ...
+                '''taskStructure'', task);']);
+            testCase.verifyEqual(added, [false;true]);
+        end
+
+        function fitTasksAcceptsEquationWithNewMetabolite(testCase)
+            % m is in the reference only and is used in an equation of the task.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'R1'}, {'p';'e'}, [-1;1], 0, 1000);
+            ref = buildToyModel('DB', {'R5'}, {'a';'m'}, [-1;1], 0, 1000);
+            task = buildToyTask('a[c]','e[c]');
+            task.equations = {'m[c] => p[c]'}; task.LBequ = 0; task.UBequ = 1000;
+            evalc(['[outModel,added,failed] = fitTasks(model, ref, [], ''printOutput'', false, ' ...
+                '''taskStructure'', task);']);
+            testCase.verifyFalse(failed);
+            testCase.verifyTrue(added);
+            testCase.verifyEqual(sort(outModel.rxns), {'R1';'R5'});
+        end
+
+        function fitTasksAddsCompartmentOfTaskMetabolite(testCase)
+            % The task produces x in the mitochondrion, which the draft lacks.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'Dummy'}, {'a';'z'}, [-1;1], 0, 1000);
+            ref = buildToyModel('DB', {'T1'}, {'a';'x'}, [-1;1], 0, 1000);
+            ref.comps = {'c';'m'}; ref.compNames = {'cytosol';'mitochondrion'};
+            ref.metComps = [1;2];
+            task = buildToyTask('a[c]','x[m]');
+            evalc(['[outModel,added] = fitTasks(model, ref, [], ''printOutput'', false, ' ...
+                '''taskStructure'', task);']);
+            testCase.verifyTrue(added);
+            testCase.verifyEqual(outModel.comps, {'c';'m'});
+            testCase.verifyEqual(outModel.compNames, {'cytosol';'mitochondrion'});
+        end
+
+        function fitTasksReportsAddedReactionThatWasRenamed(testCase)
+            % R1 of the draft is closed; the open R1 of the reference is added
+            % under another id.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'R1'}, {'a';'b'}, [-1;1], 0, 0);
+            ref = buildToyModel('DB', {'R1'}, {'a';'b'}, [-1;1], 0, 1000);
+            task = buildToyTask('a[c]','b[c]');
+            evalc(['[outModel,added] = fitTasks(model, ref, [], ''printOutput'', false, ' ...
+                '''taskStructure'', task);']);
+            testCase.verifyEqual(outModel.rxns, {'R1';'R1_DB'});
+            testCase.verifyTrue(added);
+        end
+
+        function fitTasksPreMergedPrintsFluxesOfTheTask(testCase)
+            % The printed fluxes are those of the gap-filled task.
+            testCase.assumeMILPSolver();
+            model = buildToyModel('draft', {'Dummy'}, {'a';'b';'z'}, [-1;0;1], 0, 1000);
+            ref = buildToyModel('DB', {'Dummy';'T1';'T2'}, {'a';'b';'z'}, ...
+                [-1 -1 0;0 1 -1;1 0 1], zeros(3,1), 1000*ones(3,1));
+            task = buildToyTask('a[c]','b[c]');
+            task.printFluxes = true;
+            out = evalc(['fitTasks(model, ref, [], ''taskStructure'', task, ' ...
+                '''gapFillMode'', ''preMerged'');']);
+            testCase.verifySubstring(out, 'T1 (');
+            testCase.verifyFalse(contains(out, 'T2 ('));
+        end
     end
 
     methods (Access = private)
@@ -620,4 +854,32 @@ classdef tGapfilling < RavenTestCase
             testCase.verifyEqual(err.identifier, 'RAVEN:infeasibleModel');
         end
     end
+end
+
+function m = buildToyModel(id, rxns, mets, S, lb, ub)
+% One-compartment model without genes and objective. The metabolite names are
+% the ids.
+n = numel(rxns);
+m = struct();
+m.id = id; m.name = id;
+m.rxns = rxns; m.rxnNames = rxns;
+m.mets = mets; m.metNames = mets; m.metComps = ones(numel(mets),1);
+m.comps = {'c'}; m.compNames = {'cytosol'};
+m.S = sparse(S); m.lb = lb; m.ub = ub; m.rev = double(lb<0 & ub>0);
+m.c = zeros(n,1); m.b = zeros(numel(mets),1);
+m.genes = cell(0,1); m.grRules = repmat({''},n,1); m.rxnGeneMat = sparse(n,0);
+end
+
+function m = growthGapModel()
+% => a and b => (the objective): a => b is missing.
+m = buildToyModel('draft', {'ExA';'Bio'}, {'a';'b'}, [1 0;0 -1], [0;0], [10;1000]);
+m.c = [0;1];
+end
+
+function t = buildToyTask(in, out)
+% Take up at most 10 of the metabolite in and produce 1 of out.
+t = struct('id','T1','description','toy task','shouldFail',false, ...
+    'printFluxes',false,'comments','','inputs',{{in}},'LBin',0,'UBin',10, ...
+    'outputs',{{out}},'LBout',1,'UBout',1,'equations',{{}},'LBequ',[], ...
+    'UBequ',[],'changed',{{}},'LBrxn',[],'UBrxn',[]);
 end

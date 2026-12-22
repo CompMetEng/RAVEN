@@ -112,7 +112,8 @@
 % Returns
 % -------
 % model : struct
-%     the resulting model structure.
+%     the resulting model structure. It holds the metabolites that the tasks
+%     use, also those that take part in no reaction of the model.
 % metProduction : logical
 %     array from the last MILP step that indicates which of the metabolites in
 %     metabolomicsData could be produced (true) or not (false). Metabolites
@@ -133,11 +134,9 @@
 %
 % Notes
 % -----
-% The template model keeps its exchange metabolites,
-% since checkTasks and fitTasks put specific constraints on them for each
-% task. The INIT algorithm removes exchange metabolites if any are
-% present. Use importModel(file,false) to import a model with exchange
-% metabolites remaining.
+% The template model can be given with or without exchange metabolites.
+% prepINITModel removes them and adds them only to the models that the tasks
+% are run on, so the resulting model has none.
 %
 % ftINIT passes a prodWeight of 5 (the reward for each produced metabolite of
 % metabolomicsData) to ftINITInternalAlg, whose own default is 0.5.
@@ -177,24 +176,23 @@ if (~isempty(metabolomicsData))
         error('RAVEN:badInput', '%s', 'Metabolomics contains the same metabolite multiple times');
     end
     metData = false(numel(metabolomicsData), length(prepData.minModel.rxns)); %one row per metabolite that is a boolean vector
+    refMetNames = upper(prepData.refModel.metNames);
+    canForward = prepData.refModel.ub.' > 0;
+    canReverse = prepData.refModel.lb.' < 0;
+    [inRef, refInd] = ismember(prepData.minModel.rxns, prepData.refModel.rxns);
+    minGroupIds = zeros(length(prepData.minModel.rxns),1);
+    minGroupIds(inRef) = prepData.groupIds(refInd(inRef));
     for i=1:numel(metabolomicsData)
         %Get the matching mets
-        metSel = ismember(upper(prepData.refModel.metNames),upper(metabolomicsData{i}));
-        prodRxnsSel = any(prepData.refModel.S(metSel,:) > 0,1) | ... %direct producers
-                     (any(prepData.refModel.S(metSel,:) < 0,1) & prepData.refModel.rev.'); %reversible reactions that are consumers
-        %convert the production rxns from refModel to minModel
-        prepData.groupIds;
-        [~,ia,ib] = intersect(prepData.minModel.rxns,prepData.refModel.rxns);
-        grpIdsMerged = nan(length(prepData.minModel.rxns),1);
-        grpIdsMerged(ia) = prepData.groupIds(ib);
-        
-        groupIdsPos = unique(prepData.groupIds(prodRxnsSel));%gets all group ids which includes a production rxn
-        groupIdsPos = groupIdsPos(groupIdsPos ~= 0);%remove the 0 id, it means there is no group
-        %the other option is that there is a direct match between the rxn id in minModel and refModel:
-        posRxns = prepData.refModel.rxns(prodRxnsSel);
-        directMatch = ismember(prepData.minModel.rxns, posRxns).';
-        
-        metData(i,:) = ismember(grpIdsMerged, groupIdsPos).' | directMatch;
+        metSel = strcmp(refMetNames, upper(metabolomicsData{i}));
+        prodRxnsSel = (any(prepData.refModel.S(metSel,:) > 0,1) & canForward) | ... %direct producers
+                     (any(prepData.refModel.S(metSel,:) < 0,1) & canReverse); %reversible reactions that are consumers
+        %A reaction of minModel produces the metabolite if it is a producer
+        %itself or is merged with one (group id 0 means not merged)
+        producerGroups = unique(prepData.groupIds(prodRxnsSel));
+        isProducer = minGroupIds ~= 0 & ismember(minGroupIds, producerGroups);
+        isProducer(inRef) = isProducer(inRef) | full(prodRxnsSel(refInd(inRef))).';
+        metData(i,:) = isProducer;
     end
     metData = sparse(metData);
 else
@@ -220,14 +218,14 @@ fluxes = ones(length(prepData.minModel.rxns), 1).*0.1;
 %resolveTies ranks a merged reaction by its group's smallest original id,
 %which does not depend on which member names the merged reaction.
 rankKeys = prepData.minModel.rxns;
+[sortedRxns, order] = sort(prepData.refModel.rxns);
+[groups, firstInGroup] = unique(prepData.groupIds(order));
 [inRef, refInd] = ismember(rankKeys, prepData.refModel.rxns);
-for i = find(inRef)'
-    g = prepData.groupIds(refInd(i));
-    if g ~= 0
-        members = sort(prepData.refModel.rxns(prepData.groupIds == g));
-        rankKeys{i} = members{1};
-    end
-end
+rxnGroups = zeros(numel(rankKeys),1);
+rxnGroups(inRef) = prepData.groupIds(refInd(inRef));
+isMerged = rxnGroups ~= 0;
+[~, groupInd] = ismember(rxnGroups(isMerged), groups);
+rankKeys(isMerged) = sortedRxns(firstInGroup(groupInd));
 
 for initStep = 1:length(INITSteps)
     disp(['ftINIT: Running step ' num2str(initStep)])
@@ -331,7 +329,7 @@ for initStep = 1:length(INITSteps)
                 %and the MILP hence takes a lot of time to finish. We also therefore use an absolute MIP gap,
                 %converted to a percentage using the last value of the objective function.
                 params.MIPGap = min(max(params.MIPGap, stp.AbsMIPGaps{rn}/abs(lastObjVal)),1);
-                params.seed = 1234;%use another seed, may work better
+                params.Seed = 1234;%use another seed, may work better
 
                 if mipGap <= params.MIPGap
                     success = true;
@@ -380,14 +378,8 @@ for initStep = 1:length(INITSteps)
     
     %save the reactions turned on and their fluxes for the next step
     rxnsTurnedOn = rxnsTurnedOn | rxnsTurnedOn1.';
-    %The fluxes are a bit tricky - what if they change direction between the steps?
-    %The fluxes are used to determine the direction in which reactions are forced on 
-    %(to simplify the problem it is good if they are unidirectional).
-    %We use the following strategy:
-    %1. Use the fluxes from the most recent step.
-    %2. If any flux is very low there (i.e. basically zero), use the flux from the previous steps
-    %This could in theory cause problems, but seems to work well practically
-    fluxesOld = fluxes;
+    %The fluxes of the most recent step determine the direction in which
+    %reactions are forced on in the next one
     fluxes = fluxes1;
 end
 
@@ -411,11 +403,6 @@ initModel = removeReactions(prepData.refModel,rxnsToRem,false,true);
 % remove metabolites separately to avoid removing those needed for tasks
 unusedMets = initModel.mets(all(initModel.S == 0,2));
 initModel = removeMets(initModel, setdiff(unusedMets, prepData.essentialMetsForTasks));
-
-%if printReport == true
-%    printScores(initModel,"INIT model statistics",hpaData,transcrData,tissue,celltype);
-%    printScores(removeReactions(cModel,setdiff(cModel.rxns,rxnsToRem),true,true),"Reactions deleted by INIT",hpaData,transcrData,tissue,celltype);
-%end
 
 %The full model has exchange reactions in it. fitTasks with gapFillMode
 %'preMerged' calls ftINITFillGaps, which automatically removes exchange
@@ -459,11 +446,6 @@ if ~isempty(prepData.taskStruct)
             'taskStructure',prepData.taskStruct,'gapFillMode','preMerged', ...
             'params',paramsFT,'verbose',verbose,'resolveTies',resolveTies);
     end
-    %if printReport == true
-    %    printScores(outModel,"Functional model statistics",hpaData,transcrData,tissue,celltype);
-    %    printScores(removeReactions(outModel,intersect(outModel.rxns,initModel.rxns),true,true),"Reactions added to perform the tasks",hpaData,transcrData,tissue,celltype);
-    %end
-    
     addedRxnsForTasks = refModelNoExc.rxns(any(addedRxnMat,2));
 else
     outModel = initModel;
@@ -489,7 +471,11 @@ model = outModel;
 %be performed also without manipulating the b vector in the model (which is what is done in the gap-filling).
 exchRxns = getExchangeRxns(prepData.refModel);
 deletedRxnsInINIT = setdiff(prepData.refModel.rxns,union(union(initModel.rxns, addedRxnsForTasks), exchRxns));
-outModel = removeReactions(prepData.refModel, deletedRxnsInINIT, true, true);
+outModel = removeReactions(prepData.refModel, deletedRxnsInINIT, false, true);
+%A metabolite of a task stays, also if no reaction uses it, since checkTasks
+%needs it to run the task
+unusedMets = outModel.mets(all(outModel.S == 0,2));
+outModel = removeMets(outModel, setdiff(unusedMets, prepData.essentialMetsForTasks));
 
 % If requested, attempt to remove negative-score genes from the model, 
 % depending on their role (isozyme or complex subunit) in each grRule.
@@ -503,18 +489,6 @@ end
 
 model = outModel;
 
-end
-
-%This is for printing a summary of a model
-function [rxnS, geneS] = printScores(model,name,hpaData,transcrData,tissue,celltype)
-    [a, b] = scoreModel(model,hpaData,transcrData,tissue,celltype);
-    rxnS = mean(a);
-    geneS = mean(b,'omitnan');
-    fprintf([name ':\n']);
-    fprintf(['\t' num2str(numel(model.rxns)) ' reactions, ' num2str(numel(model.genes)) ' genes\n']);
-    fprintf(['\tMean reaction score: ' num2str(rxnS) '\n']);
-    fprintf(['\tMean gene score: ' num2str(geneS) '\n']);
-    fprintf(['\tReactions with positive scores: ' num2str(100*sum(a>0)/numel(a)) '%%\n\n']);
 end
 
 function rxnsToIgnore = getRxnsFromPattern(rxnsToIgnorePattern, prepData)

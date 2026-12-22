@@ -16,8 +16,8 @@ function result = gapFillTopological(model, universalModel, varargin)
 % Starting from seed metabolites (available in the medium), iteratively
 % mark reactions as "fireable" when all their substrates are reachable,
 % then mark their products as newly reachable. Continue until no new
-% metabolite is reached (fixed point). Reversible reactions (lb < 0) are
-% also considered in their reverse direction.
+% metabolite is reached (fixed point). A reaction fires only in the
+% directions that its bounds allow: forward if ub > 0, reverse if lb < 0.
 %
 % Parameters
 % ----------
@@ -149,6 +149,7 @@ for k = 1:numel(proMetRows)
     rxnProds{proRxnCols(k)}(end+1) = proMetRows(k);
 end
 
+isFwd = model.ub > 0;
 isRev = model.lb < 0;
 
 % ---- BFS scope computation ----
@@ -167,11 +168,11 @@ queue  = seedMetIdx(:)';
 qHead  = 1;
 reachable(seedMetIdx) = true;
 
-% Reactions with no substrates have nothing to wait for and fire straight
+% Open reactions with no substrates have nothing to wait for and fire straight
 % away. They are in no subOf list, so the countdown below never reaches them
 % and their products would otherwise stay unreachable forever. This is where
 % "=> met" uptake exchanges enter the scope.
-for j = find(subCountFwd == 0)'
+for j = find(subCountFwd == 0 & isFwd)'
     firedFwd(j) = true;
     for p = rxnProds{j}
         if ~reachable(p)
@@ -189,7 +190,7 @@ while qHead <= numel(queue)
     % m is a substrate of rxn j (S(m,j) < 0)
     for j = subOf{m}
         subCountFwd(j) = subCountFwd(j) - 1;
-        if subCountFwd(j) == 0 && ~firedFwd(j)
+        if subCountFwd(j) == 0 && isFwd(j) && ~firedFwd(j)
             firedFwd(j) = true;
             for p = rxnProds{j}
                 if ~reachable(p)
@@ -251,8 +252,8 @@ for k = 1:numel(blockedMetIdx)
 
     univSRow = full(universalModel.S(univMetIdx, :));
 
-    % Forward production: rxns with S(m,j) > 0
-    fwdProdMask = univSRow > 0;
+    % Forward production: rxns with S(m,j) > 0 that can carry positive flux
+    fwdProdMask = univSRow > 0 & (universalModel.ub' > 0);
     % Reverse production: rxns with S(m,j) < 0 that can carry negative flux
     revProdMask = univSRow < 0 & (universalModel.lb' < 0);
 

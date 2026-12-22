@@ -41,8 +41,9 @@ function [notProduced, notProducedNames, neededForProductionMat,minToConnect,mod
 %     be produced.
 % neededForProductionMat : logical
 %     matrix where n x m is true if metabolite n allows for production of
-%     metabolite m. The rows and columns follow the order of notProduced.
-%     It is empty if checkNeededForProduction is false.
+%     metabolite m, which includes metabolite n itself. The rows and
+%     columns follow the order of notProduced. It is empty if
+%     checkNeededForProduction is false.
 % minToConnect : cell
 %     metabolites that need to be connected in order to be able to produce
 %     all other metabolites, each with the number of metabolites it
@@ -84,28 +85,23 @@ canProduce=haveFlux(model,10^-5,addedRxns);
 notProduced=find(~canProduce);
 minToConnect={};
 if checkNeededForProduction==true
-    %For each of the metabolites that couldn't be produced allow uptake and
-    %check which of the other metabolites that couldn't be produced that
-    %can be produced
+    %For each of the metabolites that couldn't be produced allow uptake, as a
+    %negative flux through its excretion reaction, and check which of the
+    %other metabolites that couldn't be produced that can be produced
     neededForProductionMat=false(numel(notProduced));
+    excretionRxns=numel(model.rxns)-numel(addedRxns)+notProduced;
+    testModel=model;
+    testModel.lb(testModel.lb==-inf)=-10000; %the bounds that haveFlux uses
+    testModel.ub(testModel.ub==inf)=10000;
+    hsSol=[];
     for i=1:numel(notProduced)
-        %Add uptake for this metabolite
-        if i>1
-            %Reset last iteration
-            model.S(:,numel(model.rxns)-numel(addedRxns)+notProduced(i-1))=model.S(:,numel(model.rxns)-numel(addedRxns)+notProduced(i-1))*-1;
-        end
-        %Change the production reaction to an uptake reaction
-        model.S(:,numel(model.rxns)-numel(addedRxns)+notProduced(i))=model.S(:,numel(model.rxns)-numel(addedRxns)+notProduced(i))*-1;
-        
-        %Test which of the metabolites that couldn't be produced that can
-        %be produced now
-        neededForProductionMat(i,:)=haveFlux(model,10^-5,addedRxns(notProduced));
-    end
-    if ~isempty(notProduced)
-        %Reset the last iteration, so that the returned model has excretion
-        %reactions only
-        lastCol=numel(model.rxns)-numel(addedRxns)+notProduced(end);
-        model.S(:,lastCol)=model.S(:,lastCol)*-1;
+        uptakeModel=testModel;
+        uptakeModel.lb(excretionRxns(i))=-1000;
+        uptakeModel.ub(excretionRxns(i))=0;
+        others=[1:i-1 i+1:numel(notProduced)];
+        [canExcrete,hsSol]=findExcretable(uptakeModel,excretionRxns(others),hsSol);
+        neededForProductionMat(i,others(canExcrete))=true;
+        neededForProductionMat(i,i)=true;
     end
     %Calculate the smallest number of metabolites that must be connected to
     %make everything connected and return their names
@@ -162,16 +158,48 @@ if printDetails==true
         fprintf('\tIf the production of a metabolite is dependent on some other metabolites then those are printed under the name\n\n');
     end
     for i=1:numel(notProducedNamesTemp)
-        fprintf([notProducedNamesTemp{i} '\n']);
+        fprintf('%s\n',notProducedNamesTemp{i});
         neededForProdTemp(i,i)=false; %Not neat to do this here. Prevent printing itself
         if checkNeededForProduction==true
             enablesProduction=find(neededForProdTemp(:,i));
             if any(enablesProduction)
                 for j=1:numel(enablesProduction)
-                    fprintf(['\t' notProducedNamesTemp{enablesProduction(j)} '\n']);
+                    fprintf('\t%s\n',notProducedNamesTemp{enablesProduction(j)});
                 end
             end
         end
+    end
+end
+end
+
+function [canCarry,hsSol]=findExcretable(model,rxns,hsSol)
+%Find which of the reactions rxns can carry a positive flux above the cutoff. The
+%sum of the undecided ones is maximised, and those with flux are decided, until
+%the sum is too small for any of them. This takes a few LPs instead of one or two
+%per reaction
+cutOff=10^-5;
+canCarry=false(numel(rxns),1);
+while ~all(canCarry)
+    rest=rxns(~canCarry);
+    model.c(:)=0;
+    model.c(rest)=1;
+    [sol,hsSol]=solveLP(model,0,[],hsSol);
+    if isempty(sol.x)
+        %A forced flux makes the model infeasible. haveFlux tests the
+        %reactions without the forced dead ends
+        canCarry=haveFlux(model,cutOff,model.rxns(rxns));
+        return
+    end
+    hasFlux=sol.x(rest)>cutOff;
+    if any(hasFlux)
+        undecided=find(~canCarry);
+        canCarry(undecided(hasFlux))=true;
+    elseif sum(sol.x(rest))<=cutOff
+        return
+    else
+        %The sum exceeds the cutoff only as a total: test one by one
+        canCarry(~canCarry)=haveFlux(model,cutOff,model.rxns(rest));
+        return
     end
 end
 end

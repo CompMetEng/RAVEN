@@ -6,6 +6,10 @@ function hpaData=parseHPA(fileName, varargin)
 % fileName : char
 %     comma- or tab-separated database dump of HPA protein data. For details
 %     regarding the format, see http://www.proteinatlas.org/about/download.
+%     Rows that repeat a gene, tissue and cell type (as for tissues with
+%     several entries in the column "IHC tissue name") are reduced to the
+%     row with the highest level, in the order High, Medium, Low, Not
+%     detected and then any other level.
 %
 % Name-Value Arguments
 % --------------------
@@ -42,20 +46,16 @@ if ~isfile(fileName)
     error('HPA file %s cannot be found', string(fileName));
 end
 
-%Read header line and auto-detect delimiter
+%Read the header line, detect the delimiter and parse all data columns. The
+%column names can be quoted, and end with a carriage return in Windows files
 fid=fopen(fileName,'r');
 headerLine=fgetl(fid);
-fclose(fid);
-
 if any(headerLine==9)  % char(9) = horizontal tab
     delim=sprintf('\t');
 else
     delim=',';
 end
-
-%Parse header and all data columns
-fid=fopen(fileName,'r');
-headers=strsplit(fgetl(fid), delim);
+headers=strtrim(strrep(strsplit(headerLine,delim),'"',''));
 fmtStr=strip(repmat('%q ',1,numel(headers)));
 hpa=textscan(fid, fmtStr, 'Delimiter',delim);
 fclose(fid);
@@ -90,11 +90,19 @@ hpaData.celltypes=hpa{ci('Cell type')}(J);
 nGenes=numel(hpaData.genes);
 nTissues=max(K);
 
-hpaData.gene2Level=sparse(I,K,L,nGenes,nTissues);
-hpaData.gene2Reliability=sparse(I,K,N,nGenes,nTissues);
+%Keep one row per gene, tissue and cell type: the one with the highest level
+levelOrder={'High','Medium','Low','Not detected'};
+[~,levelRank]=ismember(hpaData.levels,levelOrder);
+levelRank(levelRank==0)=numel(levelOrder)+1;
+[~,byLevel]=sort(levelRank(L));
+[~,firstRow]=unique((K(byLevel)-1)*nGenes+I(byLevel));
+rows=byLevel(firstRow);
+
+hpaData.gene2Level=sparse(I(rows),K(rows),L(rows),nGenes,nTissues);
+hpaData.gene2Reliability=sparse(I(rows),K(rows),N(rows),nGenes,nTissues);
 
 if hasExprType
     [hpaData.types, ~, M]=unique(hpa{ci('Expression type')});
-    hpaData.gene2Type=sparse(I,K,M,nGenes,nTissues);
+    hpaData.gene2Type=sparse(I(rows),K(rows),M(rows),nGenes,nTissues);
 end
 end
