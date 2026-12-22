@@ -5,8 +5,9 @@ function model=setParam(model, paramType, rxnList, params, var)
 % ----------
 % model : struct
 %     a model structure.
-% paramType : char
-%     the type of parameter to set. The value is matched case-insensitively,
+% paramType : char or cell
+%     the type of parameter to set, or a cell array with one type per reaction in
+%     rxnList. The value is matched case-insensitively,
 %     except for the reset of the other objective coefficients under "obj"
 %     (below):
 %
@@ -47,8 +48,9 @@ function model=setParam(model, paramType, rxnList, params, var)
 %     model = setParam(model, paramType, rxnList, params, var);
 
 paramType=convertCharArray(paramType);
-if ~any(strcmpi(paramType,{'lb','ub','eq','obj','rev','var','unc'}))
-    EM=['Incorrect parameter type: "' paramType{1} '"'];
+isKnown=ismember(lower(paramType),{'lb','ub','eq','obj','rev','var','unc'});
+if ~all(isKnown)
+    EM=['Incorrect parameter type: "' paramType{find(~isKnown,1)} '"'];
     error('RAVEN:badInput', '%s', EM);
 end
 if isnumeric(rxnList) || islogical(rxnList)
@@ -65,6 +67,9 @@ if numel(rxnList)~=numel(params) && numel(params)~=1
     EM='The number of parameter values and the number of reactions must be the same';
     error('RAVEN:badInput', '%s', EM);
 end
+if numel(paramType)~=numel(rxnList) && ~isscalar(paramType)
+    error('RAVEN:badInput','The number of parameter types and the number of reactions must be the same');
+end
 
 if length(rxnList)>1
     if length(paramType)==1
@@ -80,7 +85,7 @@ end
 indexes=zeros(numel(rxnList),1);
 
 [Lia,Locb] = ismember(rxnList,model.rxns);
-indexes(Lia) = Locb;
+indexes(Lia) = Locb(Lia);
 if any(~Lia)
     params(~Lia)=[];
     indexes(~Lia)=[];
@@ -136,7 +141,7 @@ if ~isempty(indexes)
         end
     end
 end
-if any(ismember(paramType,{'lb','ub','unc'}))
+if any(ismember(lower(paramType),{'lb','ub','unc'}))
     invalidBound = model.lb(indexes) > model.ub(indexes);
     if any(invalidBound)
         error(['Invalid set of bounds for reaction(s): ', strjoin(model.rxns(indexes(invalidBound)),', '), '.'])
