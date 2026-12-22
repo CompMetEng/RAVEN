@@ -10,10 +10,11 @@ function fluxData = loadFluxData(fluxDataFile)
 %     glucose     0.40   0.40     -10.0              2.5                 1        study A
 %     ethanol     0.35   0.12     NaN                -8.0                1        study B
 %
-% An empty or non-numeric cell is NaN (not measured). A flux of -1000 or 1000 means unconstrained
-% uptake or excretion. The optional columns weight and source may stand in any position. weight
-% is the weight of the condition in the distance; 0 leaves the condition out of the simulation
-% and the distance (see simulateConditions). source is free text.
+% An empty or non-numeric cell is NaN (not measured). Numbers have a decimal point; a number with a
+% comma is an error. A flux of -1000 or 1000 means unconstrained uptake or excretion. The optional
+% columns weight and source may stand in any position. weight is the weight of the condition in the
+% distance; 0 leaves the condition out of the simulation and the distance (see
+% simulateConditions). If the column is there, every condition needs a weight. source is free text.
 %
 % The header is split at the parenthesis matching the final closing one, so reaction ids may
 % contain parentheses ('X (EX_a(e))' gives 'X' and 'EX_a(e)'). A header without that form is used
@@ -43,7 +44,7 @@ function fluxData = loadFluxData(fluxDataFile)
 % -----
 % Errors: loadFluxData:fileNotFound, loadFluxData:emptyFile, loadFluxData:noHeader (fewer than
 % three columns), loadFluxData:raggedRow (a line with another number of cells than the header) and
-% loadFluxData:noExchangeColumns.
+% loadFluxData:noExchangeColumns. RAVEN:badInput for a number with a comma or a missing weight.
 %
 % Examples
 % --------
@@ -91,7 +92,11 @@ extra = false(1, numel(header));
 weightIdx = find(strcmp(header, 'weight'), 1);
 sourceIdx = find(strcmp(header, 'source'), 1);
 if ~isempty(weightIdx)
-    fluxData.weight = str2double(cells(2:end, weightIdx));
+    fluxData.weight = toNumbers(cells(2:end, weightIdx), fluxDataFile);
+    if any(isnan(fluxData.weight))
+        error('RAVEN:badInput', '%s: the column weight has no number in %d condition(s).', ...
+            fluxDataFile, nnz(isnan(fluxData.weight)));
+    end
     extra(weightIdx) = true;
 end
 if ~isempty(sourceIdx)
@@ -123,15 +128,25 @@ if ~isempty(noForm)
 end
 
 fluxData.conds      = cells(2:end, kept(1));
-fluxData.Ptot       = str2double(cells(2:end, kept(2)));
-fluxData.grRate     = str2double(cells(2:end, kept(3)));
-fluxData.exchFluxes = str2double(cells(2:end, kept(4:end)));
+fluxData.Ptot       = toNumbers(cells(2:end, kept(2)), fluxDataFile);
+fluxData.grRate     = toNumbers(cells(2:end, kept(3)), fluxDataFile);
+fluxData.exchFluxes = toNumbers(cells(2:end, kept(4:end)), fluxDataFile);
 fluxData.exchMets   = exchMets(:)';
 fluxData.exchRxnIDs = exchRxns(:)';
 % Order the fields as documented.
 order = {'conds','Ptot','grRate','exchFluxes','exchMets','exchRxnIDs','weight','source'};
 order = order(isfield(fluxData, order));
 fluxData = orderfields(fluxData, order);
+end
+
+function numbers = toNumbers(cells, fluxDataFile)
+% str2double drops commas, which would read 0,41 as 41.
+numbers = str2double(cells);
+withComma = find(contains(cells, ',') & ~isnan(numbers), 1);
+if ~isempty(withComma)
+    error('RAVEN:badInput', '%s: the number %s has a comma; use a decimal point.', ...
+        fluxDataFile, cells{withComma});
+end
 end
 
 function [met, rxn, ok] = splitExchHeader(header)
