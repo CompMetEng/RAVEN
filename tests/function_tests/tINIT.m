@@ -1001,6 +1001,216 @@ classdef tINIT < RavenTestCase
                 'RAVEN:badInput');
         end
 
+
+        function mergeLinearDropsRoundingResidual(testCase)
+            % R1: a + 0.1 x => m and R2: 3 m => b + 0.3 x merge to a => 1/3 b.
+            % x cancels, but -0.1+0.3*(1/3) is -1.4e-17.
+            m = struct();
+            m.id = 'm'; m.rxns = {'ExA';'R1';'R2';'ExB';'ExX'}; m.rxnNames = m.rxns;
+            m.mets = {'a';'x';'m';'b'}; m.metNames = m.mets; m.metComps = ones(4,1);
+            m.comps = {'c'}; m.compNames = {'c'};
+            m.S = sparse([1 -1 0 0 0;0 -0.1 0.3 0 -1;0 1 -3 0 0;0 0 1 -1 0]);
+            m.lb = zeros(5,1); m.ub = 1000*ones(5,1); m.rev = zeros(5,1);
+            m.c = zeros(5,1); m.b = zeros(4,1);
+            m.genes = cell(0,1); m.grRules = repmat({''},5,1); m.rxnGeneMat = sparse(5,0);
+            reduced = mergeLinear(m, {'ExA';'ExB';'ExX'});
+            col = reduced.S(:, strcmp(reduced.rxns,'R1'));
+            testCase.verifyEqual(nnz(col), 2);
+            scaled = rescaleModelForINIT(reduced);
+            col = full(scaled.S(:, strcmp(scaled.rxns,'R1')));
+            testCase.verifyEqual(col(strcmp(scaled.mets,'b'))/col(strcmp(scaled.mets,'a')), ...
+                -1/3, 'AbsTol', 1e-12);
+        end
+
+        function rescaleModelForINITLimitsAndCentres(testCase)
+            % Reaction 1 keeps its ratios, the 100 of reaction 2 is limited to
+            % 25 times the 2, and reaction 3 has no metabolites.
+            m.S = sparse([-1 2 0;3 -100 0]);
+            m.rxns = {'1';'2';'3'}; m.mets = {'1';'2'};
+            res = rescaleModelForINIT(m);
+            expected = [-0.5 2/26 0;1.5 -50/26 0];
+            testCase.verifyEqual(full(res.S), expected, 'AbsTol', 1e-12);
+            testCase.verifyTrue(issparse(res.S));
+        end
+
+        function groupRxnScoresSumsPerGroup(testCase)
+            % Group 1 sums to 0 from scores that are not 0, which gives 0.01;
+            % group 2 is ignored; R6 is not merged.
+            m.rxns = {'R3';'R1';'R6'};
+            scores = groupRxnScores(m, [2;-2;-1;-3;0;0], {'R1';'R2';'R3';'R4';'R5';'R6'}, ...
+                [1;1;2;2;0;0], logical([0;0;1;1;0;0]));
+            testCase.verifyEqual(scores, [0;0.01;0.01], 'AbsTol', 1e-12);
+        end
+
+        function prepINITModelRemovesExchangeMetabolites(testCase)
+            % A template with exchange metabolites gives the same model as one
+            % without them.
+            testCase.assumeMILPSolver();
+            testModel = getTstModelIrreversible();
+            arrayData = singleTissueData(testModel.genes, [7;-3;-3]);
+            kept = cell(1,2);
+            templates = {testModel, closeModel(testModel)};
+            for k = 1:2
+                template = templates{k};
+                evalc('prepData = prepINITModel(template, [], {}, false, {}, ''s'');');
+                testCase.verifyEqual(prepData.minModel.mets, {'ac';'bc'});
+                evalc('res = ftINIT(prepData, ''a'', [], [], ''transcrData'', arrayData);');
+                kept{k} = res.rxns;
+            end
+            testCase.verifyTrue(ismember('R1', kept{2}));
+            testCase.verifyEqual(kept{2}, kept{1});
+        end
+
+        function prepINITModelRefusesUnknownExtComp(testCase)
+            % The default external compartment 'e' is not in the model.
+            err = [];
+            try
+                evalc('prepINITModel(getTstModel(), []);');
+            catch err
+            end
+            testCase.assertNotEmpty(err);
+            testCase.verifyEqual(err.identifier, 'RAVEN:badInput');
+            testCase.verifySubstring(err.message, 'extComp');
+        end
+
+        function prepINITModelTurnsReactionsThatRunBackwards(testCase)
+            % R1 is written as b <= a. minModel has it in the forward direction.
+            testModel = getTstModelIrreversible();
+            backward = testModel;
+            r1 = strcmp(testModel.rxns,'R1');
+            backward.S(:,r1) = -backward.S(:,r1);
+            backward.lb(r1) = -1000; backward.ub(r1) = 0;
+            evalc('expected = prepINITModel(testModel, [], {}, false, {}, ''s'');');
+            evalc('prepData = prepINITModel(backward, [], {}, false, {}, ''s'');');
+            testCase.verifyEqual(full(prepData.minModel.S), full(expected.minModel.S));
+            testCase.verifyEqual(prepData.minModel.lb, expected.minModel.lb);
+            testCase.verifyEqual(prepData.minModel.ub, expected.minModel.ub);
+            testCase.verifyEqual(prepData.refModel.lb, backward.lb);
+        end
+
+        function ftINITKeepsMetabolitesOfTheTasks(testCase)
+            % The task allows, but does not require, the excretion of g, and all
+            % reactions of g are removed. checkTasks can still run the task.
+            testCase.assumeMILPSolver();
+            r = struct();
+            r.rxns = {'R11';'R12'};
+            r.equations = {'a[c] => g[c]';'g[c] => e[c]'};
+            r.grRules = {'G11';'G12'};
+            [~, testModel] = evalc('addRxns(getTstModel(), r, 3, [], true, true);');
+            task = getTstModelTasks();
+            task.outputs = {'e[s]';'g[c]'}; task.LBout = [1;0]; task.UBout = [1;1000];
+            evalc('prepData = prepINITModel(testModel, task, {}, false, {}, ''s'');');
+            arrayData = singleTissueData(testModel.genes, [getTstModelRxnScores();-5;-5]);
+            evalc('res = ftINIT(prepData, ''a'', [], [], ''transcrData'', arrayData);');
+            testCase.verifyFalse(any(ismember({'R11';'R12'}, res.rxns)));
+            testCase.verifyTrue(ismember('g', res.metNames));
+            evalc(['report = checkTasks(closeModel(res), [], ''printOutput'', false, ' ...
+                '''taskStructure'', task);']);
+            testCase.verifyTrue(report.ok);
+        end
+
+        function ftINITRunsStepWithDefaultSettings(testCase)
+            testCase.assumeMILPSolver();
+            testModel = getTstModelIrreversible();
+            evalc('prepData = prepINITModel(testModel, [], {}, false, {}, ''s'');');
+            arrayData = singleTissueData(testModel.genes, [7;-3;-3]);
+            steps = {INITStepDesc()};
+            evalc(['res = ftINIT(prepData, ''a'', [], [], ''transcrData'', arrayData, ' ...
+                '''INITSteps'', steps);']);
+            testCase.verifyTrue(ismember('R1', res.rxns));
+        end
+
+        function runINITReportsProducedMetabolites(testCase)
+            % b can be produced and z cannot. When the solve that tests z stops
+            % at the time limit, the result is reported with a warning.
+            testCase.assumeMILPSolver();
+            m = struct();
+            m.id = 'm'; m.rxns = {'ExA';'R1';'Out';'Z'}; m.rxnNames = m.rxns;
+            m.mets = {'a';'b';'z'}; m.metNames = m.mets; m.metComps = ones(3,1);
+            m.comps = {'c'}; m.compNames = {'c'};
+            m.S = sparse([1 -1 0 0;0 1 -1 0;0 0 0 -1]);
+            m.lb = zeros(4,1); m.ub = 1000*ones(4,1); m.rev = zeros(4,1);
+            m.c = zeros(4,1); m.b = zeros(3,1);
+            m.genes = cell(0,1); m.grRules = repmat({''},4,1); m.rxnGeneMat = sparse(4,0);
+            evalc('[~,~,produced] = runINIT(m, ones(4,1), {''b'';''z''});');
+            testCase.verifyEqual(produced, [1;-1]);
+            installOptimizeProbCounter(testCase, true);
+            out = evalc('[~,~,produced] = runINIT(m, ones(4,1), {''b'';''z''});');
+            testCase.verifyEqual(produced, [1;-1]);
+            testCase.verifySubstring(out, 'the production of Z could be tested');
+        end
+
+        function scoreModelAcceptsThresholdAsRow(testCase)
+            % Every gene is at its own threshold, which gives the score 0.
+            m = struct('genes',{{'G1';'G2'}},'rxns',{{'R1';'R2'}},'grRules',{{'G1';'G2'}});
+            a = struct('genes',{{'G1','G2'}},'tissues',{{'liver','brain'}}, ...
+                'levels',[1 1;100 100],'threshold',[1 100]);
+            testCase.verifyEqual(scoreModel(m, [], a, 'liver'), [0;0], 'AbsTol', 1e-12);
+            a.threshold = [1 2 3];
+            testCase.verifyError(@() scoreModel(m, [], a, 'liver'), 'RAVEN:badInput');
+        end
+
+        function scoreModelRefusesCellTypeOfAnotherTissue(testCase)
+            m = scoringTestModel();
+            a = scoringArrayData();
+            testCase.verifyError(@() scoreModel(m, [], a, 't1', 'ct2'), 'RAVEN:badInput');
+            testCase.verifyEqual(scoreModel(m, [], a, 't1', 'ct1'), scoreModel(m, [], a, 't1'));
+        end
+
+        function scoreModelAcceptsSeveralCellTypesOfOneTissue(testCase)
+            % Without a threshold, G4 is compared with its mean of 2.
+            m = scoringTestModel();
+            a = rmfield(scoringArrayData(), 'threshold');
+            a.tissues = {'t1';'t1'};
+            scores = scoreModel(m, [], a, 't1', 'ct1');
+            testCase.verifyEqual(scores(strcmp(m.rxns,'R6')), 5*log(3/2), 'AbsTol', 1e-12);
+        end
+
+        function scoreModelTreatsLevelWithoutScoreAsNoData(testCase)
+            % G1 has the level 'Ascending' only and is scored from the array
+            % data; G2 is 'Low' in one cell type and 'N/A' in the other.
+            m = scoringTestModel();
+            a = scoringArrayData();
+            h = struct('genes',{{'G1';'G2'}},'tissues',{{'t1';'t1'}}, ...
+                'celltypes',{{'ct1';'ct2'}},'levels',{{'Ascending';'Low';'N/A'}}, ...
+                'gene2Level',sparse([1 1;2 3]));
+            [~, geneScores, hpaScores] = scoreModel(m, h, a, 't1');
+            testCase.verifyEqual(geneScores(1), 5*log(1.5), 'AbsTol', 1e-12);
+            testCase.verifyEqual(hpaScores(1:2), [-Inf;10]);
+            h.levels = {'x';'y';'z'};
+            testCase.verifyError(@() scoreModel(m, h, a, 't1'), 'RAVEN:badInput');
+        end
+
+        function parseHPAKeepsHighestLevelOfRepeatedRows(testCase)
+            % Tissues with several entries in "IHC tissue name" repeat a gene,
+            % tissue and cell type.
+            row = @(g,ihc,level,rel) strjoin({g,g,'Skin',ihc,'Keratinocytes',level,rel}, sprintf('\t'));
+            f = writeHPAFile(testCase, { ...
+                strjoin({'Gene','Gene name','Tissue','IHC tissue name','Cell type','Level','Reliability'}, sprintf('\t')), ...
+                row('E1','Skin 1','High','Approved'), row('E1','Skin 2','High','Enhanced'), ...
+                row('E2','Skin 1','Not detected','Approved'), row('E2','Skin 2','Medium','Enhanced'), ...
+                row('E3','Skin 1','Ascending','Approved'), row('E3','Skin 2','Low','Enhanced'), ...
+                row('E4','Skin 1','N/A','Approved')});
+            hpa = parseHPA(f);
+            testCase.verifyEqual(hpa.tissues, {'Skin'});
+            testCase.verifyEqual(hpa.levels(full(hpa.gene2Level)), {'High';'Medium';'Low';'N/A'});
+            testCase.verifyEqual(hpa.reliabilities(full(hpa.gene2Reliability)), ...
+                {'Approved';'Enhanced';'Enhanced';'Approved'});
+        end
+
+        function parseHPAReadsQuotedCommaSeparatedFile(testCase)
+            % The files before version 18 quote every field. The last column
+            % name of a Windows file ends with a carriage return.
+            f = writeHPAFile(testCase, { ...
+                ['"Gene","Tissue","Cell type","Level","Expression type","Reliability"' char(13)], ...
+                ['"E1","liver","hepatocytes","High","APE","Supportive"' char(13)], ...
+                ['"E2","liver","hepatocytes","Low","APE","Uncertain"' char(13)]});
+            hpa = parseHPA(f);
+            testCase.verifyEqual(hpa.genes, {'E1';'E2'});
+            testCase.verifyEqual(hpa.types, {'APE'});
+            testCase.verifyEqual(hpa.reliabilities, {'Supportive';'Uncertain'});
+            testCase.verifyEqual(hpa.levels(full(hpa.gene2Level)), {'High';'Low'});
+        end
     end
 end
 
@@ -1387,4 +1597,21 @@ h.tissues    = {'t1'};
 h.celltypes  = {'ct1'};
 h.levels     = {'High', 'Medium', 'Low', 'None'};
 h.gene2Level = 4;
+end
+
+function arrayData = singleTissueData(genes, scores)
+% Expression data for tissue 'a' that gives each gene the score in scores.
+arrayData.genes     = genes;
+arrayData.tissues   = {'a'};
+arrayData.levels    = getExprForRxnScore(scores);
+arrayData.threshold = 1;
+end
+
+function f = writeHPAFile(testCase, lines)
+% Write the lines to a temporary file that is deleted after the test.
+f = [tempname '.tsv'];
+testCase.addTeardown(@() delete(f));
+fid = fopen(f, 'w');
+fprintf(fid, '%s\n', lines{:});
+fclose(fid);
 end
