@@ -56,47 +56,8 @@ p=parseRAVENargs(varargin, {'developMode',false; 'hideVerbose',false});
 developMode=p.developMode;
 hideVerbose=p.hideVerbose;
 
-%Everything should be cell arrays
-organismID=convertCharArray(organismID);
-fastaFile=convertCharArray(fastaFile);
-modelIDs=convertCharArray(modelIDs);
-refFastaFiles=convertCharArray(refFastaFiles);
-
-%Create blank structures for results
-blastStructure=[];
-blastReport.dbHashes.phr={};
-blastReport.dbHashes.pot={};
-blastReport.dbHashes.psq={};
-blastReport.dbHashes.pto={};
-blastReport.blastTxtOutput={};
-
 %Get the directory for RAVEN Toolbox
 ravenPath=findRAVENroot();
-
-%Generate temporary names for BLAST databases and output files
-tmpDB=tempname;
-outFile=tempname;
-if ispc && contains(tmpDB,' ')
-    warning(['MATLAB assigned ''%s'' as temporary file path, but it '...
-             'contains a space character, which is not compatible with '...
-             'BLAST. Instead, a temporary folder will be initiated at '...
-             '''C:\\tempRAVEN\\'' which should manually be removed when '...
-             'finished.'],tmpDB)
-    tmpDB=tempname('C:\tempRAVEN');
-    outFile=tempname('C:\tempRAVEN');
-end
-
-%Check for existence of files. If no full path is specified for a file,
-%assume that it is in the current folder
-if isrow(refFastaFiles)
-    files=horzcat(fastaFile,refFastaFiles);
-else
-    files=vertcat(fastaFile,refFastaFiles);
-end
-
-files=checkFileExistence(files,2); %Copy files to temp dir
-fastaFile = files(1);
-refFastaFiles = files(2:end);
 
 %Identify the operating system
 if ispc
@@ -104,101 +65,33 @@ if ispc
     setenv('BLASTDB_LMDB_MAP_SIZE','1000000');
 elseif ismac
     binEnd='.mac';
-elseif isunix
-    binEnd='';
 else
-    error('RAVEN:badInput', '%s', 'Unknown OS, exiting.')
-    return
+    binEnd='';
 end
 
 %Fetch the BLAST+ binaries on demand if they are not already present
-if ~exist(fullfile(ravenPath,'src','external','blast+',['blastp' binEnd]),'file')
+binDir=fullfile(ravenPath,'src','external','blast+');
+if ~exist(fullfile(binDir,['blastp' binEnd]),'file')
     downloadRavenBinaries({'blast+'},'errorOnFailure',true);
 end
 
-%Run BLAST multi-threaded to use all logical cores assigned to MATLAB
-cores = evalc('feature(''numcores'')');
-cores = strsplit(cores, 'MATLAB was assigned: ');
-cores = regexp(cores{2},'^\d*','match');
-cores = cores{1};
+tool.name='BLAST+';
+tool.message='BLASTing "%s" against "%s"..\n';
+tool.delimiter=',';
+tool.makeDb=@(fasta,db) ['"' fullfile(binDir,['makeblastdb' binEnd]) '" -in "' fasta ...
+    '" -out "' db '" -dbtype prot'];
+tool.search=@(query,db,out,cores) ['"' fullfile(binDir,['blastp' binEnd]) '" -query "' query ...
+    '" -out "' out '" -db "' db '" -evalue 10e-5 -outfmt ' ...
+    '"10 qseqid sseqid evalue pident length bitscore ppos" -num_threads "' cores '"'];
+dbFiles={'phr','pot','psq','pto'};
+tool.hash=@(db,message) cellfun(@(x) filemd5([db '.' x]),dbFiles,'UniformOutput',false);
 
-%Create a database for the new organism and blast each of the refFastaFiles
-%against it
-[status, message]=system(['"' fullfile(ravenPath,'src','external','blast+',['makeblastdb' binEnd]) '" -in "' fastaFile{1} '" -out "' fullfile(tmpDB, 'tmpDB') '" -dbtype prot']);
-if developMode
-    blastReport.dbHashes.phr{numel(blastReport.dbHashes.phr)+1}=filemd5(fullfile(tmpDB, 'tmpDB.phr'));
-    blastReport.dbHashes.pot{numel(blastReport.dbHashes.pot)+1}=filemd5(fullfile(tmpDB, 'tmpDB.pot'));
-    blastReport.dbHashes.psq{numel(blastReport.dbHashes.psq)+1}=filemd5(fullfile(tmpDB, 'tmpDB.psq'));
-    blastReport.dbHashes.pto{numel(blastReport.dbHashes.pto)+1}=filemd5(fullfile(tmpDB, 'tmpDB.pto'));
+[blastStructure,dbHashes,blastTxtOutput]=bidirectionalSearch(organismID,fastaFile,...
+    modelIDs,refFastaFiles,tool,developMode,hideVerbose);
+for i=1:numel(dbFiles)
+    blastReport.dbHashes.(dbFiles{i})=cellfun(@(x) x{i},dbHashes,'UniformOutput',false);
 end
-if status~=0
-    error('makeblastdb did not run successfully, error:\n%s',strip(message))
-end
-
-for i=1:numel(refFastaFiles)
-    if ~hideVerbose
-        fprintf(['BLASTing "' modelIDs{i} '" against "' organismID{1} '"..\n']);
-    end
-    [status, message]=system(['"' fullfile(ravenPath,'src','external','blast+',['blastp' binEnd]) '" -query "' refFastaFiles{i} '" -out "' outFile '_' num2str(i) '" -db "' fullfile(tmpDB, 'tmpDB') '" -evalue 10e-5 -outfmt "10 qseqid sseqid evalue pident length bitscore ppos" -num_threads "' cores '"']);
-    if developMode
-        blastReport.blastTxtOutput{numel(blastReport.blastTxtOutput)+1}=importdata([outFile '_' num2str(i)]);
-    end
-    if status~=0
-        error('blastp did not run successfully, error:\n%s',strip(message))
-    end
-end
-delete([tmpDB filesep 'tmpDB*']);
-
-%Then create a database for each of the reference organisms and blast the
-%new organism against them
-for i=1:numel(refFastaFiles)
-    if ~hideVerbose
-        fprintf(['BLASTing "' organismID{1} '" against "' modelIDs{i} '"..\n']);
-    end
-    [status, message]=system(['"' fullfile(ravenPath,'src','external','blast+',['makeblastdb' binEnd]) '" -in "' refFastaFiles{i} '" -out "' fullfile(tmpDB, 'tmpDB') '" -dbtype prot']);
-    if status~=0
-        error('makeblastdb did not run successfully, error:\n%s',strip(message))
-    end
-    [status, message]=system(['"' fullfile(ravenPath,'src','external','blast+',['blastp' binEnd]) '" -query "' fastaFile{1} '" -out "' outFile '_r' num2str(i) '" -db "' fullfile(tmpDB, 'tmpDB') '" -evalue 10e-5 -outfmt "10 qseqid sseqid evalue pident length bitscore ppos" -num_threads "' cores '"']);
-    if developMode
-        blastReport.dbHashes.phr{numel(blastReport.dbHashes.phr)+1}=filemd5(fullfile(tmpDB, 'tmpDB.phr'));
-        blastReport.dbHashes.pot{numel(blastReport.dbHashes.pot)+1}=filemd5(fullfile(tmpDB, 'tmpDB.pot'));
-        blastReport.dbHashes.psq{numel(blastReport.dbHashes.psq)+1}=filemd5(fullfile(tmpDB, 'tmpDB.psq'));
-        blastReport.dbHashes.pto{numel(blastReport.dbHashes.pto)+1}=filemd5(fullfile(tmpDB, 'tmpDB.pto'));
-        blastReport.blastTxtOutput{numel(blastReport.blastTxtOutput)+1}=importdata([outFile '_r' num2str(i)]);
-    end    
-    if status~=0
-        error('blastp did not run successfully, error:\n%s',strip(message))
-    end
-    delete([tmpDB filesep 'tmpDB*']);
-end
-
-%Done with the BLAST, do the parsing of the text files
-for i=1:numel(refFastaFiles)*2
-    tempStruct=[];
-    if i<=numel(refFastaFiles)
-        tempStruct.fromId=modelIDs{i};
-        tempStruct.toId=organismID{1};
-        A=readtable([outFile '_' num2str(i)],'Delimiter',',','Format','%s%s%f%f%f%f%f');
-    else
-        tempStruct.fromId=organismID{1};
-        tempStruct.toId=modelIDs{i-numel(refFastaFiles)};
-        A=readtable([outFile '_r' num2str(i-numel(refFastaFiles))],'Delimiter',',','Format','%s%s%f%f%f%f%f');
-    end
-    tempStruct.fromGenes=A{:,1};
-    tempStruct.toGenes=A{:,2};
-    tempStruct.evalue=table2array(A(:,3));
-    tempStruct.identity=table2array(A(:,4));
-    tempStruct.aligLen=table2array(A(:,5));
-    tempStruct.bitscore=table2array(A(:,6));
-    tempStruct.ppos=table2array(A(:,7));
-    blastStructure=[blastStructure tempStruct];
-end
-
-%Remove the old tempfiles
-delete([outFile '*']);
-%Remove the temp fasta files
-delete(files{:})
+blastReport.blastTxtOutput=blastTxtOutput;
 end
 
 function hash = filemd5(path)

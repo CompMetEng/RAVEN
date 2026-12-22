@@ -1,4 +1,4 @@
-function [model,KOModel]=getModelFromKEGG(varargin)
+function [model,KOModel,isSpontaneous]=getModelFromKEGG(varargin)
 % getModelFromKEGG  Load the global KEGG model.
 %
 % Loads the global KEGG reaction and gene model from keggModel.mat. When
@@ -30,6 +30,8 @@ function [model,KOModel]=getModelFromKEGG(varargin)
 % KOModel : struct
 %     a model structure representing KEGG Orthology ids and their associated
 %     genes. KO ids are stored as reactions.
+% isSpontaneous : cell
+%     the ids of the reactions labelled as "spontaneous".
 %
 % Notes
 % -----

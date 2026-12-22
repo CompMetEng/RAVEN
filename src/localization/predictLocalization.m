@@ -22,8 +22,9 @@ function [outModel, geneLocalization, transportStruct, scores,...
 % --------------------
 % transportCost : double
 %     the cost for including a transport reaction. A scalar applies the same cost to all
-%     metabolites; a vector must have the same dimension as model.mets. A negative cost
-%     favours transport of the metabolite (default 0.5).
+%     metabolites; a vector must have the same dimension as model.mets. If compartments
+%     are merged, a metabolite keeps the cost of the copy whose id is kept. A negative
+%     cost favours transport of the metabolite (default 0.5).
 % maxTime : double
 %     maximum optimisation time in minutes (default 15).
 % plotResults : logical
@@ -34,13 +35,15 @@ function [outModel, geneLocalization, transportStruct, scores,...
 % outModel : struct
 %     the resulting model structure.
 % geneLocalization : struct
-%     structure with the genes and their resulting localisation.
+%     structure with the genes and their resulting localisation. A gene that is part of
+%     several complexes is listed once for each compartment.
 % transportStruct : struct
 %     structure with the inferred transport reactions and the compartments between which
 %     they transport.
 % scores : struct
-%     structure with the total score history, the score based on gene localisation and
-%     the score based on the included transport reactions.
+%     structure with the history of the accepted solutions: the total score (totScore),
+%     the score based on gene localisation (geneScore) and the cost of the included
+%     transport reactions (transCost). The last elements are those of outModel.
 % removedRxns : cell
 %     cell array with the ids of the reactions removed to obtain a connected input model.
 %
@@ -115,7 +118,10 @@ end
 if numel(model.comps)>1
     EM='The model has several compartments. All compartments will be merged';
     warning('RAVEN:warning', '%s', EM);
+    unmergedMets=model.mets;
     model=mergeCompartments(model,true,true);
+    [~,I]=ismember(model.mets,unmergedMets);
+    transportCost=transportCost(I);
 end
 
 noGenes = ismember(model.genes,GSS.genes);
@@ -190,6 +196,7 @@ while 1
     if any(metsToDelete)
         %Delete any reactions involving any of the metsToDelete
         [~, I]=find(model.S(metsToDelete,:));
+        I=unique(I(:));
         removedRxns=[removedRxns;model.rxns(I)];
         model=removeReactions(model,I,true,true);
     else
@@ -201,22 +208,20 @@ end
 %Adjust the transport costs
 transportCost=transportCost(ismember(originalModelMets,model.mets));
 
+%The fake genes and complexes below exist only in genes and rxnGeneMat. The gene
+%fields are kept apart and put back into the final model
+geneFields=ravenModelFields();
+geneFields={geneFields(strcmp({geneFields.type},'gene')).name};
+geneFields=geneFields(isfield(model,geneFields));
+for i=1:numel(geneFields)
+    originalGenes.(geneFields{i})=model.(geneFields{i});
+end
+model=rmfield(model,setdiff(geneFields,{'genes'}));
+
 %Assign fake genes to reactions without genes
 I=find(sum(model.rxnGeneMat,2)==0);
 for i=1:numel(I)
     model.genes=[model.genes;['&&FAKE&&' num2str(i)]];
-    if isfield(model,'geneShortNames')
-        model.geneShortNames=[model.geneShortNames;{''}];
-    end
-    if isfield(model,'geneMiriams')
-        model.geneMiriams=[model.geneMiriams;{[]}];
-    end
-    if isfield(model,'proteins')
-        model.proteins=[model.proteins;{[]}];
-    end
-    if isfield(model,'geneFrom')
-        model.geneFrom=[model.geneFrom;{{'FAKE'}}];
-    end
     model.rxnGeneMat(I(i),numel(model.genes))=1;
     model.grRules{I(i)}='';
 end
@@ -233,11 +238,8 @@ GSS.scores=[GSS.scores;ones(numel(I),numel(GSS.compartments))*0.5];
 %single gene name and then a score is calculated for that "gene".
 
 %Only "and"-relationships exist after expandModel
-genes=unique(model.grRules);
-nGenes=strrep(genes,'(','');
-nGenes=strrep(nGenes,')','');
-%nGenes=strrep(nGenes," and ","_and_");
-complexes=setdiff(nGenes,model.genes);
+bareRules=strrep(strrep(model.grRules,'(',''),')','');
+complexes=setdiff(bareRules,model.genes);
 if ~isempty(complexes)
     if isempty(complexes{1}) %Empty grRules also come up here
         complexes(1)=[];
@@ -252,7 +254,7 @@ for i=1:numel(complexes)
     
     if any(I)
         %Get the average of the genes that were found
-        mScores=mean(GSS.scores(J(I),:));
+        mScores=mean(GSS.scores(J(I),:),1);
         
         %And add 0.5 for the genes that were not found, to be
         %consistent with non-complexes
@@ -266,27 +268,12 @@ for i=1:numel(complexes)
     
     %Add this complex as a new gene
     model.genes=[model.genes;complexes{i}];
-    if isfield(model,'geneMiriams')
-        model.geneMiriams=[model.geneMiriams;{[]}];
-    end
-    if isfield(model,'geneShortNames')
-        model.geneShortNames=[model.geneShortNames;{''}];
-    end
-    if isfield(model,'proteins')
-        model.proteins=[model.proteins;{''}];
-    end
-    if isfield(model,'geneFrom')
-        model.geneFrom=[model.geneFrom;{'COMPLEX'}];
-    end
+    
     %Find the reactions which had the original complex and change them to
     %use the new "gene"
-    I=ismember(model.grRules,['(' complexes{i} ')']);
-    
-    %Should check more carefully if there can be an error here
-    if ~isempty(I)
-        model.rxnGeneMat(I,:)=0; %Ok since the split on "or" was applied
-        model.rxnGeneMat(I,numel(model.genes))=1;
-    end
+    I=strcmp(bareRules,complexes{i});
+    model.rxnGeneMat(I,:)=0; %Ok since the split on "or" was applied
+    model.rxnGeneMat(I,numel(model.genes))=1;
 end
 
 %Add the new "genes"
@@ -414,8 +401,8 @@ while toc<maxTime*60
     %for complexes). Genes with bad fits are more likely to be moved. This
     %formulation never moves a gene from its best compartment. Therefore a
     %small uniform weight is added
-    [I, J]=find(g2c);
-    geneToMove=randsample(nGenes,1,true,max(GSS.scores(I,:),[],2)-GSS.scores(sub2ind(size(g2c),I,J))+0.1);
+    [J, ~]=find(g2c'); %Transposed, so that the compartments are in gene order
+    geneToMove=randsample(nGenes,1,true,max(GSS.scores,[],2)-GSS.scores(sub2ind(size(g2c),(1:nGenes)',J))+0.1);
     
     %Sample among possible compartments to move to. Add a larger weight to
     %even out the odds a little. Also a way of getting rid of loops where
@@ -430,6 +417,11 @@ while toc<maxTime*60
     %Moves the gene
     [newS, newg2c]=moveGene(S,model,g2c,geneToMove,toComp,nRxns,nMets);
     
+    %A gene is moved at most once per round, otherwise the best way to connect
+    %the network would often be to move the first gene back
+    movedGenes=false(nGenes,1);
+    movedGenes(geneToMove)=true;
+    
     %Tries to connect the network. If this was not possible in 10
     %iterations, then abort. If more than 20 modifications were needed then
     %it is unlikely that it will be a lower score
@@ -443,19 +435,19 @@ while toc<maxTime*60
             %For each gene find out how many of these could be connected if
             %the gene was moved and how many would be disconnected by
             %moving that gene
-            [geneIndex, moveTo, deltaConnected, deltaScore]=selectGenes(newS,nEM,nMets,nER,nRxns,model,unconnected,g2c,GSS);
+            [geneIndex, moveTo, deltaConnected, deltaScore]=selectGenes(newS,nEM,nMets,nER,nRxns,model,unconnected,newg2c,GSS,movedGenes);
             
             %Score which gene would be the best to move. The highest
             %deltaScore is 1.0. It should be possible to move a gene from
             %worst to best compartment even if it disconnects, say, 1.5
             %more metabolites
-            [score, I]=max(1.5*deltaScore+deltaConnected);
+            [moveScore, I]=max(1.5*deltaScore+deltaConnected);
             
             %Check if it has to add a transport or if there is a gene that
             %could be moved order to have a more connected network
             hasToAddTransport=true;
             if ~isempty(deltaConnected)
-                if score>0
+                if moveScore>0
                     hasToAddTransport=false;
                 end
             end
@@ -463,7 +455,8 @@ while toc<maxTime*60
             %If it is possible to move any gene to have a more
             %connected network, then move the best one
             if hasToAddTransport==false
-                [newS, newg2c]=moveGene(newS,model,g2c,geneIndex(I),moveTo(I),nRxns,nMets);
+                [newS, newg2c]=moveGene(newS,model,newg2c,geneIndex(I),moveTo(I),nRxns,nMets);
+                movedGenes(geneIndex(I))=true;
             else
                 %Choose a random unconnected metabolite that should be
                 %connected
@@ -542,15 +535,11 @@ while toc<maxTime*60
         %solution
         [score, geneScore, trCost]=scoreLocalization(newS,newg2c,GSS,transportCost);
         
-        %If it was the best solution so far, keep it
-        if score>bestScore
+        %Keep it if it is at least as good as the best solution so far
+        if score>=bestScore
             bestScore=score;
             bestS=newS;
             bestg2c=newg2c;
-        end
-        
-        %This should not be steepest descent later
-        if score>=bestScore% || exp((score-bestScore)*7)>rand()
             plotScore=[plotScore;geneScore];
             nTrans=[nTrans;trCost];
             totScore=[totScore;score];
@@ -578,9 +567,9 @@ while toc<maxTime*60
         end
     end
 end
-scores.totScore=score;
-scores.geneScore=geneScore;
-scores.transCost=trCost;
+scores.totScore=totScore;
+scores.geneScore=plotScore;
+scores.transCost=nTrans;
 
 %Find which metabolites are transported and to where
 [I, J]=find(bestS(nEM+1:nEM+nMets,end-nMets*(nComps-1)+1:end));
@@ -588,19 +577,17 @@ J=ceil(J/nMets+1);
 transportStruct.mets=model.metNames(I+nEM);
 transportStruct.toComp=GSS.compartments(J);
 
-[I, J]=find(bestg2c);
-geneLocalization.genes=GSS.genes(I);
-geneLocalization.comps=GSS.compartments(J);
-
-%Resort the gene names
-[~, I]=sort(geneLocalization.genes);
-geneLocalization.genes=geneLocalization.genes(I);
-geneLocalization.comps=geneLocalization.comps(I);
-
-%Remove the fake genes
-I=strncmp('&&FAKE&&',geneLocalization.genes,8);
-geneLocalization.genes(I)=[];
-geneLocalization.comps(I)=[];
+%List the genes sorted by name, with each subunit of a complex on its own and
+%without the fake genes
+[J, ~]=find(bestg2c');
+subunits=cellfun(@(x) strsplit(x,' and '),GSS.genes(:),'UniformOutput',false);
+J=repelem(J(:),cellfun(@numel,subunits));
+subunits=[subunits{:}];
+[usedGenes, ~, I]=unique(subunits(:));
+geneComps=unique([I(:) J(:)],'rows');
+geneComps(strncmp('&&FAKE&&',usedGenes(geneComps(:,1)),8),:)=[];
+geneLocalization.genes=usedGenes(geneComps(:,1));
+geneLocalization.comps=reshape(GSS.compartments(geneComps(:,2)),[],1);
 
 %Put together the model. This is done by first duplicating the S matrix
 %into the different compartments. Then the transport reactions are added
@@ -613,10 +600,6 @@ outModel.S=oldS;
 
 %This is the S matrix without exchange rxns or metabolites
 copyPart=outModel.S(nEM+1:end,nER+1:end);
-
-%Replicate to give the rxnGeneMat for the full system
-copyRxnGeneMat=outModel.rxnGeneMat(nER+1:end,:);
-outModel.rxnGeneMat=[outModel.rxnGeneMat;repmat(copyRxnGeneMat,nComps-1,1)];
 
 %First fix the compartments. The model is already ordered with the exchange
 %metabolites first. The original model may contain one or two compartments,
@@ -632,82 +615,27 @@ else
         outModel.compNames(2)=GSS.compartments(1);
     end
 end
-outModel.compNames=[outModel.compNames;GSS.compartments(2:end)];
-
-%Ugly little loop
-for i=1:numel(GSS.compartments)-1
-    outModel.comps=[outModel.comps;num2str(numel(outModel.comps)+1)];
-end
+newComps=reshape(GSS.compartments(2:end),[],1);
+outModel=extendModelFields(outModel,'comp',zeros(nComps-1,1));
+outModel.compNames(nStartComps+1:end)=newComps;
+outModel.comps(nStartComps+1:end)=arrayfun(@num2str,(nStartComps+1:nStartComps+nComps-1)','UniformOutput',false);
 %This information is not known from the data, so empty fields are added
-outModel.compOutside=cell(numel(outModel.comps),1);
-outModel.compOutside(:)={''};
+outModel.compOutside=repmat({''},numel(outModel.comps),1);
 
-for i=1:nComps-1
-    outModel.S=[outModel.S sparse(size(outModel.S,1),nRxns)];
-    outModel.S=[outModel.S;[sparse(nMets,nRxns*i+nER) copyPart]];
-    outModel.rxns=[outModel.rxns;strcat(outModel.rxns(nER+1:nER+nRxns),'_',GSS.compartments{i+1})];
-    outModel.rxnNames=[outModel.rxnNames;strcat(outModel.rxnNames(nER+1:nER+nRxns),' (',GSS.compartments{i+1},')')];
-    outModel.lb=[outModel.lb;outModel.lb(nER+1:nER+nRxns)];
-    outModel.ub=[outModel.ub;outModel.ub(nER+1:nER+nRxns)];
-    outModel.rev=[outModel.rev;outModel.rev(nER+1:nER+nRxns)];
-    outModel.c=[outModel.c;outModel.c(nER+1:nER+nRxns)];
-    if isfield(outModel,'grRules')
-        outModel.grRules=[outModel.grRules;outModel.grRules(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'subSystems')
-        outModel.subSystems=[outModel.subSystems;outModel.subSystems(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'eccodes')
-        outModel.eccodes=[outModel.eccodes;outModel.eccodes(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'rxnFrom')
-        outModel.rxnFrom=[outModel.rxnFrom;outModel.rxnFrom(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'rxnMiriams')
-        outModel.rxnMiriams=[outModel.rxnMiriams;outModel.rxnMiriams(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'rxnNotes')
-        outModel.rxnNotes=[outModel.rxnNotes;outModel.rxnNotes(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'rxnReferences')
-        outModel.rxnReferences=[outModel.rxnReferences;outModel.rxnReferences(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'rxnConfidenceScores')
-        outModel.rxnConfidenceScores=[outModel.rxnConfidenceScores;outModel.rxnConfidenceScores(nER+1:nER+nRxns)];
-    end
-    if isfield(outModel,'rxnDeltaG')
-        outModel.rxnDeltaG=[outModel.rxnDeltaG;outModel.rxnDeltaG(nER+1:nER+nRxns)];
-    end
-    outModel.mets=[outModel.mets;strcat(outModel.mets(nEM+1:nEM+nMets),'_',GSS.compartments{i+1})];
-    outModel.metNames=[outModel.metNames;outModel.metNames(nEM+1:nEM+nMets)];
-    outModel.b=[outModel.b;outModel.b(nEM+1:nEM+nMets,:)];
-    I=ones(nMets,1)*nStartComps+i;
-    outModel.metComps=[outModel.metComps;I];
-    if isfield(outModel,'inchis')
-        outModel.inchis=[outModel.inchis;outModel.inchis(nEM+1:nEM+nMets)];
-    end
-    if isfield(outModel,'metSmiles')
-        outModel.metSmiles=[outModel.metSmiles;outModel.metSmiles(nEM+1:nEM+nMets)];
-    end
-    if isfield(outModel,'unconstrained')
-        outModel.unconstrained=[outModel.unconstrained;outModel.unconstrained(nEM+1:nEM+nMets)];
-    end
-    if isfield(outModel,'metMiriams')
-        outModel.metMiriams=[outModel.metMiriams;outModel.metMiriams(nEM+1:nEM+nMets)];
-    end
-    if isfield(outModel,'metFormulas')
-        outModel.metFormulas=[outModel.metFormulas;outModel.metFormulas(nEM+1:nEM+nMets)];
-    end
-    if isfield(outModel,'metFrom')
-        outModel.metFrom=[outModel.metFrom;outModel.metFrom(nEM+1:nEM+nMets)];
-    end
-    if isfield(outModel,'metCharges')
-        outModel.metCharges=[outModel.metCharges;outModel.metCharges(nEM+1:nEM+nMets)];
-    end
-    if isfield(outModel,'metDeltaG')
-        outModel.metDeltaG=[outModel.metDeltaG;outModel.metDeltaG(nEM+1:nEM+nMets)];
-    end
-end
+%Copy all metabolites and reactions, except the exchange ones, to each of the
+%other compartments
+I=nEM+nMets+1:nEM+nMets*nComps;
+J=repelem(1:nComps-1,nMets)';
+outModel=extendModelFields(outModel,'met',repmat((nEM+1:nEM+nMets)',nComps-1,1));
+outModel.mets(I)=strcat(outModel.mets(I),'_',newComps(J));
+outModel.metComps(I)=nStartComps+J;
+I=nER+nRxns+1:nER+nRxns*nComps;
+J=repelem(1:nComps-1,nRxns)';
+outModel=extendModelFields(outModel,'rxn',repmat((nER+1:nER+nRxns)',nComps-1,1));
+outModel.rxns(I)=strcat(outModel.rxns(I),'_',newComps(J));
+outModel.rxnNames(I)=strcat(outModel.rxnNames(I),' (',newComps(J),')');
+copies=repmat({sparse(copyPart)},1,nComps-1);
+outModel.S=blkdiag(sparse(oldS),copies{:});
 
 %Add the transport reactions
 transS=bestS(:,numel(outModel.rxns)+1:end);
@@ -719,47 +647,21 @@ transS(transS~=0)=1;
 transS(1:nEM+nMets,:)=transS(1:nEM+nMets,:)*-1;
 I=find(sum(transS>0,2));
 nTransRxns=numel(I);
-outModel.S=[outModel.S transS(:,J)];
-filler=ones(nTransRxns,1);
-outModel.lb=[outModel.lb;filler*-1000];
-outModel.ub=[outModel.ub;filler*1000];
-outModel.rev=[outModel.rev;filler];
-outModel.c=[outModel.c;filler*0];
-outModel.rxnGeneMat=[outModel.rxnGeneMat;sparse(nTransRxns,numel(outModel.genes))];
-
-for i=1:numel(I)
-    outModel.rxns=[outModel.rxns;strcat('transport',num2str(i))];
-    outModel.rxnNames=[outModel.rxnNames;['Transport of ',outModel.metNames{I(i)}]];
-    if isfield(outModel,'grRules')
-        outModel.grRules=[outModel.grRules;{''}];
-    end
-    if isfield(outModel,'rxnMiriams')
-        outModel.rxnMiriams=[outModel.rxnMiriams;{[]}];
-    end
+if nTransRxns>0
+    outModel=extendModelFields(outModel,'rxn',zeros(nTransRxns,1));
+    newRxns=numel(outModel.rxns)-nTransRxns+1:numel(outModel.rxns);
+    outModel.S(:,newRxns)=transS(:,J);
+    outModel.lb(newRxns)=-1000;
+    outModel.ub(newRxns)=1000;
+    outModel.rev(newRxns)=1;
+    outModel.rxns(newRxns)=strcat('transport',arrayfun(@num2str,(1:nTransRxns)','UniformOutput',false));
+    outModel.rxnNames(newRxns)=strcat({'Transport of '},outModel.metNames(I));
     if isfield(outModel,'subSystems')
-        if any(cellfun(@(x) iscell(x), outModel.subSystems))
-            outModel.subSystems=[outModel.subSystems;{{'Inferred transport reactions'}}];
+        if any(cellfun(@iscell,outModel.subSystems))
+            outModel.subSystems(newRxns)={{'Inferred transport reactions'}};
         else
-            outModel.subSystems=[outModel.subSystems;{'Inferred transport reactions'}];
+            outModel.subSystems(newRxns)={'Inferred transport reactions'};
         end
-    end
-    if isfield(outModel,'eccodes')
-        outModel.eccodes=[outModel.eccodes;{''}];
-    end
-    if isfield(outModel,'rxnFrom')
-        outModel.rxnFrom=[outModel.rxnFrom;{''}];
-    end
-    if isfield(outModel,'rxnNotes')
-        outModel.rxnNotes=[outModel.rxnNotes;{''}];
-    end
-    if isfield(outModel,'rxnReferences')
-        outModel.rxnReferences=[outModel.rxnReferences;{''}];
-    end
-    if isfield(outModel,'rxnConfidenceScores')
-        outModel.rxnConfidenceScores=[outModel.rxnConfidenceScores;NaN];
-    end
-    if isfield(outModel,'rxnDeltaG')
-        outModel.rxnDeltaG=[outModel.rxnDeltaG;NaN];
     end
 end
 
@@ -771,24 +673,14 @@ K(J)=false;
 K(end-nTransRxns+1:end)=false;
 outModel=removeReactions(outModel,K,true);
 
-%Remove all fake genes
-I=strncmp('&&FAKE&&',outModel.genes,8);
-outModel.genes(I)=[];
-if isfield(outModel,'geneMiriams')
-    outModel.geneMiriams(I)=[];
+%Put back the original genes with their fields, and fix grRules and rxnGeneMat
+for i=1:numel(geneFields)
+    outModel.(geneFields{i})=originalGenes.(geneFields{i});
 end
-if isfield(outModel,'geneShortNames')
-    outModel.geneShortNames(I)=[];
-end
-if isfield(outModel,'proteins')
-    outModel.proteins(I)=[];
-end
-outModel.rxnGeneMat(:,I)=[];
-
-%Fix grRules and reconstruct rxnGeneMat
 [grRules,rxnGeneMat] = standardizeGrRules(outModel,true);
 outModel.grRules = grRules;
 outModel.rxnGeneMat = rxnGeneMat;
+outModel=removeReactions(outModel,[],'removeUnusedGenes',true);
 end
 
 %Moves a gene and all associated reactions from one compartment to another
@@ -883,8 +775,8 @@ end
 %connected metabolites minus the number of newly disconnected metabolites.
 %As some metabolites are very connected, only 25 genes are checked. Genes
 %that have a low score in their current compartment are more likely to be
-%moved
-function [geneIndex, moveTo, deltaConnected, deltaScore]=selectGenes(S,nEM,nMets,nER,nRxns,model,unconnected,g2c,GSS)
+%moved. The genes that are true in movedGenes are not moved
+function [geneIndex, moveTo, deltaConnected, deltaScore]=selectGenes(S,nEM,nMets,nER,nRxns,model,unconnected,g2c,GSS,movedGenes)
 %If moveTo is 0 then the gene cannot connect any of the metabolites
 moveTo=zeros(numel(model.genes),1);
 deltaConnected=zeros(numel(model.genes),1);
@@ -895,7 +787,8 @@ comps=ceil((unconnected-nEM)/((size(S,1)-nEM)/nComps));
 
 %Find the corresponding metabolite indexes if they all were in the default
 %compartment
-dcIndexes=unique(unconnected-(comps-1)*nMets);
+unconnectedInDC=unconnected-(comps-1)*nMets;
+dcIndexes=unique(unconnectedInDC);
 
 %Then find them if they were in any other compartment
 allIndexes=dcIndexes;
@@ -923,6 +816,14 @@ dcRxnIndexes=potential-(rxnComps-1)*nRxns;
 
 %Get the genes for those reactions
 genes=find(sum(model.rxnGeneMat(dcRxnIndexes,:)>0,1));
+genes(movedGenes(genes))=[];
+if isempty(genes)
+    geneIndex=[];
+    moveTo=[];
+    deltaConnected=[];
+    deltaScore=[];
+    return
+end
 
 %For some cases there can be very many reactions to connect something. This
 %is in particular true in the beginning of the optimization if, say, ATP is
@@ -931,11 +832,11 @@ genes=find(sum(model.rxnGeneMat(dcRxnIndexes,:)>0,1));
 %likely to be moved.
 
 %Get scores for these genes
-[~, J]=find(g2c(genes,:));
+[J, ~]=find(g2c(genes,:)'); %Transposed, so that J is in the order of genes
 
 %Add a small weight so that genes in their best compartment could be moved
 %as well
-geneScores=GSS.scores(sub2ind(size(g2c),genes(:),J));
+geneScores=GSS.scores(sub2ind(size(g2c),genes(:),J(:)));
 modGeneScores=1.1-geneScores;
 if numel(genes)>25
     rGenes=genes(randsample(numel(genes),min(numel(genes),25),true,modGeneScores));
@@ -969,7 +870,7 @@ for i=1:numel(genes)
     %reversibility check is skipped because it is unlikely to be an issue
     %here. Worst case is that the gene is tested once to much
     [I, ~]=find(model.S(:,rxns));
-    moveToComps=unique(comps(ismember(dcIndexes,I)));
+    moveToComps=unique(comps(ismember(unconnectedInDC,I)));
     
     %Try to move the gene to each of the compartments
     bestMove=-inf;
@@ -1024,9 +925,10 @@ end
 function [score, geneScore, transportCost]=scoreLocalization(S,g2c,GSS,transportCost)
 [I, J]=find(g2c);
 geneScore=sum(GSS.scores(sub2ind(size(g2c),I,J)));
+%A transport reaction has a coefficient 2 for the metabolite in each of two
+%compartments, and both have the same cost
 [I, ~]=find(S==2);
-I=unique(I);
-transportCost=sum(transportCost(I));
+transportCost=sum(transportCost(I))/2;
 score=geneScore-transportCost;
 end
 

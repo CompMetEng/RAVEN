@@ -793,6 +793,35 @@ classdef tCuration < RavenTestCase
             testCase.verifyError(@() curateModelFromTables(model,metsF), ?MException);
         end
 
+
+        function curateModelFromTablesKeepsCoefficientPrecision(testCase)
+            % A second run with the same tables recognises the reaction.
+            model = tCuration.toyModel(); %#ok<NASGU>
+            [coeffsF, infoF] = tCuration.writeRxnTables(testCase, {'A','C'}, [-1 1]);
+            coeffsF = tCuration.writeTsv(testCase, { ...
+                'rxnIdx\trxnNames\tmetNames\tcomps\tcoefficient', ...
+                '1\tnewRxn\tA\tc\t-0.123456789', '1\tnewRxn\tC\tc\t1'});
+            evalc('out = curateModelFromTables(model,''none'',''rxnsCoeffs'',coeffsF,''rxnsInfo'',infoF);');
+            testCase.verifyEqual(full(out.S(1,end)), -0.123456789, 'AbsTol', 1e-15);
+            evalc('again = curateModelFromTables(out,''none'',''rxnsCoeffs'',coeffsF,''rxnsInfo'',infoF);');
+            testCase.verifyEqual(again.rxns, out.rxns);
+        end
+
+        function curateModelFromTablesKeepsTheChargeOfANewMetabolite(testCase)
+            % A exists in another compartment without a charge.
+            model = tCuration.toyModel();
+            model.comps = {'c';'m'}; model.compNames = {'cytosol';'mitochondrion'};
+            model.metCharges = [NaN;0;0;0];
+            metsF = tCuration.writeTsv(testCase, {'metNames\tcomps\tcharge','A\tm\t-4'}); %#ok<NASGU>
+            evalc('out = curateModelFromTables(model,metsF);');
+            testCase.verifyEqual(out.metCharges(end), -4);
+        end
+
+        function curateModelFromTablesRefusesMetabolitesListedTwice(testCase)
+            model = tCuration.toyModel();
+            metsF = tCuration.writeTsv(testCase, {'metNames\tcomps','D\tc','D\tc'});
+            testCase.verifyError(@() curateModelFromTables(model,metsF), 'RAVEN:badInput');
+        end
     end
 
     methods (Static, Access = private)

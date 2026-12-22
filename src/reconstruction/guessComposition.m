@@ -18,7 +18,8 @@ function [model, guessedFor, couldNotGuess]=guessComposition(model, varargin)
 % -------
 % model : struct
 %     a model structure with the predicted formulas added to metFormulas, for
-%     all metabolites that share the metabolite name.
+%     all metabolites that share the metabolite name. Existing formulas are not
+%     changed.
 % guessedFor : cell
 %     metabolite names for which a composition could be guessed.
 % couldNotGuess : cell
@@ -31,12 +32,14 @@ function [model, guessedFor, couldNotGuess]=guessComposition(model, varargin)
 %
 % Notes
 % -----
-% A metabolite's composition can only be resolved from a reaction in which
-% every other participating metabolite already has a known composition;
-% the function repeats this until no further metabolites can be resolved.
-% It requires that the existing compositions and reactions are correct. If a
-% metabolite would need different compositions in different reactions, or a
-% reaction gives both positive and negative atom counts, the function issues
+% If one of the metabolites with the same name has a formula, the others get
+% that formula. Otherwise, a metabolite's composition can only be resolved
+% from a reaction in which every other participating metabolite has a known
+% composition; the function repeats this until no further metabolites can be
+% resolved. Reactions with one metabolite, such as exchange reactions, give no
+% information. It requires that the existing compositions and reactions are
+% correct. If a metabolite would need different compositions in different
+% reactions, or a negative number of atoms in a reaction, the function issues
 % a warning and assigns no composition to that metabolite, so the warnings
 % can also be used to check a model for such inconsistencies. Completion
 % without warnings does not show that the pre-existing compositions are
@@ -45,114 +48,73 @@ function [model, guessedFor, couldNotGuess]=guessComposition(model, varargin)
 p=parseRAVENargs(varargin, {'printResults',true});
 printResults=p.printResults;
 
-%The metabolites for which there is no elemental composition
-originalMissing=unique(model.metNames(cellfun(@isempty,model.metFormulas)));
+%Composition should be independent of compartment, so metabolites are grouped
+%by name
+nMets=numel(model.mets);
+[names,~,nameIndex]=unique(model.metNames);
+copies=accumarray(nameIndex(:),(1:nMets)',[],@(x) {sort(x)});
+hasFormula=~cellfun(@isempty,model.metFormulas(:));
+originalMissing=names(unique(nameIndex(~hasFormula)));
 guessedFor={};
 
-%This is to keep track of if new metabolite compositions were predicted
-predicted=true;
-while predicted==true
-    predicted=false;
-    
-    %Get the unique names (composition should be independent of
-    %compartment) for the metabolites without composition
-    metNames=unique(model.metNames(cellfun(@isempty,model.metFormulas)));
-    
-    %Parse the formulas in the model
-    [elements, useMat, exitFlag]=parseFormulas(model.metFormulas, true,false);
-    
-    for i=1:numel(metNames)
-        %Get the metabolites with this name. Not so neat, but this is a
-        %fast function anyways
-        mets=find(ismember(model.metNames,metNames(i)));
-        
-        currentComp=[];
-        
-        %Loop through the metabolites -1: Could not assign due to missing
-        %info. -2: Could not assign due to contradiction 1: Composition
-        %assigned
-        metStatus=-1;
-        for j=1:numel(mets)
-            %Get the reactions that the metabolite participates in
-            [~, I]=find(model.S(mets(j),:));
-            if any(I)
-                for k=1:numel(I)
-                    %Loop through the reactions and check if all other mets
-                    %in them have known composition
-                    eqn=model.S(:,I(k));
-                    %The metabolite's own stoichiometric coefficient in
-                    %this reaction, needed to recover its atom counts from
-                    %the balance below
-                    coeff=eqn(mets(j));
-                    eqn(mets(j))=0;
-                    if all(exitFlag(eqn~=0)==1)
-                        %This means that all other mets had composition.
-                        %Calculate the resulting composition for the
-                        %unknown one
-                        comp=useMat'*eqn;
+%Copy the formula of a metabolite with the same name
+for i=reshape(intersect(nameIndex(~hasFormula),nameIndex(hasFormula)),1,[])
+    withFormula=copies{i}(hasFormula(copies{i}));
+    model=setFormula(model,copies{i}(~hasFormula(copies{i})),names{i},...
+        model.metFormulas{withFormula(1)},printResults);
+    guessedFor=[guessedFor;names(i)]; %#ok<AGROW>
+end
+isOpen=cellfun(@isempty,model.metFormulas(:));
 
-                        %This can result in round off errors if there are
-                        %stoichiometries with many decimals. Ignore values
-                        %below 10^-12
-                        comp(abs(comp)<10^-12)=0;
+[elements,atoms,exitFlag]=parseFormulas(model.metFormulas,true,false);
+S=sparse(double(model.S));
+inRxn=double(S~=0);
+nInRxn=full(sum(inRxn,1));
+nUnknown=full(sum(inRxn(exitFlag~=1,:),1));
 
-                        %Check if the composition consist of both negative
-                        %and positive values. If so, throw an error
-                        if all(comp<=0) || all(comp>=0)
-                            %Normalize by the metabolite's own coefficient,
-                            %so e.g. a coefficient of 2 halves the atom
-                            %counts recovered from the balance
-                            comp=abs(comp)/abs(coeff);
-                            if isempty(currentComp)
-                                currentComp=comp;
-                            end
-                            %Also to deal with round off errors
-                            if all(abs(currentComp-comp)<10^-10)
-                                metStatus=1;
-                            else
-                                metStatus=-2;
-                                break;
-                                
-                            end
-                        else
-                            metStatus=-2;
-                            break;
-                        end
-                    end
-                end
-                %If there was contradictions in one compartment, then abort
-                %for all compartments
-                if metStatus==-2
-                    break;
-                end
-            else
-                %The metabolite does not participate, no composition can be
-                %calculated
-                metStatus=-1;
-            end
-        end
-        %Check status of the metabolite
-        switch metStatus
-            case -2
-                EM=['Could not predict composition for "' metNames{i} '" due to inconsistencies'];
-                warning('RAVEN:warning', '%s', EM);
-            case 1
-                %Calculate and add the composition
-                str=getCompString(elements,comp);
-                model.metFormulas(mets)={str};
-                if printResults==true
-                    fprintf(['Predicted composition for "' metNames{i} '" to be ' str '\n']);
-                end
-                
-                %Keep track
-                guessedFor=[guessedFor;metNames(i)];
-                
-                predicted=true; %To loop again
+while true
+    %The reactions in which one metabolite is unknown, and has no formula
+    rxns=find(nUnknown==1 & nInRxn>1);
+    openMets=find(isOpen);
+    [row,col,coeffs]=find(S(openMets,rxns));
+    if isempty(row)
+        break
+    end
+    rxns=rxns(col(:));
+    mets=openMets(row(:));
+    
+    %The composition that balances each of these reactions. The rows of
+    %unknown metabolites in atoms are zero. Ignore round off errors from
+    %stoichiometries with many decimals
+    balance=full(-(S(:,rxns)'*atoms))./coeffs(:);
+    balance(abs(balance)<10^-8)=0;
+    
+    rxnNames=nameIndex(mets);
+    for i=reshape(unique(rxnNames),1,[])
+        solutions=balance(rxnNames==i,:);
+        comp=solutions(1,:);
+        isOpen(copies{i})=false;
+        isConsistent=all(solutions(:)>=0) && all(all(abs(bsxfun(@minus,solutions,comp))<10^-6));
+        if ~isConsistent
+            EM=['Could not predict composition for "' names{i} '" due to inconsistencies'];
+            warning('RAVEN:warning', '%s', EM);
+        elseif any(comp)
+            model=setFormula(model,copies{i},names{i},getCompString(elements,comp),printResults);
+            guessedFor=[guessedFor;names(i)]; %#ok<AGROW>
+            atoms(copies{i},:)=repmat(comp,numel(copies{i}),1);
+            nUnknown=nUnknown-full(sum(inRxn(copies{i},:),1));
         end
     end
 end
 
 couldNotGuess=setdiff(originalMissing,guessedFor);
+end
+
+function model=setFormula(model,mets,name,formula,printResults)
+model.metFormulas(mets)={formula};
+if printResults==true
+    fprintf('Predicted composition for "%s" to be %s\n',name,formula);
+end
 end
 
 %Helper function for getting the composition string
@@ -161,11 +123,12 @@ str='';
 
 for i=1:numel(comp)
     if comp(i)~=0
-        if comp(i)==1
-            str=[str elements.abbrevs{i}];
-        else
-            str=[str elements.abbrevs{i} num2str(comp(i))];
+        %Without exponent, which formulas do not support
+        number=regexprep(sprintf('%.8f',comp(i)),'\.?0+$','');
+        if strcmp(number,'1')
+            number='';
         end
+        str=[str elements.abbrevs{i} number]; %#ok<AGROW>
     end
 end
 end
