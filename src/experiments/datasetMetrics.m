@@ -5,7 +5,8 @@ function metrics = datasetMetrics(fluxData, sims, constrain, varargin)
 % the numbers that are usually reported for a model prediction: the coefficient of determination
 % R2, the mean relative error and the fold error. The growth rates and the exchange fluxes are
 % summarised separately, as they have different units and ranges. A condition with weight 0 or
-% that could not be solved is left out (an unsolved condition is counted in nInfeasible).
+% that could not be solved is left out (an unsolved condition is counted in nInfeasible), and so are
+% values that are not measured (NaN) and fluxes of -1000 or 1000 (unconstrained, see loadFluxData).
 %
 % R2 is the coefficient of determination about the line of identity, with the measured values as
 % reference: R2 = 1 - sum((measured - simulated).^2) / sum((measured - mean(measured)).^2). It is
@@ -85,47 +86,16 @@ if numel(sims) ~= n
     error('datasetMetrics:wrongSimCount', ...
         'sims has %d elements; expected %d to match fluxData.conds.', numel(sims), n);
 end
-if isfield(fluxData, 'weight') && ~isempty(fluxData.weight)
-    active = fluxData.weight(:) ~= 0;
-else
-    active = true(n, 1);
-end
 
-grMeasured = zeros(0, 1);  grSimulated = zeros(0, 1);  grIds = cell(0, 1);
-fxMeasured = zeros(0, 1);  fxSimulated = zeros(0, 1);  fxIds = cell(0, 1);
-nInfeasible = 0;
-for i = 1:n
-    if ~active(i)
-        continue
-    end
-    sim = sims(i);
-    if ~sim.feasible
-        nInfeasible = nInfeasible + 1;
-        continue
-    end
-    if ~isnan(fluxData.grRate(i))
-        grMeasured(end+1, 1) = fluxData.grRate(i); %#ok<AGROW>
-        grSimulated(end+1, 1) = sim.growth; %#ok<AGROW>
-        grIds{end+1, 1} = fluxData.conds{i}; %#ok<AGROW>
-    end
-    if ~constrain
-        continue
-    end
-    for k = 1:numel(sim.exchRxnIDs)
-        col = find(strcmp(fluxData.exchRxnIDs, sim.exchRxnIDs{k}), 1);
-        measured = fluxData.exchFluxes(i, col);
-        if isnan(measured)
-            continue
-        end
-        w = weightOf(carbonWeights, sim.exchRxnIDs{k});
-        fxMeasured(end+1, 1) = w * measured; %#ok<AGROW>
-        fxSimulated(end+1, 1) = w * sim.exchFluxes(k); %#ok<AGROW>
-        fxIds{end+1, 1} = [sim.exchRxnIDs{k} ' ' fluxData.conds{i}]; %#ok<AGROW>
-    end
-end
-metrics.growth = pairMetrics(grMeasured, grSimulated, grIds, tol);
-metrics.fluxes = pairMetrics(fxMeasured, fxSimulated, fxIds, tol);
-metrics.nInfeasible = nInfeasible;
+pairs = measuredPairs(fluxData, sims, constrain, carbonWeights);
+isGrowth = strcmp(pairs.kind, 'growth');
+metrics.growth = pairMetrics(pairs.measured(isGrowth), pairs.simulated(isGrowth), pairs.id(isGrowth), tol);
+isFlux = strcmp(pairs.kind, 'flux');
+w = pairs.weight(isFlux);
+conds = reshape(fluxData.conds(pairs.cond(isFlux)), [], 1);
+metrics.fluxes = pairMetrics(w .* pairs.measured(isFlux), w .* pairs.simulated(isFlux), ...
+    cellfun(@(id, cond) [id ' ' cond], reshape(pairs.id(isFlux), [], 1), conds, 'UniformOutput', false), tol);
+metrics.nInfeasible = nnz(pairs.active & ~reshape([sims.feasible], [], 1));
 end
 
 function s = pairMetrics(measured, simulated, ids, tol)
@@ -151,13 +121,5 @@ if any(comparable)
     s.medianFoldError = 10^median(logRatio);
     s.meanFoldError = 10^mean(logRatio);
     s.withinTwoFold = mean(logRatio < log10(2));
-end
-end
-
-function w = weightOf(carbonWeights, rxnId)
-if ~isempty(carbonWeights) && isKey(carbonWeights, rxnId)
-    w = carbonWeights(rxnId);
-else
-    w = 1;
 end
 end
