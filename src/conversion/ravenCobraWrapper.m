@@ -25,12 +25,23 @@ function newModel=ravenCobraWrapper(model)
 % -----
 % During the RAVEN -> COBRA -> RAVEN conversion cycle the following fields
 % are lost: annotation, compOutside, compMiriams, rxnComps, geneComps,
-% unconstrained. Boundary metabolites are lost, because the COBRA
+% unconstrained, and the MIRIAM identifiers of a namespace without a COBRA
+% field. Boundary metabolites are lost, because the COBRA
 % structure has no boundary metabolites, and are removed using
 % simplifyModel before the RAVEN -> COBRA conversion. The field 'rev' is
 % also partially lost; during the COBRA -> RAVEN conversion it is
 % reconstructed from the lower bounds (a reaction is reversible if its
 % lower bound is below zero).
+%
+% b and csense correspond to the one or two columns of b in RAVEN: 'E' gives
+% equal limits, 'G' an upper limit of Inf and 'L' a lower limit of -Inf. A
+% metabolite with two different finite limits gives an error. RAVEN
+% maximises the objective, so the objective coefficients change sign if
+% osenseStr of the COBRA structure is 'min'. Coupling constraints (the field
+% C) are not converted, which gives a warning.
+%
+% A COBRA structure without modelID or modelName gives the id blankID or the
+% name blankName. Without metNames, the metabolite ids are used as names.
 %
 % During the COBRA -> RAVEN -> COBRA conversion cycle the following fields
 % are lost: geneEntrezID, modelVersion, proteins.
@@ -108,12 +119,12 @@ if isRaven
         BiGGformat = false(size(model.mets));
         for i=1:numel(model.comps)
             compPos=model.metComps==i;
-            BiGGformat(compPos)=~cellfun(@isempty,regexp(model.mets(compPos),['_' model.comps{i} '$']));
+            BiGGformat(compPos)=endsWith(model.mets(compPos),['_' model.comps{i}]);
         end
         if all(BiGGformat)
             newModel.mets=model.mets;
             for i=1:numel(model.comps)
-                newModel.mets=regexprep(newModel.mets,['_' model.comps{i} '$'],['[' model.comps{i} ']']);
+                newModel.mets=regexprep(newModel.mets,['_' regexptranslate('escape',model.comps{i}) '$'],['[' model.comps{i} ']']);
             end
         else
             newModel.mets=strcat(model.mets,'[',model.comps(model.metComps),']');
@@ -145,13 +156,18 @@ if isRaven
     if isfield(model,'rxnReferences') % Concatenate model.rxnReferences to those extracted from model.rxnMiriams
         if isfield(newModel,'rxnReferences')
             newModel.rxnReferences = strcat(newModel.rxnReferences,{'; '},model.rxnReferences);
-            newModel.rxnReferences = regexprep(newModel.rxnReferences,'^; $','');
+            newModel.rxnReferences = regexprep(newModel.rxnReferences,'^; |; $','');
         else
             newModel.rxnReferences = model.rxnReferences;
         end
     end
     if isfield(model,'metNames')
-        newModel.metNames=strcat(model.metNames,' [',model.compNames(model.metComps),']');
+        if isfield(model,'compNames')
+            compNames=model.compNames(:);
+        else
+            compNames=model.comps(:);
+        end
+        newModel.metNames=strcat(model.metNames,' [',compNames(model.metComps),']');
     end
     if isfield(model,'metMiriams')
         [miriams,extractedMiriamNames]=extractMiriam(model.metMiriams);
@@ -191,10 +207,10 @@ if isRaven
         end
     end
     if isfield(model,'inchis')
-        newModel.metInChIString=regexprep(strcat('InChI=', model.inchis),'^InChI=$','');
+        newModel.metInChIString=regexprep(strcat('InChI=', regexprep(model.inchis,'^InChI=','')),'^InChI=$','');
     end
-    newModel.b=zeros(numel(model.mets),1);
-    newModel.csense=repmat('E',size(model.mets));
+    [newModel.b,newModel.csense]=limitsToCsense(model.b);
+    newModel.osenseStr='max';
     if isfield(model,'geneMiriams')
         [miriams,extractedMiriamNames]=extractMiriam(model.geneMiriams);
         for i = 1:length(geneCOBRAfields)
@@ -229,11 +245,14 @@ else
         %to obtain the non-redundant list of comps from metabolite ids, if
         %'comps' field is not available
         newModel.comps = unique(regexprep(model.mets,'.*\[([^\]]+)\]$','$1'));
+    end
+    if ~isfield(newModel,'compNames')
         newModel.compNames = newModel.comps;
     end
-    for i=1:numel(newModel.comps)
-        newModel.mets=regexprep(newModel.mets,['\[', newModel.comps{i}, '\]$'],'');
-        newModel.mets=regexprep(newModel.mets,['\[', newModel.compNames{i}, '\]$'],'');
+    compSuffixes=[newModel.comps(:);newModel.compNames(:)];
+    compSuffixes=strcat({'\['},regexptranslate('escape',compSuffixes(~cellfun(@isempty,compSuffixes))),{'\]$'});
+    for i=1:numel(compSuffixes)
+        newModel.mets=regexprep(newModel.mets,compSuffixes{i},'');
     end
     
     %In some cases (e.g. any model that uses BiGG ids as main ids), there
@@ -242,36 +261,35 @@ else
     if numel(unique(newModel.mets))~=numel(model.mets)
         newModel.mets=model.mets;
         for i=1:numel(newModel.comps)
-            newModel.mets=regexprep(newModel.mets,['\[' newModel.comps{i} '\]$'],['_' newModel.comps{i}]);
+            newModel.mets=regexprep(newModel.mets,['\[' regexptranslate('escape',newModel.comps{i}) '\]$'],['_' newModel.comps{i}]);
         end
     end
     %Since COBRA no longer contains rev field it is assumed that rxn is
     %reversible if its lower bound is set below zero
     if ~isfield(model,'rev')
-        for i=1:numel(model.rxns)
-            if model.lb(i)<0
-                newModel.rev(i,1)=1;
-            else
-                newModel.rev(i,1)=0;
-            end
-        end
+        newModel.rev=double(model.lb(:)<0);
     end
-    newModel.b=zeros(numel(model.mets),1);
+    newModel.b=csenseToLimits(model);
+    if isfield(model,'osenseStr') && strncmpi(model.osenseStr,'min',3)
+        newModel.c=0-newModel.c; %keeps 0, where -0 would differ in a file
+    end
+    if isfield(model,'C') && ~isempty(model.C)
+        warning('RAVEN:lostFields','The coupling constraints (field C) are not converted to the RAVEN structure.')
+    end
    
     %metComps is also mandatory, but defined later to match the order of
     %fields
     
-    %Fields 'name' and 'id' are also considered as mandatory, but
-    %these are added to the model during exportModel/exportToExcelFormat
-    %anyway, so there is no point to add this information here
-    
-    %Optional RAVEN fields
-    if isfield(model,'modelID')
+    newModel.id='blankID';
+    if isfield(model,'modelID') && ~isempty(model.modelID)
         newModel.id=model.modelID;
     end
-    if isfield(model,'modelName')
+    newModel.name='blankName';
+    if isfield(model,'modelName') && ~isempty(model.modelName)
         newModel.name=model.modelName;
     end
+
+    %Optional RAVEN fields
     if isfield(model,'rules') && ~isfield(model,'grRules')
         model.grRules        = rulesTogrrules(model);
     end
@@ -281,79 +299,44 @@ else
         newModel.rxnGeneMat  = rxnGeneMat;
     end
     if isfield(model,'rxnECNumbers')
-        newModel.eccodes=regexprep(model.rxnECNumbers,'EC|EC:','');
+        newModel.eccodes=regexprep(model.rxnECNumbers,'EC[:\s]*','');
     end
     if any(isfield(model,rxnCOBRAfields))
-        for i=1:numel(model.rxns)
-            counter=1;
-            newModel.rxnMiriams{i,1}=[];
-            if isfield(model,'rxnReferences')
-                if ~isempty(model.rxnReferences{i})
-                    pmids = model.rxnReferences{i};
-                    pmids = strsplit(pmids,'; ');
-                    nonPmids = cellfun(@isempty,regexp(pmids,'^\d+$','match','once'));
-                    if any(nonPmids) %Not a pubmed id, keep in rxnReferences instead
-                        newModel.rxnReferences{i,1} = strjoin(pmids(nonPmids),', ');
-                        pmids(nonPmids)=[];
-                    end
-                    for j = 1:length(pmids)
-                        newModel.rxnMiriams{i,1}.name{counter,1} = 'pubmed';
-                        newModel.rxnMiriams{i,1}.value{counter,1} = pmids{j};
-                        counter=counter+1;
-                    end
-                end
-            end
-            for j = 2:length(rxnCOBRAfields) %Start from 2, as 1 is rxnReferences
-                if isfield(model,rxnCOBRAfields{j})
-                    rxnAnnotation = model.(rxnCOBRAfields{j}){i};
-                    if ~isempty(rxnAnnotation)
-                        rxnAnnotation = strtrim(strsplit(rxnAnnotation,';'));
-                        for a=1:length(rxnAnnotation)
-                            newModel.rxnMiriams{i,1}.name{counter,1} = rxnNamespaces{j};
-                            newModel.rxnMiriams{i,1}.value{counter,1} = rxnAnnotation{a};
-                            counter=counter+1;
-                        end
-                    end
+        fields=rxnCOBRAfields(2:end); %The first is rxnReferences
+        ids=[];
+        if isfield(model,'rxnReferences')
+            %PubMed ids go to rxnMiriams, other references stay in rxnReferences
+            references=splitIds(model.rxnReferences,'; ','');
+            isPubmed=~cellfun(@isempty,regexp(references.value,'^\d+$','once'));
+            ids.owner=references.owner(isPubmed);
+            ids.value=references.value(isPubmed);
+            ids.name=repmat(rxnNamespaces(1),sum(isPubmed),1);
+            if ~all(isPubmed)
+                newModel.rxnReferences=repmat({''},numel(model.rxns),1);
+                owner=references.owner(~isPubmed);
+                text=references.value(~isPubmed);
+                for i=unique(owner)'
+                    newModel.rxnReferences{i}=strjoin(text(owner==i),'; ');
                 end
             end
         end
-    end
-    if isfield(newModel,'rxnReferences')
-        emptyEntry = cellfun(@isempty,newModel.rxnReferences);
-        newModel.rxnReferences(emptyEntry)={''};
-        diffNumel = numel(newModel.rxns) - numel(newModel.rxnReferences);
-        if diffNumel > 0
-            newModel.rxnReferences(end+1:end+diffNumel) = {''};
-        end
+        newModel.rxnMiriams=collectMiriams(model,fields,rxnNamespaces(2:end),numel(model.rxns),ids);
     end
     if any(isfield(model,geneCOBRAfields))
-        for i=1:numel(model.genes)
-            counter=1;
-            newModel.geneMiriams{i,1}=[];
-            for j = 1:length(geneCOBRAfields)
-                if isfield(model,geneCOBRAfields{j})
-                    geneAnnotation = model.(geneCOBRAfields{j}){i};
-                    if ~isempty(geneAnnotation)
-                        geneAnnotation = strtrim(strsplit(geneAnnotation,';'));
-                        for a=1:length(geneAnnotation)
-                            newModel.geneMiriams{i,1}.name{counter,1} = geneNamespaces{j};
-                            newModel.geneMiriams{i,1}.value{counter,1} = geneAnnotation{a};
-                            counter=counter+1;
-                        end
-                    end
-                end
-            end
-        end
+        newModel.geneMiriams=collectMiriams(model,geneCOBRAfields,geneNamespaces,numel(model.genes),[]);
     end
     if isfield(model,'geneNames')
         newModel.geneShortNames=model.geneNames;
     end
-    newModel.metNames=model.metNames;
-    for i=1:numel(newModel.comps)
-        newModel.metNames=regexprep(newModel.metNames,['\[', newModel.comps{i}, '\]$'],'');
-        newModel.metNames=regexprep(newModel.metNames,['\[', newModel.compNames{i}, '\]$'],'');
+    if isfield(model,'metNames')
+        newModel.metNames=model.metNames;
+        for i=1:numel(compSuffixes)
+            newModel.metNames=regexprep(newModel.metNames,compSuffixes{i},'');
+        end
+        newModel.metNames=deblank(newModel.metNames);
+    else
+        newModel.metNames=newModel.mets;
     end
-    newModel.metNames=deblank(newModel.metNames);
     newModel.metComps=regexprep(model.mets,'^.+\[','');
     newModel.metComps=regexprep(newModel.metComps,'\]$','');
     [~, newModel.metComps]=ismember(newModel.metComps,newModel.comps);
@@ -362,54 +345,22 @@ else
     end
     printWarning=false;
     if any(isfield(model,[metCOBRAfields;'metKEGGID';'metPubChemID']))
-        for i=1:numel(model.mets)
-            counter=1;
-            newModel.metMiriams{i,1}=[];
-            if isfield(model,'metKEGGID')
-                if ~isempty(model.metKEGGID{i})
-                    if strcmp(model.metKEGGID{i}(1),'C')
-                        newModel.metMiriams{i,1}.name{counter,1} = 'kegg.compound';
-                        newModel.metMiriams{i,1}.value{counter,1} = model.metKEGGID{i};
-                        counter=counter+1;
-                    elseif strcmp(model.metKEGGID{i}(1),'G')
-                        newModel.metMiriams{i,1}.name{counter,1} = 'kegg.glycan';
-                        newModel.metMiriams{i,1}.value{counter,1} = model.metKEGGID{i};
-                        counter=counter+1;
-                    end
-                end
-            end
-            if isfield(model,'metPubChemID')
-                if ~isempty(model.metPubChemID{i})
-                    if length(model.metPubChemID{i})>3 && strcmp(model.metPubChemID{i}(1:4),'CID:')
-                        newModel.metMiriams{i,1}.name{counter,1} = 'pubchem.compound';
-                        newModel.metMiriams{i,1}.value{counter,1} = model.metPubChemID{i};
-                        counter=counter+1;
-                    elseif length(model.metPubChemID{i})>3 && strcmp(model.metPubChemID{i}(1:4),'SID:')
-                        newModel.metMiriams{i,1}.name{counter,1} = 'pubchem.substance';
-                        newModel.metMiriams{i,1}.value{counter,1} = model.metPubChemID{i};
-                        counter=counter+1;
-                    else
-                        newModel.metMiriams{i,1}.name{counter,1} = 'pubchem.compound';
-                        newModel.metMiriams{i,1}.value{counter,1} = model.metPubChemID{i};
-                        counter=counter+1;
-                        printWarning=true;
-                    end
-                end
-            end            
-            for j = 1:length(metCOBRAfields)
-                if isfield(model,metCOBRAfields{j})
-                    metAnnotation = model.(metCOBRAfields{j}){i};
-                    if ~isempty(metAnnotation)
-                        metAnnotation = strtrim(strsplit(metAnnotation,';'));
-                        for a=1:length(metAnnotation)
-                            newModel.metMiriams{i,1}.name{counter,1} = metNamespaces{j};
-                            newModel.metMiriams{i,1}.value{counter,1} = metAnnotation{a};
-                            counter=counter+1;
-                        end
-                    end
-                end
-            end
+        ids=struct('owner',zeros(0,1),'value',{cell(0,1)},'name',{cell(0,1)});
+        if isfield(model,'metKEGGID')
+            kegg=splitIds(model.metKEGGID,';','kegg.compound');
+            isGlycan=startsWith(kegg.value,'G');
+            kegg.name(isGlycan)={'kegg.glycan'};
+            isUsed=isGlycan | startsWith(kegg.value,'C');
+            ids=structfun(@(x) x(isUsed),kegg,'UniformOutput',false);
         end
+        if isfield(model,'metPubChemID')
+            pubchem=splitIds(model.metPubChemID,';','pubchem.compound');
+            isSubstance=startsWith(pubchem.value,'SID:');
+            pubchem.name(isSubstance)={'pubchem.substance'};
+            printWarning=~all(isSubstance | startsWith(pubchem.value,'CID:'));
+            ids=appendIds(ids,pubchem);
+        end
+        newModel.metMiriams=collectMiriams(model,metCOBRAfields,metNamespaces,numel(model.mets),ids);
     end
     % Flatten subSystems if every reaction has exactly one subsystem.
     if isfield(newModel,'subSystems') && ~isempty(newModel.subSystems)
@@ -429,36 +380,112 @@ end
 function rules=grrulesToRules(model)
 %Changes all gene names in grRules to 'x(geneNumber)' and changes 'or' and
 %'and' relations to the corresponding symbols
-replacingGenes=cell([size(model.genes,1) 1]);
-for i=1:numel(replacingGenes)
-    replacingGenes{i}=strcat('x(',num2str(i),')');
+if ~isfield(model,'grRules')
+    rules=repmat({''},numel(model.rxns),1);
+    return
 end
-rules = strcat({' '},model.grRules,{' '});
-for i=1:length(model.genes)
-    %Escaped: a gene id is arbitrary model text, not a regex pattern, and
-    %commonly contains metacharacters (e.g. "ENSG00000141510.16", where an
-    %unescaped "." would match any character instead of a literal dot).
-    escapedGene=regexptranslate('escape',model.genes{i});
-    rules=regexprep(rules,[' ' escapedGene ' '],[' ' replacingGenes{i} ' ']);
-    rules=regexprep(rules,['(' escapedGene ' '],['(' replacingGenes{i} ' ']);
-    rules=regexprep(rules,[' ' escapedGene ')'],[' ' replacingGenes{i} ')']);
-end
-rules=regexprep(rules,' and ',' & ');
-rules=regexprep(rules,' or ',' | ');
+geneNumbers=arrayfun(@(i) sprintf('x(%d)',i),(1:numel(model.genes))','UniformOutput',false);
+operators={'and';'AND';'or';'OR'};
+rules=mapRuleGenes(model.grRules,[model.genes(:);operators],[geneNumbers;{'&';'&';'|';'|'}]);
 rules=strtrim(rules);
 end
 
 function grRules=rulesTogrrules(model)
-%Replaces &/| with and/or, replaces the x(i) format with the actual gene
-%ID, and strips the extra whitespace and redundant parenthesis introduced
-%by COBRA, to create grRules.
-grRules = strrep(model.rules,'&','and');
-grRules = strrep(grRules,'|','or');
-for i = 1:length(model.genes)
-    grRules = strrep(grRules,['x(' num2str(i) ')'],model.genes{i});
+%Replaces x(i) by the gene IDs and &/| by and/or, and removes redundant
+%parentheses
+grRules=repmat({''},size(model.rules));
+hasRule=~cellfun(@isempty,model.rules);
+[uniqueRules,~,ruleIndex]=unique(model.rules(hasRule));
+for i=1:numel(uniqueRules)
+    [geneNumbers,between]=regexp(uniqueRules{i},'x\((\d+)\)','tokens','split');
+    between=regexprep(regexprep(between,'\s*&+\s*',' and '),'\s*\|+\s*',' or ');
+    genes=cellfun(@(x) model.genes{str2double(x{1})},geneNumbers,'UniformOutput',false);
+    parts=[between;[genes,{''}]];
+    rule=[parts{:}];
+    try
+        rule=grRuleToString(parseGrRule(rule));
+    catch err
+        %A rule that cannot be parsed is kept as it is
+        if ~strcmp(err.identifier,'RAVEN:badGrRule')
+            rethrow(err)
+        end
+    end
+    uniqueRules{i}=rule;
 end
-grRules = strrep(grRules,'( ','(');
-grRules = strrep(grRules,' )',')');
-grRules = regexprep(grRules,'^(',''); %rules that start with a "("
-grRules = regexprep(grRules,')$',''); %rules that end with a ")"
+grRules(hasRule)=uniqueRules(ruleIndex);
+end
+
+function [b,csense]=limitsToCsense(limits)
+%b and csense from the lower and upper limits in the columns of b in RAVEN
+%A row with the limits -Inf and Inf becomes 'L' with b=Inf
+lower=full(limits(:,1));
+upper=full(limits(:,min(2,size(limits,2))));
+isRange=lower~=upper & ~isinf(lower) & ~isinf(upper);
+if any(isRange)
+    error('RAVEN:badInput','%s',['A COBRA structure cannot hold metabolites with two '...
+        'different finite limits in b: rows ' num2str(find(isRange)') '.'])
+end
+b=lower;
+csense=repmat('E',numel(lower),1);
+csense(lower~=upper)='G';
+isUpper=lower~=upper & isinf(lower);
+csense(isUpper)='L';
+b(isUpper)=upper(isUpper);
+end
+
+function limits=csenseToLimits(model)
+%The columns of b in RAVEN from b and csense: one if all are equalities
+limits=zeros(numel(model.mets),1);
+if isfield(model,'b')
+    limits=full(model.b(:));
+end
+if isfield(model,'csense') && any(model.csense(:)~='E')
+    limits=[limits limits];
+    limits(model.csense(:)=='G',2)=Inf;
+    limits(model.csense(:)=='L',1)=-Inf;
+end
+end
+
+function ids=splitIds(values,separator,namespace)
+%The identifiers in a COBRA field with several per element: the index of the element
+%(owner), the identifier (value) and the namespace (name) of each
+values=values(:);
+owner=find(~cellfun(@isempty,values));
+parts=cellfun(@(x) reshape(strsplit(x,separator),[],1),values(owner),'UniformOutput',false);
+ids.owner=reshape(repelem(owner,cellfun(@numel,parts)),[],1);
+ids.value=strtrim(vertcat(cell(0,1),parts{:}));
+isUsed=~cellfun(@isempty,ids.value);
+ids.owner=ids.owner(isUsed);
+ids.value=ids.value(isUsed);
+ids.name=repmat({namespace},numel(ids.value),1);
+end
+
+function ids=appendIds(ids,newIds)
+ids.owner=[ids.owner;newIds.owner];
+ids.value=[ids.value;newIds.value];
+ids.name=[ids.name;newIds.name];
+end
+
+function miriams=collectMiriams(model,fields,namespaces,n,ids)
+%The MIRIAM structures of n entities from COBRA annotation fields. ids holds identifiers
+%that are placed before those of the fields
+if isempty(ids)
+    ids=struct('owner',zeros(0,1),'value',{cell(0,1)},'name',{cell(0,1)});
+end
+for i=1:numel(fields)
+    if isfield(model,fields{i})
+        ids=appendIds(ids,splitIds(model.(fields{i}),';',namespaces{i}));
+    end
+end
+miriams=cell(n,1);
+if isempty(ids.owner)
+    return
+end
+[owner,order]=sort(ids.owner);
+first=find([true;diff(owner)~=0]);
+last=[first(2:end)-1;numel(owner)];
+for i=1:numel(first)
+    entries=order(first(i):last(i));
+    miriams{owner(first(i))}=struct('name',{ids.name(entries)},'value',{ids.value(entries)});
+end
 end
