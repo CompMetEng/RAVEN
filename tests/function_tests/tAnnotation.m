@@ -105,5 +105,58 @@ classdef tAnnotation < RavenTestCase
             testCase.verifyEqual(md.metDeltaG(1), -42.5, 'AbsTol', 1e-9);
         end
 
+
+        function editMiriamCreatesFieldForAllReactions(testCase)
+            % Only one reaction is edited, but the new field has one entry per
+            % reaction of the model.
+            m = testCase.model;
+            if isfield(m, 'rxnMiriams')
+                m = rmfield(m, 'rxnMiriams');
+            end
+            m = editMiriam(m, 'rxn', m.rxns(2), 'kegg.reaction', 'R00200', 'replace');
+            testCase.verifySize(m.rxnMiriams, [numel(m.rxns) 1]);
+            testCase.verifyEqual(m.rxnMiriams{2}.value, {'R00200'});
+            testCase.verifyTrue(all(cellfun(@isempty, m.rxnMiriams([1 3:end]))));
+        end
+
+        function editMiriamAddsToSeveralIdentifiers(testCase)
+            % The objects have two, one and no identifier; the new ones are a row.
+            m = testCase.model;
+            m.rxnMiriams = cell(numel(m.rxns), 1);
+            m.rxnMiriams{1} = struct('name',{{'pubmed';'pubmed'}},'value',{{'111';'222'}});
+            m.rxnMiriams{2} = struct('name',{{'pubmed'}},'value',{{'111'}});
+            m = editMiriam(m, 'rxn', m.rxns(1:3), 'pubmed', {'333','111','444'}, 'add');
+            testCase.verifyEqual(m.rxnMiriams{1}.value, {'111';'222';'333'});
+            testCase.verifyEqual(m.rxnMiriams{2}.value, {'111'});
+            testCase.verifyEqual(m.rxnMiriams{3}.value, {'444'});
+        end
+
+        function extractMiriamJoinsAndSelectsNames(testCase)
+            % One column per name in the requested order, '; ' between several
+            % identifiers, and an empty entry for the rest.
+            miriams = {struct('name',{{'b';'a';'b'}},'value',{{'1';'2';'3'}}); []; ...
+                struct('name',{{'a'}},'value',{{''}})};
+            [values, names] = extractMiriam(miriams);
+            testCase.verifyEqual(names, {'';'a';'b'});
+            testCase.verifyEqual(cellfun(@isempty, values), logical([1 0 0; 1 1 1; 1 1 1]));
+            testCase.verifyEqual(values(1,2:3), {'2','1; 3'});
+            values = extractMiriam(miriams, {'b','c','a'});
+            testCase.verifyEqual(values{1,1}, '1; 3');
+            testCase.verifyEqual(values{1,3}, '2');
+            testCase.verifyTrue(all(cellfun(@isempty, values(:,2))));
+        end
+
+        function loadDeltaGReadsNumericIdentifiers(testCase)
+            % Identifiers that look like numbers are matched as text.
+            m.mets = {'001'; '1002'};
+            m.rxns = {'r1'};
+            f = [tempname '.tsv'];
+            testCase.addTeardown(@() delete(f));
+            fid = fopen(f, 'w');
+            fprintf(fid, 'id\tdeltaG\n1002\t-2.5\n001\t7\n');
+            fclose(fid);
+            evalc('m2 = loadDeltaG(m, ''metFile'', f);');
+            testCase.verifyEqual(m2.metDeltaG, [7; -2.5]);
+        end
     end
 end

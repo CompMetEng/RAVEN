@@ -75,5 +75,88 @@ classdef tInstallation < RavenTestCase
             testCase.verifyEqual(exist('updateDocumentation','file'), 2);
         end
 
+
+        function addRavenToUserPathWritesStartupFile(testCase)
+            % A stub of userpath returns a temporary folder, so that the settings
+            % and the startup.m of the user stay as they are.
+            d = tempname; mkdir(d);
+            cleanup = onCleanup(@() rmdir(d, 's'));
+            fid = fopen(fullfile(d, 'userpath.m'), 'w');
+            fprintf(fid, 'function p=userpath(varargin)\np=''%s'';\nend\n', d);
+            fclose(fid);
+            fid = fopen(fullfile(d, 'startup.m'), 'w');
+            fprintf(fid, 'x=1;');
+            fclose(fid);
+            ws = warning('off', 'all');
+            oldPath = addpath(d);
+            cleanup2 = onCleanup(@() path(oldPath));
+            addRavenToUserPath('overwrite', false);
+            clear cleanup2
+            warning(ws);
+            txt = fileread(fullfile(d, 'startup.m'));
+            testCase.verifyTrue(startsWith(txt, 'x=1;'));
+            testCase.verifySubstring(txt, ['''' fullfile(testCase.ravenRoot,'src','io') '''']);
+            testCase.verifySubstring(txt, ['''' fullfile(testCase.ravenRoot,'src','utils') '''']);
+            testCase.verifyFalse(contains(txt, fullfile(testCase.ravenRoot,'docs')));
+            msgs = checkcode(fullfile(d, 'startup.m'), '-id');
+            testCase.verifyFalse(any(strcmp({msgs.id}, 'SYNER')));
+        end
+
+        function checkFunctionUniquenessChecksFolderWithSimilarName(testCase)
+            % RAVEN_old starts with the name of the checked folder, but is another
+            % folder.
+            d = tempname;
+            cleanup = onCleanup(@() rmdir(d, 's'));
+            folders = {fullfile(d, 'RAVEN'), fullfile(d, 'RAVEN_old')};
+            for i = 1:2
+                mkdir(folders{i});
+                fid = fopen(fullfile(folders{i}, 'ravenDuplicateTestFunction.m'), 'w');
+                fprintf(fid, 'function ravenDuplicateTestFunction()\nend\n');
+                fclose(fid);
+            end
+            oldPath = addpath(folders{:});
+            cleanup2 = onCleanup(@() path(oldPath));
+            evalc('status = checkFunctionUniqueness(folders{1});');
+            clear cleanup2
+            testCase.verifyFalse(status);
+        end
+
+        function checkFunctionUniquenessFindsSecondInstallation(testCase)
+            % The functions of another RAVEN version are spread over folders that
+            % each have only a small part of them.
+            d = tempname;
+            cleanup = onCleanup(@() rmdir(d, 's'));
+            ws = warning('off', 'all');
+            cleanup2 = onCleanup(@() warning(ws));
+            oldPath = path;
+            cleanup3 = onCleanup(@() path(oldPath));
+            for folder = {'manipulation','analysis','queries'}
+                mkdir(fullfile(d, folder{1}));
+                copyfile(fullfile(testCase.ravenRoot, 'src', folder{1}, '*.m'), fullfile(d, folder{1}));
+                addpath(fullfile(d, folder{1}), '-end');
+            end
+            testCase.verifyError(@() checkFunctionUniqueness(), ?MException);
+            clear cleanup3
+        end
+
+        function removeRavenFromPathRemovesAllFolders(testCase)
+            % A stub of savepath keeps the saved path of the user. The path of the
+            % session is restored before the checks.
+            d = tempname; mkdir(d);
+            cleanup = onCleanup(@() rmdir(d, 's'));
+            fid = fopen(fullfile(d, 'savepath.m'), 'w');
+            fprintf(fid, 'function savepath(varargin)\nend\n');
+            fclose(fid);
+            ws = warning('off', 'all');
+            oldPath = addpath(d);
+            cleanup2 = onCleanup(@() path(oldPath));
+            removeRavenFromPath();
+            folders = strsplit(path, pathsep);
+            path(oldPath);
+            warning(ws);
+            root = testCase.ravenRoot;
+            testCase.verifyFalse(any(strcmp(folders, root) | startsWith(folders, [root filesep])));
+            testCase.verifyTrue(any(strcmp(folders, d)));
+        end
     end
 end
