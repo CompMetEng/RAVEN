@@ -81,16 +81,25 @@ end
 
 %Another RAVEN installation is spread over many folders
 multiRaven=numel(unique(vertcat(cell(0,1),overlapFunctions{:})))>numel(ravenFunctions)/4;
-if ~isempty(overlapPath)
+otherRaven=struct('folder',{},'version',{});
+if isempty(altDirs)
+    otherRaven=findOtherRaven(ravenDir);
+end
+multiRaven=multiRaven || ~isempty(otherRaven);
+if ~isempty(overlapPath) || multiRaven
         if nargout > 0
             status = false;
         else
             fprintf('Fail\n')
         end
     if multiRaven==true && isempty(altDirs)
-        error(['Multiple RAVEN versions detected in MATLAB path. Remove all ',...
-               'RAVEN directories from the MATLAB path with removeRavenFromPath(), ',...
-               'or manually remove them. Afterwards, re-run checkRaven']);
+        found='';
+        if ~isempty(otherRaven)
+            found=[' Found: ' strjoin(strcat({otherRaven.folder},{' ('},{otherRaven.version},{')'}),', ') '.'];
+        end
+        error('RAVEN:multipleVersions',['Multiple RAVEN versions detected in MATLAB path.%s ',...
+               'Remove the other versions with removeRavenFromPath(folder), or uninstall them ',...
+               'in the Add-On Manager. Afterwards, restart MATLAB and re-run checkRaven'],found);
     else
         for i=1:numel(overlapPath)
             fprintf(['   Duplicate functions in ',regexprep(overlapPath{i},'(\\)','\\$1'),'\n']);

@@ -47,6 +47,10 @@
 * Download the SCIP interface on every platform in `setRavenSolver` (was: Windows only) (#42)
 * Change the feasibility tolerances of `optimizeProb` for Gurobi, GLPK, HiGHS and SCIP (was: 1e-9, none for SCIP) (#45)
 * New: `datasetMetrics` reports R2, mean relative error and fold error; `experimentDistance` returns them (#33)
+* New: `findOtherRaven` lists the other RAVEN installations on the MATLAB path, such as RAVEN 2, with their folder and version
+* Change `checkRaven`: it reports another RAVEN installation on the path with its version, its folder and the command that removes it (was: only an error at the end, without the folder)
+* Change `checkFunctionUniqueness`: the error for several RAVEN versions names their folders and versions and has the identifier `RAVEN:multipleVersions`
+* Add the argument `folder` to `removeRavenFromPath`: it removes only that installation from the path
 
 #### Models and gene rules
 
