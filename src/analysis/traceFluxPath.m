@@ -39,7 +39,7 @@ function [pathRxns, pathMets, cumFrac] = traceFluxPath(model, fluxes, fromRxn, t
 % carbonOnly : logical
 %     additionally require each intermediate metabolite to contain at least
 %     one carbon atom, inferred from model.metFormulas. Drops H+, H2O, Pi,
-%     O2, NH3, CO2 that are not already caught by the currency list. Ignored
+%     O2, NH3 that are not already caught by the currency list. Ignored
 %     with a warning when model.metFormulas is absent or empty
 %     (default false).
 % excludeMets : cell of char
@@ -85,6 +85,7 @@ traceMaterial = p.traceMaterial;
 carbonOnly    = p.carbonOnly;
 excludeMets   = p.excludeMets;
 if ischar(excludeMets), excludeMets = {excludeMets}; end
+fluxes        = fluxes(:);
 
 % ---- Build exclusion set ----
 if traceMaterial
@@ -175,12 +176,12 @@ while ~isempty(queue)
 
         % Reactions that net-consume this metabolite
         row  = full(model.S(m, :));
-        fVec = fluxes(:)';
+        fVec = fluxes';
         consumers = find(row .* fVec < -cutoff);
+        % the consumers that are already on the path take their share as well
+        totalCons = sum(abs(row(consumers) .* fVec(consumers)));
         consumers = consumers(~ismember(consumers, rpath));  % no revisiting
         if isempty(consumers), continue; end
-
-        totalCons = sum(abs(row(consumers) .* fVec(consumers)));
 
         for ci = 1:numel(consumers)
             nr      = consumers(ci);
@@ -340,7 +341,7 @@ function nC = countCarbon_(formula)
     if isempty(formula)
         nC = 0; return
     end
-    tok = regexp(char(formula), 'C(\d*)', 'tokens', 'once');
+    tok = regexp(char(formula), 'C(?![a-z])(\d*)', 'tokens', 'once'); % not Cl, Ca, Co, Cu
     if isempty(tok)
         nC = 0;
     elseif isempty(tok{1})
