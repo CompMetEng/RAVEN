@@ -5,8 +5,9 @@ function [genes,rxnGeneMat] = getGenesFromGrRules(grRules, varargin)
 % ----------
 % grRules : cell
 %     a cell array of model grRules, from which a list of genes is to be
-%     extracted. Boolean operators can be text ("and", "or") or symbolic
-%     ("&", "|"), with a space between operators and gene names or IDs.
+%     extracted. Boolean operators can be text ("and", "or", in any case) or
+%     symbolic ("&", "|"), with a space or a bracket between operators and
+%     gene names or IDs.
 %
 % Name-Value Arguments
 % --------------------
@@ -34,32 +35,21 @@ function [genes,rxnGeneMat] = getGenesFromGrRules(grRules, varargin)
 p=parseRAVENargs(varargin, {'originalGenes',[]});
 originalGenes=p.originalGenes;
 
-% check if the grRules use written or symbolic boolean operators
-if any(contains(grRules,{' & ',' | '}))
-    % fix some potential missing spaces between parentheses and &/|
-    grRules = regexprep(grRules,'\)&',') &');   % ")&"  ->  ") &"
-    grRules = regexprep(grRules,'&\(','& (');   % "&("  ->  "& ("
-    grRules = regexprep(grRules,'\)\|',') |');  % ")|"  ->  ") |"
-    grRules = regexprep(grRules,'\|\(','| (');  % "|("  ->  "| ("
-else
-    % fix some potential missing spaces between parentheses and AND/OR
-    grRules = regexprep(grRules,'\)and',') and');  % ")and" ->  ") and"
-    grRules = regexprep(grRules,'and\(','and (');  % "and(" ->  "and ("
-    grRules = regexprep(grRules,'\)or',') or');    % ")or"  ->  ") or"
-    grRules = regexprep(grRules,'or\(','or (');    % "or("  ->  "or ("
-    
-    % convert "and" to "&" and "or" to "|" (easier to work with symbols)
-    grRules = regexprep(grRules, ' or ', ' | ');
-    grRules = regexprep(grRules, ' and ', ' & ');
+% A gene is every word that is not an operator, as in parseGrRule. A genome-scale
+% model repeats many rules, so each distinct rule is read once.
+grRules=grRules(:);
+grRules(cellfun(@isempty,grRules))={''};
+[uniqueRules,~,ruleIndex]=unique(cellfun(@char,grRules,'UniformOutput',false));
+operators={'and','or','&','|','&&','||'};
+rxnGenes=cell(1,numel(uniqueRules));
+for i=1:numel(uniqueRules)
+    words=unique(regexp(uniqueRules{i},'[^\s()]+','match'));
+    rxnGenes{i}=reshape(words(~ismember(lower(words),operators)),1,[]);
 end
 
-% extract list of genes from each reaction
-rxnGenes = cellfun(@(r) regexprep(unique(strsplit(r,{' | ',' & '})),'[\(\) ]+',''),grRules,'UniformOutput',false);
-
 % construct new gene list
-nonEmpty = ~cellfun(@isempty,rxnGenes);
-genes = unique(transpose([rxnGenes{nonEmpty}]));
-genes(cellfun(@isempty,genes)) = [];
+allGenes = [cell(1,0),rxnGenes{:}];
+genes = unique(allGenes(:));
 
 if ~isempty(originalGenes)
     if ~isequal(sort(originalGenes), sort(genes))
@@ -69,10 +59,12 @@ if ~isempty(originalGenes)
     end
 end
 
-% construct new rxnGeneMat (if requested). Each column is made sparse
-% before horzcat, so the (genes x rxns) matrix is never materialised
-% densely for a genome-scale model.
+% construct new rxnGeneMat (if requested), first for the distinct rules
 if nargout > 1
-    rxnGeneCell = cellfun(@(rg) sparse(double(ismember(genes,rg))),rxnGenes,'UniformOutput',false);
-    rxnGeneMat = horzcat(rxnGeneCell{:})';
+    nGenes = cellfun(@numel,rxnGenes(:));
+    [~,geneIndex] = ismember(allGenes,genes);
+    rowIndex = repelem((1:numel(uniqueRules))',nGenes);
+    rxnGeneMat = sparse(rowIndex(:),geneIndex(:),1,numel(uniqueRules),numel(genes));
+    rxnGeneMat = rxnGeneMat(ruleIndex,:);
+end
 end
