@@ -9,6 +9,11 @@ function result = downloadRavenBinaries(items, varargin)
 % no bundle for the platform, folder not writable); it reports the reason in
 % the output and with the warning RAVEN:downloadRavenBinaries:item.
 %
+% RAVEN functions that need an item, such as importModel, call this function
+% with errorOnFailure, so a missing item is downloaded on first use. An item
+% is unpacked in a temporary folder and then moved to its place, so several
+% MATLAB processes can request it at the same time.
+%
 % Where the files go: into src/external of RAVEN, each item in its own
 % folder. If that folder cannot be written (for example a read-only
 % installation), the files go to a folder of the MATLAB preferences that
@@ -121,7 +126,9 @@ for i = 1:numel(items)
 end
 if errorOnFailure && any(~[result.ok])
     bad = result(~[result.ok]);
-    error('RAVEN:downloadRavenBinaries:failed', 'Could not provide %s: %s', bad(1).item, bad(1).message);
+    error('RAVEN:downloadRavenBinaries:failed', ['Could not provide %s: %s. Try again with downloadRavenBinaries(''%s''), or install ' ...
+        'RAVEN from the full package (RAVEN-<version>-full.zip) of the release, which holds all binaries.'], ...
+        bad(1).item, bad(1).message, bad(1).item);
 end
 end
 
@@ -168,10 +175,6 @@ end
 function r = provide(r, spec, plat, roots)
 % Make one item present: use it where it is, or download it into the first
 % writable root.
-if ~ismember(plat, spec.platforms)
-    r.message = sprintf('there is no %s build for this platform (%s)', r.item, describePlatform());
-    return
-end
 for k = 1:numel(roots)
     if isfile(fullfile(roots{k}, spec.sub, spec.sentinel))
         r.ok = true;
@@ -179,6 +182,10 @@ for k = 1:numel(roots)
         onPath(r.folder);
         return
     end
+end
+if ~ismember(plat, spec.platforms)
+    r.message = sprintf('there is no %s build for this platform (%s)', r.item, describePlatform());
+    return
 end
 root = '';
 for k = 1:numel(roots)
@@ -195,16 +202,42 @@ if k > 1
     fprintf('The RAVEN folder is not writable; %s goes to %s.\n', r.item, root);
 end
 dest = fullfile(root, spec.sub);
-zipPath = fetchToolboxAsset(root, spec.tag, spec.asset);
-cleanup = onCleanup(@() deleteIfFile(zipPath)); %#ok<NASGU>
-unzip(zipPath, dest);
-postProcess(dest, spec);
-if ~isfile(fullfile(dest, spec.sentinel))
+stage = tempname(root);
+mkdir(stage);
+cleanStage = onCleanup(@() rmdir(stage, 's')); %#ok<NASGU>
+zipPath = fullfile(root, spec.asset);
+if ~isfile(zipPath) % a ZIP that is already in the folder is used and deleted
+    zipPath = fetchToolboxAsset(stage, spec.tag, spec.asset);
+end
+cleanZip = onCleanup(@() deleteIfFile(zipPath)); %#ok<NASGU>
+unpacked = fullfile(stage, 'files');
+unzip(zipPath, unpacked);
+postProcess(unpacked, spec);
+if ~isfile(fullfile(unpacked, spec.sentinel))
     error('the bundle %s does not contain %s', spec.asset, spec.sentinel);
 end
+moveFiles(unpacked, dest, spec.sentinel);
 r.ok = true;
 r.folder = dest;
 onPath(dest);
+rehash
+end
+
+function moveFiles(source, dest, sentinel)
+% Move all files to dest, with the sentinel as the last one: another MATLAB
+% process that finds the sentinel also finds the other files.
+files = dir(fullfile(source, '**'));
+files = files(~[files.isdir]);
+files = fullfile({files.folder}, {files.name});
+isSentinel = strcmp(files, fullfile(source, sentinel));
+files = [files(~isSentinel) files(isSentinel)];
+for k = 1:numel(files)
+    target = fullfile(dest, extractAfter(files{k}, strlength(source) + 1));
+    if ~isfolder(fileparts(target))
+        mkdir(fileparts(target));
+    end
+    movefile(files{k}, target, 'f');
+end
 end
 
 function postProcess(dest, spec)

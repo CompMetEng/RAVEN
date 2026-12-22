@@ -4,7 +4,8 @@ function solver=getRavenSolver()
 % This is the solver that setRavenSolver selected in this session, or else the one that
 % it stored in the MATLAB preferences. When none is stored, Gurobi is used if it can
 % solve a problem, and otherwise HiGHS, whose MEX interface is downloaded if needed.
-% This default holds for the session and is not stored.
+% This default holds for the session and is not stored. The MEX interface of a stored
+% HiGHS, GLPK or SCIP is also downloaded if it is not on the MATLAB path.
 %
 % Returns
 % -------
@@ -23,7 +24,9 @@ global RAVENSOLVER;
 if isempty(RAVENSOLVER)
     if ispref('RAVEN','solver')
         stored = getpref('RAVEN','solver');
-        if ~solverInterfaceFound(stored)
+        if ~solverInterfaceFound(stored) && ismember(stored,{'highs','glpk','scip'})
+            setRavenSolver(stored,'persist',false);
+        elseif ~solverInterfaceFound(stored)
             error('RAVEN:badInput', ['The stored RAVEN solver ''%s'' cannot be used because its interface ' ...
                 'is not on the MATLAB path. Run checkRaven to test the solvers, or select another solver ' ...
                 'with setRavenSolver.'], stored);

@@ -12,7 +12,9 @@ function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)
 % toolbox-assets manifest (release manifest-v6) lists for it. A file whose
 % checksum differs is deleted and an error is raised. An asset that the
 % manifest does not list, or a manifest that cannot be read, gives a
-% warning and the file is kept unchecked.
+% warning and the file is kept unchecked. The download is written to a file
+% with a unique name and then renamed, so several MATLAB processes can fetch
+% the same asset at the same time.
 %
 % Parameters
 % ----------
@@ -36,14 +38,13 @@ if isfile(localPath)
     return;
 end
 url=['https://github.com/CompMetEng/toolbox-assets/releases/download/' releaseTag '/' assetName];
-partPath=[localPath '.part'];
+[~,suffix]=fileparts(tempname);
+partPath=[localPath '.' suffix '.part'];
+cleanup=onCleanup(@() deleteIfFile(partPath)); %#ok<NASGU>
 fprintf(['Downloading ' assetName '... ']);
 try
     websave(partPath,url);
 catch ME
-    if isfile(partPath)
-        delete(partPath);
-    end
     if strcmp(ME.identifier,'MATLAB:webservices:HTTP404StatusCodeError')
         error('Failed to download %s, the server returned a 404 error, try again later. If the problem persists please report it on the RAVEN GitHub Issues page: https://github.com/CompMetEng/RAVEN/issues',assetName)
     else
@@ -57,7 +58,6 @@ if isempty(expected)
 else
     actual=sha256File(partPath);
     if ~strcmpi(actual,expected)
-        delete(partPath);
         error('RAVEN:fetchToolboxAsset:checksum',['The download of %s is not the published ' ...
             'file (SHA-256 %s, expected %s) and was deleted. Try again; if it persists, ' ...
             'report it on the RAVEN GitHub Issues page: https://github.com/CompMetEng/RAVEN/issues'], ...
@@ -66,6 +66,12 @@ else
 end
 movefile(partPath,localPath);
 fprintf('COMPLETE\n');
+end
+
+function deleteIfFile(f)
+if isfile(f)
+    delete(f);
+end
 end
 
 function sha=manifestChecksum(url)

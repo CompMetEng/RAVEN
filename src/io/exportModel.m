@@ -34,7 +34,7 @@ function exportModel(model,varargin)
 p=parseRAVENargs(varargin, {'fileName',[]; 'neverPrefix',[]; 'supressWarnings',[]; 'sortIds',[]});
 fileName=p.fileName; neverPrefix=p.neverPrefix; supressWarnings=p.supressWarnings; sortIds=p.sortIds;
 if isempty(which('raven_sbml.TranslateSBML'))
-    error('RAVEN:missingBinary','The libSBML files are missing. Run checkRaven or downloadRavenBinaries(''libsbml'') to download them.');
+    downloadRavenBinaries('libsbml','errorOnFailure',true);
 end
 if isempty(fileName)
     [fileName, pathName] = uiputfile({'*.xml;*.sbml'}, 'Select file for model export',[model.id '.xml']);

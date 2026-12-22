@@ -41,7 +41,10 @@
 * Change the GLPK interface: it is downloaded with `downloadRavenBinaries` when `setRavenSolver('glpk')` or `optimizeProb` needs it, and is no longer shipped; `optimizeProb` uses HiGHS when no solver is stored (was: an error)
 * Add the option `persist` to `setRavenSolver`: `'persist', false` selects a solver for the current MATLAB session and leaves the stored preference unchanged
 * Fix `checkRaven` reporting the last solver that it tested as the stored solver, and let it test GLPK and SCIP only when their interfaces are present or the check is `'full'`
-* Make `optimizeProb` stop with a message that names `checkRaven` and `setRavenSolver` when the interface of the stored solver is not on the MATLAB path
+* Download libSBML in `importModel`, `exportModel` and `exportForGit` when it is not present (was: an error)
+* Download the interface of the stored solver (HiGHS, GLPK or SCIP) when it is not on the MATLAB path; for Gurobi, `optimizeProb` stops with a message that names `checkRaven` and `setRavenSolver`
+* Fix `getBlast`, `getDiamond` and `getKEGGModelForOrganism` not finding their executables when these were downloaded to another folder than `src/external`, for example with a read-only installation
+* Fix incomplete files when several MATLAB processes download the same binary at the same time
 * New: BLAST+, DIAMOND and HMMER for macOS on Intel in `downloadRavenBinaries` (BLAST+ requires macOS 14 or later)
 * Change `downloadRavenBinaries('full')`: it also downloads the KEGG data and, on Linux, the OpenMP polytope solver (items `'kegg'` and `'polytope-openmp'`)
 * Change the release workflow: it creates the release as a draft and attaches RAVEN-<tag>-full.zip (binaries of every platform and the KEGG data) and RAVEN-<tag>.mltbx (binaries of every platform); the release is published by hand afterwards
