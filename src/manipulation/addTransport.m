@@ -16,7 +16,7 @@ function [model, addedRxns]=addTransport(model,fromComp,toComps,varargin)
 %     the id of the compartment to transport from. Must match one entry of model.comps.
 % toComps : cell
 %     the ids of the compartments to transport to. Each must match an entry of
-%     model.comps.
+%     model.comps. fromComp itself is left out with a warning.
 %
 % Name-Value Arguments
 % --------------------
@@ -45,13 +45,17 @@ function [model, addedRxns]=addTransport(model,fromComp,toComps,varargin)
 %                          metNames, isRev, onlyToExisting, prefix);
 
 fromComp=char(fromComp);
-[I, fromID]=ismember(model.comps,fromComp);
-fromID=find(fromID);
-if sum(I)~=1
+fromID=find(strcmp(model.comps,fromComp));
+if ~isscalar(fromID)
     EM='fromComps must have exactly one match in model.comps';
     error('RAVEN:badInput', '%s', EM);
 end
 toComps=convertCharArray(toComps);
+isFrom=strcmp(toComps,fromComp);
+if any(isFrom)
+    warning('RAVEN:warning','fromComp "%s" is also in toComps. It is left out.',fromComp);
+    toComps(isFrom)=[];
+end
 [I, toIDs]=ismember(toComps,model.comps);
 if ~all(I)
     EM='All compartments in toComps must have a match in model.comps';
@@ -112,93 +116,48 @@ for i=1:numel(toComps)
         namesInComp=metNames; %All requested metabolites now exist
     end
     
-    %Construct the S matrix directly as sparse (indexed assignment on a
-    %sparse matrix still overwrites rather than summing on a repeated
-    %index, same as on a dense one): a dense (mets x newRxns) intermediate
-    %is wasted allocation for a genome-scale model.
-    nRxns=numel(fromMetsInComp);
-    newS=sparse(numel(model.mets),nRxns);
-    newS(sub2ind(size(newS),fromMetsInComp(:),(1:nRxns)'))=-1;
-    newS(sub2ind(size(newS),toMets(:),(1:nRxns)'))=1;
-
-    %Add the reactions
-    model.S=[model.S newS];
+    nRxns=numel(toMets);
+    nOldRxns=numel(model.rxns);
+    if nRxns==0
+        continue
+    end
+    lb=-inf;
+    ub=inf;
     if isfield(model,'annotation') && isfield(model.annotation,'defaultLB')
-        lb = model.annotation.defaultLB;
-        ub = model.annotation.defaultUB;
-    else
-        lb = -inf;
-        ub = inf;
+        lb=model.annotation.defaultLB;
     end
+    if isfield(model,'annotation') && isfield(model.annotation,'defaultUB')
+        ub=model.annotation.defaultUB;
+    end
+
+    rxnsToAdd=struct();
+    rxnsToAdd.rxns=generateNewIds(model,'rxns',prefix,nRxns);
+    rxnsToAdd.rxnNames=strcat(namesInComp(:), {' transport, '}, model.compNames(fromID), '-', model.compNames(toIDs(i)));
+    rxnsToAdd.lb=zeros(nRxns,1);
     if isRev==true
-        model.lb=[model.lb;ones(nRxns,1)*lb];
-        model.rev=[model.rev;ones(nRxns,1)];
-    else
-        model.lb=[model.lb;zeros(nRxns,1)];
-        model.rev=[model.rev;zeros(nRxns,1)];
+        rxnsToAdd.lb(:)=lb;
     end
-    model.ub=[model.ub;ones(nRxns,1)*ub];
-    model.c=[model.c;zeros(nRxns,1)];
-    
-    %Add annotation
-    filler=cell(nRxns,1);
-    filler(:)={''};
-    addedRxnsID=generateNewIds(model,'rxns',prefix,nRxns);
-    addedRxnsName=strcat(namesInComp, {' transport, '}, model.compNames(fromID), '-', model.compNames(toIDs(i)));
-    addedRxnsName=addedRxnsName(:); %Defensive: keep column orientation regardless of namesInComp's
-    model.rxns=[model.rxns;addedRxnsID];
-    model.rxnNames=[model.rxnNames;addedRxnsName];
-    
-    if isfield(model,'eccodes')
-        model.eccodes=[model.eccodes;filler];
-    end
+    rxnsToAdd.ub=repmat(ub,nRxns,1);
+    rxnsToAdd.rev=repmat(double(isRev==true),nRxns,1);
     if isfield(model,'subSystems')
-        isNested = any(cellfun(@(x) iscell(x), model.subSystems));
-        ssFiller = filler;
-        if isRev==1
-            ssFiller(:) = {['Transport between ' fromComp ' and ' toComps{i}]};
+        if isRev==true
+            subSystem=['Transport between ' fromComp ' and ' toComps{i}];
         else
-            ssFiller(:) = {['Transport from ' fromComp ' to ' toComps{i}]};
+            subSystem=['Transport from ' fromComp ' to ' toComps{i}];
         end
-        if isNested
-            ssFiller = cellfun(@(x) {x}, ssFiller, 'uni', 0);
-        end
-        model.subSystems=[model.subSystems;ssFiller];
+        rxnsToAdd.subSystems=repmat({subSystem},nRxns,1);
     end
-    if isfield(model,'grRules')
-        model.grRules=[model.grRules;filler];
-    end
-    if isfield(model,'rxnFrom')
-        model.rxnFrom=[model.rxnFrom;filler];
-    end
-    if isfield(model,'rxnMiriams')
-        model.rxnMiriams=[model.rxnMiriams;cell(nRxns,1)];
+    addedRxns=[addedRxns; rxnsToAdd.rxns]; %#ok<AGROW>
+
+    model=appendEntries(model,'rxn',rxnsToAdd);
+    newS=sparse([fromMetsInComp(:);toMets(:)],[1:nRxns 1:nRxns]',repelem([-1;1],nRxns),numel(model.mets),nRxns);
+    model.S=[model.S(:,1:nOldRxns) newS];
+    if isfield(model,'equations')
+        newRxns=nOldRxns+1:nOldRxns+nRxns;
+        model.equations(newRxns)=constructEquations(model,newRxns);
     end
     if isfield(model,'rxnComps')
-        model.rxnComps=[model.rxnComps;ones(nRxns,1)];
         fprintf('NOTE: The added transport reactions will be added to the first compartment\n');
     end
-    if isfield(model,'rxnGeneMat')
-        model.rxnGeneMat=[model.rxnGeneMat;sparse(nRxns,numel(model.genes))];
-    end
-    if isfield(model,'rxnNotes')
-        model.rxnNotes=[model.rxnNotes;filler];
-    end
-    if isfield(model,'rxnReferences')
-        model.rxnReferences=[model.rxnReferences;filler];
-    end
-    if isfield(model,'rxnConfidenceScores')
-        model.rxnConfidenceScores=[model.rxnConfidenceScores;NaN(nRxns,1)];
-    end
-    if isfield(model,'rxnDeltaG')
-        model.rxnDeltaG=[model.rxnDeltaG;NaN(nRxns,1)];
-    end
-    if isfield(model,'pwys')
-        model.pwys=[model.pwys;filler];
-    end
-    if isfield(model,'spontaneous')
-        model.spontaneous=[model.spontaneous;false(nRxns,1)];
-    end
-    addedRxns = [addedRxns; addedRxnsID];
 end
 end

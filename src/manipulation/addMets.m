@@ -25,19 +25,19 @@ function newModel=addMets(model,metsToAdd,varargin)
 %     - inchis : cell array with InChI strings (optional, default "")
 %     - metSmiles : cell array with SMILES strings (optional, default "")
 %     - metFormulas : cell array with the formulas (optional, default "")
-%     - metMiriams : cell array with MIRIAM structures (optional,
-%       default [])
+%     - metMiriams : cell array with MIRIAM structures, or one structure for
+%       all metabolites (optional, default [])
 %     - metCharges : metabolite charge (optional, default NaN)
 %     - metDeltaG : Gibbs free energy of formation at biochemical standard
 %       condition in kJ/mol (optional, default NaN)
-%     - metNotes : cell array with metabolite notes as strings (optional,
-%       default "")
+%     - metNotes : cell array with metabolite notes as strings, or one note
+%       for all metabolites (optional, default "")
 %
 % Name-Value Arguments
 % --------------------
 % copyInfo : logical
-%     true to copy the available annotation from the metabolite with the same name in
-%     another compartment of the model (default true).
+%     true to copy annotation that is not given in metsToAdd from the metabolite with
+%     the same name in another compartment of the model (default true).
 % prefix : char
 %     prefix of the generated metabolite ids when metsToAdd.mets is not specified. If ids
 %     with the prefix exist in the model, the numbering starts at the highest
@@ -84,45 +84,36 @@ if ~isfield(metsToAdd,'metNames')
 else
     metsToAdd.metNames=convertCharArray(metsToAdd.metNames);
 end
-if ~isfield(metsToAdd,'compartments')
-    EM='compartments is a required field in metsToAdd';
-    error('RAVEN:badInput', '%s', EM);
-else
-    metsToAdd.compartments=convertCharArray(metsToAdd.compartments);
-    %If only one compartment is given, assume it is for all metabolites
-    if numel(metsToAdd.compartments)==1 && numel(metsToAdd.mets)>1
-        temp=cell(numel(metsToAdd.mets),1);
-        temp(:)=metsToAdd.compartments;
-        metsToAdd.compartments=temp;
-    end
-end
-
-%Number of metabolites
 nMets=numel(metsToAdd.mets);
 nOldMets=numel(model.mets);
-filler=cell(nMets,1);
-filler(:)={''};
-largeFiller=cell(nOldMets,1);
-largeFiller(:)={''};
+if numel(metsToAdd.metNames)~=nMets
+    error('RAVEN:badInput','metsToAdd.metNames must have the same number of elements as metsToAdd.mets');
+end
+if ~isfield(metsToAdd,'compartments')
+    error('RAVEN:badInput','compartments is a required field in metsToAdd');
+end
+metsToAdd.compartments=convertCharArray(metsToAdd.compartments);
+%If only one compartment is given, assume it is for all metabolites
+if isscalar(metsToAdd.compartments)
+    metsToAdd.compartments=repmat(metsToAdd.compartments,nMets,1);
+elseif numel(metsToAdd.compartments)~=nMets
+    error('RAVEN:badInput','metsToAdd.compartments must have the same number of elements as metsToAdd.mets');
+end
 
 %Check that no metabolite ids are already present in the model
 I=ismember(metsToAdd.mets,model.mets);
 if any(I)
-    error('One or more elements in metsToAdd.mets are already present in model.mets: %s',...
+    error('RAVEN:badInput','One or more elements in metsToAdd.mets are already present in model.mets: %s',...
         strjoin(metsToAdd.mets(I),', '));
-else
-    newModel.mets=[newModel.mets;metsToAdd.mets(:)];
 end
 
 %Check that all the compartments could be found
-[I, compMap]=ismember(metsToAdd.compartments,model.comps);
+[I, metsToAdd.metComps]=ismember(metsToAdd.compartments,model.comps);
 if ~all(I)
-    EM='metsToAdd.compartments must match model.comps';
-    error('RAVEN:badInput', '%s', EM);
+    error('RAVEN:badInput','metsToAdd.compartments must match model.comps');
 end
 
-%Check that the metabolite names are not present in the same compartment.
-%Not the neatest way maybe..
+%Check that the metabolite names are not present in the same compartment
 t1=strcat(metsToAdd.metNames(:),'***',metsToAdd.compartments(:));
 t2=strcat(model.metNames,'***',model.comps(model.metComps));
 if any(ismember(t1,t2))
@@ -130,247 +121,59 @@ if any(ismember(t1,t2))
     error('RAVEN:badInput', '%s', EM);
 end
 
-%Some more checks and if they pass then add each field to the structure
-if numel(metsToAdd.metNames)~=nMets
-    EM='metsToAdd.metNames must have the same number of elements as metsToAdd.mets';
-    error('RAVEN:badInput', '%s', EM);
-else
-    newModel.metNames=[newModel.metNames;metsToAdd.metNames(:)];
+for f={'metCharges','metDeltaG'}
+    if isfield(metsToAdd,f{1}) && ~isnumeric(metsToAdd.(f{1}))
+        error('RAVEN:badInput','metsToAdd.%s must be of type "double"',f{1});
+    end
+end
+%One note or MIRIAM structure applies to all metabolites
+for f={'metNotes','metMiriams'}
+    if isfield(metsToAdd,f{1})
+        if ischar(metsToAdd.(f{1})) || (~iscell(metsToAdd.(f{1})) && isscalar(metsToAdd.(f{1})))
+            metsToAdd.(f{1})={metsToAdd.(f{1})};
+        end
+        if isscalar(metsToAdd.(f{1}))
+            metsToAdd.(f{1})=repmat(metsToAdd.(f{1}),nMets,1);
+        end
+    end
 end
 
-if numel(compMap)~=nMets
-    EM='metsToAdd.compartments must have the same number of elements as metsToAdd.mets';
-    error('RAVEN:badInput', '%s', EM);
-else
-    newModel.metComps=[newModel.metComps;compMap(:)];
+if isfield(metsToAdd,'b') && ~isfield(newModel,'b')
+    newModel.b=zeros(nOldMets,1);
 end
+newModel=appendEntries(newModel,'met',metsToAdd);
 
 if isfield(metsToAdd,'b')
     if size(metsToAdd.b,1)~=nMets
-        EM='metsToAdd.b must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    else
-        %Add empty field if it does not exist
-        if ~isfield(newModel,'b')
-            newModel.b=zeros(nOldMets,1);
-        end
-        
-        %If the original is only one vector
-        if size(metsToAdd.b,2)>size(newModel.b,2)
-            newModel.b=[newModel.b newModel.b];
-        end
-        %Add the new ones
-        newModel.b=[newModel.b;metsToAdd.b];
+        error('RAVEN:badInput','metsToAdd.b must have the same number of elements as metsToAdd.mets');
     end
-else
-    if isfield(newModel,'b')
-        %Add the default
-        newModel.b=[newModel.b;zeros(nMets,size(newModel.b,2))];
+    %A single column is both the lower and the upper bound
+    nColumns=max(size(newModel.b,2),size(metsToAdd.b,2));
+    if size(newModel.b,2)<nColumns
+        newModel.b=repmat(newModel.b,1,nColumns);
     end
+    if size(metsToAdd.b,2)<nColumns
+        metsToAdd.b=repmat(metsToAdd.b,1,nColumns);
+    end
+    newModel.b(nOldMets+1:end,:)=metsToAdd.b;
 end
-
-if isfield(metsToAdd,'unconstrained')
-    if numel(metsToAdd.unconstrained)~=nMets
-        EM='metsToAdd.unconstrained must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    else
-        %Add empty field if it does not exist
-        if ~isfield(newModel,'unconstrained')
-            newModel.unconstrained=zeros(nOldMets,1);
-        end
-        
-        %Add the new ones
-        newModel.unconstrained=[newModel.unconstrained;metsToAdd.unconstrained(:)];
-    end
-else
-    if isfield(newModel,'unconstrained')
-        %Add the default
-        newModel.unconstrained=[newModel.unconstrained;zeros(nMets,1)];
-    end
-end
-
-if isfield(metsToAdd,'inchis')
-    metsToAdd.inchis=convertCharArray(metsToAdd.inchis);
-    if numel(metsToAdd.inchis)~=nMets
-        EM='metsToAdd.inchis must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    %Add empty field if it does not exist
-    if ~isfield(newModel,'inchis')
-        newModel.inchis=largeFiller;
-    end
-    newModel.inchis=[newModel.inchis;metsToAdd.inchis(:)];
-else
-    %Add empty strings if the structure is in the model
-    if isfield(newModel,'inchis')
-        newModel.inchis=[newModel.inchis;filler];
-    end
-end
-
-
-if isfield(metsToAdd,'metSmiles')
-    metsToAdd.metSmiles=convertCharArray(metsToAdd.metSmiles);
-    if numel(metsToAdd.metSmiles)~=nMets
-        EM='metsToAdd.metSmiles must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    %Add empty field if it does not exist
-    if ~isfield(newModel,'metSmiles')
-        newModel.metSmiles=largeFiller;
-    end
-    newModel.metSmiles=[newModel.metSmiles;metsToAdd.metSmiles(:)];
-else
-    %Add empty strings if the structure is in the model
-    if isfield(newModel,'metSmiles')
-        newModel.metSmiles=[newModel.metSmiles;filler];
-    end
-end
-
-if isfield(metsToAdd,'metFormulas')
-    metsToAdd.metFormulas=convertCharArray(metsToAdd.metFormulas);
-    if numel(metsToAdd.metFormulas)~=nMets
-        EM='metsToAdd.metFormulas must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    %Add empty field if it does not exist
-    if ~isfield(newModel,'metFormulas')
-        newModel.metFormulas=largeFiller;
-    end
-    newModel.metFormulas=[newModel.metFormulas;metsToAdd.metFormulas(:)];
-else
-    %Add default
-    if isfield(newModel,'metFormulas')
-        newModel.metFormulas=[newModel.metFormulas;filler];
-    end
-end
-
-if isfield(metsToAdd,'metCharges')
-    if numel(metsToAdd.metCharges)~=nMets
-        EM='metsToAdd.metCharges must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    if ~isnumeric(metsToAdd.metCharges)
-        EM='metsToAdd.metCharges must be of type "double"';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    if ~isfield(newModel,'metCharges')
-        newModel.metCharges=NaN(numel(largeFiller),1);
-    end
-    newModel.metCharges=[newModel.metCharges;metsToAdd.metCharges(:)];
-else
-    %Add default
-    if isfield(newModel,'metCharges')
-        newModel.metCharges=[newModel.metCharges;NaN(numel(filler),1)];
-    end
-end
-
-if isfield(metsToAdd,'metDeltaG')
-    if numel(metsToAdd.metDeltaG)~=nMets
-        EM='metsToAdd.metDeltaG must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    if ~isnumeric(metsToAdd.metDeltaG)
-        EM='metsToAdd.metDeltaG must be of type "double"';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    if ~isfield(newModel,'metDeltaG')
-        newModel.metDeltaG=NaN(numel(largeFiller),1);
-    end
-    newModel.metDeltaG=[newModel.metDeltaG;metsToAdd.metDeltaG(:)];
-else
-    %Add default
-    if isfield(newModel,'metDeltaG')
-        newModel.metDeltaG=[newModel.metDeltaG;NaN(numel(filler),1)];
-    end
-end
-
-
-if isfield(metsToAdd,'metNotes')
-    metsToAdd.metNotes=convertCharArray(metsToAdd.metNotes);
-    if numel(metsToAdd.metNotes)==1 && numel(metsToAdd.mets)>1
-        temp=cell(numel(metsToAdd.mets),1);
-        temp(:)=metsToAdd.metNotes;
-        metsToAdd.metNotes=temp;
-    end
-    if numel(metsToAdd.metNotes)~=nMets
-        EM='metsToAdd.metNotes must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    %Add empty field if it does not exist
-    if ~isfield(newModel,'metNotes')
-        newModel.metNotes=largeFiller;
-    end
-    newModel.metNotes=[newModel.metNotes;metsToAdd.metNotes(:)];
-else
-    %Add empty strings if the structure is in the model
-    if isfield(newModel,'metNotes')
-        newModel.metNotes=[newModel.metNotes;filler];
-    end
-end
-
-%Do not check the type of metMiriams
-if isfield(metsToAdd,'metMiriams')
-    if numel(metsToAdd.metMiriams)==1 && numel(metsToAdd.mets)>1
-        temp=cell(numel(metsToAdd.mets),1);
-        temp(:)={metsToAdd.metMiriams};
-        metsToAdd.metMiriams=temp;
-    end
-    if numel(metsToAdd.metMiriams)~=nMets
-        EM='metsToAdd.metMiriams must have the same number of elements as metsToAdd.mets';
-        error('RAVEN:badInput', '%s', EM);
-    end
-    %Add empty field if it does not exist
-    if ~isfield(newModel,'metMiriams')
-        newModel.metMiriams=cell(nOldMets,1);
-    end
-    newModel.metMiriams=[newModel.metMiriams;metsToAdd.metMiriams(:)];
-else
-    if isfield(newModel,'metMiriams')
-        newModel.metMiriams=[newModel.metMiriams;cell(nMets,1)];
-    end
-end
-
-if isfield(newModel,'metFrom')
-    newModel.metFrom=[newModel.metFrom;filler];
-end
-
-%Expand the S matrix
-newModel.S=[newModel.S;sparse(nMets,size(newModel.S,2))];
 
 if copyInfo==true
-    [I, J]=ismember(metsToAdd.metNames,model.metNames);
-    J=J(I);
-    %I is the indexes of the new metabolites for which a metabolite with
-    %the same name exists
-    I=find(I)+nOldMets;
-    %Go through each of the added mets and copy annotation if it does not
-    %exist
-    for i=1:numel(I)
-        if isfield(newModel,'inchis')
-            if isempty(newModel.inchis{I(i)})
-                newModel.inchis(I(i))=newModel.inchis(J(i));
-            end
+    %Fill what is missing for the new metabolites from an existing one with
+    %the same name
+    [hasTwin, twin]=ismember(metsToAdd.metNames(:),model.metNames);
+    new=nOldMets+find(hasTwin);
+    twin=twin(hasTwin);
+    for f={'inchis','metSmiles','metFormulas','metMiriams'}
+        if isfield(newModel,f{1})
+            isMissing=cellfun(@isempty,newModel.(f{1})(new));
+            newModel.(f{1})(new(isMissing))=newModel.(f{1})(twin(isMissing));
         end
-        if isfield(newModel,'metSmiles')
-            if isempty(newModel.metSmiles{I(i)})
-                newModel.metSmiles(I(i))=newModel.metSmiles(J(i));
-            end
-        end        
-        if isfield(newModel,'metFormulas')
-            if isempty(newModel.metFormulas{I(i)})
-                newModel.metFormulas(I(i))=newModel.metFormulas(J(i));
-            end
-        end
-        if isfield(newModel,'metMiriams')
-            if isempty(newModel.metMiriams{I(i)})
-                newModel.metMiriams(I(i))=newModel.metMiriams(J(i));
-            end
-        end
-        if isfield(newModel,'metCharges')
-            newModel.metCharges(I(i))=newModel.metCharges(J(i));
-        end
-        if isfield(newModel,'metDeltaG')
-            newModel.metDeltaG(I(i))=newModel.metDeltaG(J(i));
+    end
+    for f={'metCharges','metDeltaG'}
+        if isfield(newModel,f{1})
+            isMissing=isnan(newModel.(f{1})(new));
+            newModel.(f{1})(new(isMissing))=newModel.(f{1})(twin(isMissing));
         end
     end
 end
