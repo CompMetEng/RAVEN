@@ -2,8 +2,10 @@ function [irrevModel,matchRev,rev2irrev,irrev2rev]=convertToIrrev(model,varargin
 % convertToIrrev  Convert a model to irreversible form.
 %
 % Reversible reactions are split into one forward and one reverse
-% reaction. The reverse reactions are named 'rxnID_REV'. A warning is
-% shown if some reaction ids already end with '_REV'.
+% reaction. A reaction is reversible if model.rev is set or if its lower
+% bound is negative. The reverse reactions are named 'rxnID_REV', and their
+% objective coefficients have the opposite sign. A warning is shown if the
+% model already has a reaction with such an id.
 %
 % Parameters
 % ----------
@@ -22,7 +24,8 @@ function [irrevModel,matchRev,rev2irrev,irrev2rev]=convertToIrrev(model,varargin
 %     a model structure where reversible reactions have been split into
 %     one forward and one reverse reaction.
 % matchRev : double
-%     matching forward reaction to its backward reaction.
+%     index of the reverse copy for each reaction that was split, and 0 for all
+%     other reactions of irrevModel.
 % rev2irrev : cell
 %     forward and backward reactions for reversible reactions.
 % irrev2rev : double
@@ -43,85 +46,44 @@ end
 
 irrevModel=model;
 
-revIndexesBool=model.rev~=0 & I;
+%A reaction that can run backwards is split also if model.rev says that it is
+%irreversible, since the bounds decide what a solver does with it
+revIndexesBool=(model.rev(:)~=0 | model.lb(:)<0) & I;
 revIndexes=find(revIndexesBool);
 numOrigRxns=numel(model.rxns);
 numRevRxns=numel(revIndexes);
 
-if any(revIndexesBool)
-    irrevModel.S=[model.S,model.S(:,revIndexes)*-1];
-    irrevModel.rev(revIndexes)=0;
-    irrevModel.rev=[irrevModel.rev;zeros(numRevRxns,1)];
+if numRevRxns>0
+    irrevModel=extendModelFields(irrevModel,'rxn',revIndexes);
+    newRxns=numOrigRxns+(1:numRevRxns)';
+    irrevModel.S(:,newRxns)=-irrevModel.S(:,newRxns);
+    irrevModel.rev([revIndexes;newRxns])=0;
     
-    %Get the limits for all normal and reversible rxns
-    ubNormal=irrevModel.ub;
-    ubNormal(revIndexes(ubNormal(revIndexes)<0))=0;
-    lbNormal=irrevModel.lb;
-    lbNormal(revIndexes(lbNormal(revIndexes)<0))=0;
-    ubRev=irrevModel.lb(revIndexes)*-1;
-    ubRev(ubRev<0)=0;
-    lbRev=irrevModel.ub(revIndexes)*-1;
-    lbRev(lbRev<0)=0;
-    irrevModel.ub=[ubNormal;ubRev];
-    irrevModel.lb=[lbNormal;lbRev];
+    %The forward copy takes the positive part of the flux range and the
+    %reverse copy the negative part
+    irrevModel.lb(revIndexes)=max(model.lb(revIndexes),0);
+    irrevModel.ub(revIndexes)=max(model.ub(revIndexes),0);
+    irrevModel.lb(newRxns)=max(-model.ub(revIndexes),0);
+    irrevModel.ub(newRxns)=max(-model.lb(revIndexes),0);
     
-    %The objective coefficents should be zero for the backwards reversible
-    %reactions unless they were negative in the original. In that case they
-    %should be positive for the backwards reversible and deleted from the
-    %original
-    irrevC=zeros(numRevRxns,1);
+    %Opposite objective coefficients, so that the objective is that of the net
+    %flux. With a zero for the reverse copy, the two copies could cycle and
+    %the optimum would be the bound of the forward copy
+    irrevModel.c(newRxns)=-model.c(revIndexes);
     
-    if any(irrevModel.c(revIndexes)<0)
-        originalC=irrevModel.c(revIndexes);
-        irrevC(irrevModel.c(revIndexes)<0)=originalC(originalC<0)*-1;
-        irrevModel.c(irrevModel.c<0 & revIndexesBool)=0;
+    irrevModel.rxns(newRxns)=strcat(model.rxns(revIndexes),'_REV');
+    duplicated=ismember(irrevModel.rxns(newRxns),model.rxns);
+    if any(duplicated)
+        warning('RAVEN:warning','%s',ravenList('The model already has reactions with the ids of these reverse reactions:',irrevModel.rxns(newRxns(duplicated))));
     end
-    irrevModel.c=[irrevModel.c;irrevC];
-    
-    irrevModel.rxns=[irrevModel.rxns;strcat(irrevModel.rxns(revIndexes),'_REV')];
-    irrevModel.rxnNames=[irrevModel.rxnNames;strcat(irrevModel.rxnNames(revIndexes),' (reversible)')];
-    
-    if isfield(irrevModel,'grRules')
-        irrevModel.grRules=[irrevModel.grRules;irrevModel.grRules(revIndexes,:)];
+    if isfield(model,'rxnNames')
+        irrevModel.rxnNames(newRxns)=strcat(model.rxnNames(revIndexes),{' (reversible)'});
     end
-    if isfield(irrevModel,'rxnMiriams')
-        irrevModel.rxnMiriams=[irrevModel.rxnMiriams;irrevModel.rxnMiriams(revIndexes,:)];
+    if isfield(model,'rxnDeltaG')
+        irrevModel.rxnDeltaG(newRxns)=-model.rxnDeltaG(revIndexes); % Invert dG for reversed rxns
     end
-    if isfield(irrevModel,'rxnGeneMat')
-        irrevModel.rxnGeneMat=[irrevModel.rxnGeneMat;irrevModel.rxnGeneMat(revIndexes,:)];
-    end
-    if isfield(irrevModel,'subSystems')
-        irrevModel.subSystems=[irrevModel.subSystems;irrevModel.subSystems(revIndexes)];
-    end
-    if isfield(irrevModel,'eccodes')
-        irrevModel.eccodes=[irrevModel.eccodes;irrevModel.eccodes(revIndexes)];
-    end
-    if isfield(irrevModel,'rxnComps')
-        irrevModel.rxnComps=[irrevModel.rxnComps;irrevModel.rxnComps(revIndexes)];
-    end
-    if isfield(irrevModel,'rxnFrom')
-        irrevModel.rxnFrom=[irrevModel.rxnFrom;irrevModel.rxnFrom(revIndexes)];
-    end
-    if isfield(irrevModel,'rxnScores')
-        irrevModel.rxnScores=[irrevModel.rxnScores;irrevModel.rxnScores(revIndexes)];
-    end
-    if isfield(irrevModel,'rxnNotes')
-        irrevModel.rxnNotes=[irrevModel.rxnNotes;irrevModel.rxnNotes(revIndexes)];
-    end
-    if isfield(irrevModel,'rxnConfidenceScores')
-        irrevModel.rxnConfidenceScores=[irrevModel.rxnConfidenceScores;irrevModel.rxnConfidenceScores(revIndexes)];
-    end
-    if isfield(irrevModel,'rxnDeltaG')
-        irrevModel.rxnDeltaG=[irrevModel.rxnDeltaG;-irrevModel.rxnDeltaG(revIndexes)]; % Invert dG for reversed rxns
-    end
-    if isfield(irrevModel,'rxnReferences')
-        irrevModel.rxnReferences=[irrevModel.rxnReferences;irrevModel.rxnReferences(revIndexes)];
-    end
-    if isfield(irrevModel,'pwys')
-        irrevModel.pwys=[irrevModel.pwys;irrevModel.pwys(revIndexes)];
-    end
-    if isfield(irrevModel,'spontaneous')
-        irrevModel.spontaneous=[irrevModel.spontaneous;irrevModel.spontaneous(revIndexes)];
+    if isfield(model,'equations')
+        irrevModel.equations(newRxns)=constructEquations(irrevModel,newRxns);
     end
 end
     % Additional output
