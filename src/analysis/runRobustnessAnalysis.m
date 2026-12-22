@@ -29,8 +29,8 @@ function [controlFlux, objFlux] = runRobustnessAnalysis(model, controlRxn, varar
 %     flux values of the reaction of interest, ranging from its minimum to
 %     its maximum value.
 % objFlux : double
-%     optimal values of objective reaction at each control reaction flux
-%     value.
+%     optimal objective value at each control reaction flux value. NaN where
+%     the problem has no solution.
 %
 % Examples
 % --------
@@ -72,8 +72,15 @@ PB = progressReport(length(controlFlux),'Running robustness analysis');
 for i=1:length(controlFlux)
     modelControlled = setParam(baseModel,'eq',controlRxnIdx,controlFlux(i));
     solControlled = solveLP(modelControlled);
-    objFlux(i) = solControlled.x(logical(modelControlled.c));
-    redCost(i) = solControlled.rCost(controlRxnIdx);
+    if isempty(solControlled.f)
+        objFlux(i) = NaN;
+        redCost(i) = NaN;
+    else
+        objFlux(i) = solControlled.f;
+        if plotRedCost
+            redCost(i) = solControlled.rCost(controlRxnIdx);
+        end
+    end
     count(PB);
 end
 
