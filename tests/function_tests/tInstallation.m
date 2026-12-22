@@ -158,5 +158,23 @@ classdef tInstallation < RavenTestCase
             testCase.verifyFalse(any(strcmp(folders, root) | startsWith(folders, [root filesep])));
             testCase.verifyTrue(any(strcmp(folders, d)));
         end
+
+        function addRavenToUserPathKeepsOtherLines(testCase)
+            folder = tempname; mkdir(folder);
+            stubs = tempname; mkdir(stubs);
+            testCase.addTeardown(@() rmdir(folder, 's'));
+            testCase.addTeardown(@() rmdir(stubs, 's'));
+            fid = fopen(fullfile(stubs, 'userpath.m'), 'w');
+            fprintf(fid, 'function p=userpath(varargin)\np=''%s'';\nend\n', folder);
+            fclose(fid);
+            startupFile = fullfile(folder, 'startup.m');
+            fid = fopen(startupFile, 'w'); fprintf(fid, 'x = 1;\n'); fclose(fid);
+            addpath(stubs); testCase.addTeardown(@() rmpath(stubs));
+            addRavenToUserPath();
+            addRavenToUserPath();
+            content = fileread(startupFile);
+            testCase.verifySubstring(content, 'x = 1;');
+            testCase.verifyEqual(count(content, '% RAVEN path'), 1);
+        end
     end
 end

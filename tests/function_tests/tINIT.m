@@ -1211,6 +1211,42 @@ classdef tINIT < RavenTestCase
             testCase.verifyEqual(hpa.reliabilities, {'Supportive';'Uncertain'});
             testCase.verifyEqual(hpa.levels(full(hpa.gene2Level)), {'High';'Low'});
         end
+
+        function ftINITRemovesIsolatedLoopWithNegativeScore(testCase)
+            % L1 and L2 convert p and q of no other reaction into each other.
+            testCase.assumeMILPSolver();
+            r = struct();
+            r.rxns = {'L1';'L2'};
+            r.equations = {'p[c] => q[c]';'q[c] => p[c]'};
+            r.grRules = {'GL1';'GL2'};
+            [~, testModel] = evalc('addRxns(getTstModel(), r, 3, [], true, true);');
+            evalc('prepData = prepINITModel(testModel, {}, {}, false, {}, ''s'');');
+            testCase.assertFalse(any(ismember(r.rxns, prepData.minModel.rxns)));
+            for score = [-5 5]
+                arrayData = singleTissueData(testModel.genes, [getTstModelRxnScores(); score; score]); %#ok<NASGU>
+                evalc('res = ftINIT(prepData, ''a'', [], [], ''transcrData'', arrayData, ''removeGenes'', false);');
+                testCase.verifyEqual(all(ismember(r.rxns, res.rxns)), score > 0);
+            end
+        end
+
+        function ftINITKeepsReactionsOfAClosedNutrient(testCase)
+            % The uptake of n is closed in the template. The score of RN decides
+            % whether RN stays, and the uptake stays closed.
+            testCase.assumeMILPSolver();
+            r = struct();
+            r.rxns = {'EXN';'RN';'EXM'};
+            r.equations = {'=> n[c]';'n[c] => m[c]';'m[c] =>'};
+            r.grRules = {'';'GN';''};
+            r.lb = [0;0;0]; r.ub = [0;1000;1000];
+            [~, testModel] = evalc('addRxns(getTstModel(), r, 3, [], true, true);');
+            evalc('prepData = prepINITModel(testModel, {}, {}, false, {}, ''s'');');
+            for score = [-5 5]
+                arrayData = singleTissueData(testModel.genes, [getTstModelRxnScores(); score]); %#ok<NASGU>
+                evalc('res = ftINIT(prepData, ''a'', [], [], ''transcrData'', arrayData, ''removeGenes'', false);');
+                testCase.verifyEqual(ismember('RN', res.rxns), score > 0);
+                testCase.verifyEqual(res.ub(strcmp(res.rxns, 'EXN')), zeros(nnz(strcmp(res.rxns, 'EXN')), 1));
+            end
+        end
     end
 end
 
