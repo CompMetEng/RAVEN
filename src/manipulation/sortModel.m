@@ -13,8 +13,8 @@ function model=sortModel(model,varargin)
 % Name-Value Arguments
 % --------------------
 % sortReversible : logical
-%     orient each reversible reaction by changing the sign of its
-%     stoichiometric coefficients. The metabolite that is first in
+%     orient each reversible reaction with reverseRxns, which also turns the
+%     bounds and the objective coefficient. The metabolite that is first in
 %     lexicographical order (metabolite name followed by compartment ID)
 %     becomes a reactant. Not applied when sortReactionOrder is true
 %     (default false).
@@ -25,7 +25,8 @@ function model=sortModel(model,varargin)
 %     reorder the reactions within each subsystem, such that reactions
 %     consuming a metabolite come after reactions producing it. The order is
 %     found by a random local search that also changes the direction of
-%     reversible reactions to match production and consumption direction.
+%     reversible reactions (with reverseRxns) to match production and
+%     consumption direction.
 %     Requires the subSystems field. Subsystems with fewer than 2 or more
 %     than 250 reactions are not reordered (default false).
 % seed : double
@@ -59,19 +60,12 @@ end
 if sortReversible==true && sortReactionOrder==false
     revIndexes=find(model.rev);
 
-    for i=1:numel(revIndexes)
-        %Create a cell array with all the metabolite names
-        mets=find(model.S(:,revIndexes(i)));
-        metNames=strcat(model.metNames(mets),model.comps(model.metComps(mets)));
-        
-        if iscellstr(metNames)
-            [~, indexes]=sort(metNames);
-            
-            if model.S(mets(indexes(1)),revIndexes(i))>0
-                model.S(:,revIndexes(i))=model.S(:,revIndexes(i))*-1;
-            end
-        end
-    end
+    %Rank the metabolites by name and compartment. The first metabolite of each
+    %reaction is then its first non-zero coefficient in the ranked S matrix
+    [~, metOrder]=sort(strcat(model.metNames(:),reshape(model.comps(model.metComps),[],1)));
+    [~, rxnIdx, coeffs]=find(model.S(metOrder,revIndexes));
+    [firstRxn, firstEntry]=unique(rxnIdx(:),'first');
+    model=reverseRxns(model,model.rxns(revIndexes(firstRxn(coeffs(firstEntry)>0))));
 end
 
 if sortReactionOrder==true
@@ -86,10 +80,10 @@ if sortReactionOrder==true
         if ~iscell(model.subSystems{i})
             model.subSystems{i} = {model.subSystems{i}};
         end    
-        subsystemsConcatenated{i,1}=strjoin(model.subSystems{i,1},';');
+        subsystemsConcatenated{i,1}=strjoin(model.subSystems{i,1}(:)',';');
         if ~isempty(model.subSystems{i,1})
             for j=1:numel(model.subSystems{i,1})
-                subsystemsUnique{numel(subsystemsUnique)+1,1}=model.subSystems{i,1}{1,j};
+                subsystemsUnique{numel(subsystemsUnique)+1,1}=model.subSystems{i,1}{j};
             end
         end
     end
@@ -157,7 +151,7 @@ if sortReactionOrder==true
 
                 %With a 50% chance, also switch the reversibility of one of
                 %the reactions
-                if rand()>0.5 && numel(rev)>1
+                if rand()>0.5 && ~isempty(rev)
                     n=randperm(numel(rev),1);
                     rev(n)=rev(n)*-1;
                 end
@@ -200,14 +194,11 @@ if sortReactionOrder==true
         end
         
         %Update the model for this subsystem
-        for j=1:numel(oldRev)
-            if oldRev(j)==-1
-                model.S(:,revRxns(j))=model.S(:,revRxns(j)).*-1;
-            end
-        end
+        model=reverseRxns(model,model.rxns(revRxns(oldRev==-1)));
         order=1:numel(model.rxns);
         order(rxns)=rxns(rxnOrder);
         model=permuteModel(model, order, 'rxns');
+        subsystemsConcatenated=subsystemsConcatenated(order);
     end
 end
 end

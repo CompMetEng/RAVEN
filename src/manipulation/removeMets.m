@@ -23,7 +23,9 @@ function reducedModel=removeMets(model,metsToRemove,varargin)
 %     remove genes that no remaining reaction uses. Takes effect only when
 %     removeUnusedRxns is true (default false).
 % removeUnusedComps : logical
-%     remove compartments that contain no metabolite (default false).
+%     remove compartments that contain no metabolite. Reactions and genes that are
+%     assigned to a removed compartment (rxnComps, geneComps) are assigned to the
+%     first compartment (default false).
 %
 % Returns
 % -------
@@ -62,44 +64,16 @@ end
 
 %Remove metabolites
 if ~isempty(indexesToDelete)
-    reducedModel.mets(indexesToDelete)=[];
+    reg=ravenModelFields();
+    for f={reg(strcmp({reg.type},'met')).name}
+        if isfield(reducedModel,f{1})
+            reducedModel.(f{1})(indexesToDelete)=[];
+        end
+    end
     reducedModel.S(indexesToDelete,:)=[];
     if isfield(reducedModel,'b')
         reducedModel.b(indexesToDelete,:)=[];
     end
-    if isfield(reducedModel,'metNames')
-        reducedModel.metNames(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metComps')
-        reducedModel.metComps(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'inchis')
-        reducedModel.inchis(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metSmiles')
-        reducedModel.metSmiles(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metFormulas')
-        reducedModel.metFormulas(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metMiriams')
-        reducedModel.metMiriams(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'unconstrained')
-        reducedModel.unconstrained(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metFrom')
-        reducedModel.metFrom(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metCharges')
-        reducedModel.metCharges(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metDeltaG')
-        reducedModel.metDeltaG(indexesToDelete)=[];
-    end
-    if isfield(reducedModel,'metNotes')
-        reducedModel.metNotes(indexesToDelete)=[];
-    end    
 end
 
 %Remove unused reactions
@@ -113,19 +87,26 @@ end
 
 %Remove unused compartments
 if removeUnusedComps==true
-    oldComps=reducedModel.comps;
-    I=ismember(1:numel(oldComps),reducedModel.metComps);
-    if ~all(I)
-        reducedModel.comps(~I)=[];
-        reducedModel.compNames(~I)=[];
-        if isfield(reducedModel,'compOutside')
-            reducedModel.compOutside(~I)=[];
+    isUsed=ismember((1:numel(reducedModel.comps))',reducedModel.metComps);
+    reg=ravenModelFields();
+    for f={reg(strcmp({reg.type},'comp')).name}
+        if isfield(reducedModel,f{1})
+            reducedModel.(f{1})=reducedModel.(f{1})(isUsed);
         end
-        if isfield(reducedModel,'compMiriams')
-            reducedModel.compMiriams(~I)=[];
+    end
+    %Reactions and genes of a removed compartment go to the first one
+    newIndex=cumsum(isUsed);
+    newIndex(~isUsed)=1;
+    for f={'metComps','rxnComps','geneComps'}
+        if isfield(reducedModel,f{1})
+            values=reducedModel.(f{1});
+            isIndex=values>=1 & values<=numel(newIndex);
+            values(isIndex)=newIndex(values(isIndex));
+            reducedModel.(f{1})=values;
         end
-        [~, J]=ismember(oldComps(reducedModel.metComps),reducedModel.comps);
-        reducedModel.metComps=J;
+    end
+    if isfield(reducedModel,'compOutside')
+        reducedModel.compOutside(~ismember(reducedModel.compOutside,reducedModel.comps))={''};
     end
 end
 end

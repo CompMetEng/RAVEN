@@ -2,7 +2,9 @@ function model=addRxnsGenesMets(model,sourceModel,rxns,varargin)
 % addRxnsGenesMets  Copy reactions from a source model into another model.
 %
 % Copies reactions from a source model to a draft model, together with their new
-% metabolites and genes. Reactions that are already in the draft model are skipped.
+% metabolites and genes and the annotation of all of these (the fields that the
+% source model has). Reactions that are already in the draft
+% model are skipped.
 %
 % The draft model and the source model must follow the same metabolite and compartment
 % naming convention, because metabolites are matched only by metaboliteName[compartment].
@@ -26,8 +28,9 @@ function model=addRxnsGenesMets(model,sourceModel,rxns,varargin)
 %     - false : no genes are annotated to the new reactions
 %     - true : grRules are copied from the sourceModel and new genes are
 %       added when required
-%     - string or cell array : the grRules of the new reactions, as a string or a
-%       cell array, and new genes are added when required
+%     - string or cell array : the grRules of the new reactions, as one string for all
+%       reactions or a cell array with one rule per reaction in rxns, and new genes are
+%       added when required
 % rxnNote : cell or char
 %     strings that explain why the reactions were copied, stored in rxnNotes of the new
 %     reactions. A string applies the same note to every new reaction
@@ -55,30 +58,41 @@ function model=addRxnsGenesMets(model,sourceModel,rxns,varargin)
 %                                 rxnNote, confidence);
 
 p=parseRAVENargs(varargin, {'addGene',false; 'rxnNote',[]; 'confidence',0});
-confidence=p.confidence;
-rxns=convertCharArray(rxns);
+if ~isnumeric(p.confidence)
+    error('RAVEN:badInput','confidence score must be numeric');
+end
+rxns=reshape(convertCharArray(rxns),[],1);
 if isempty(p.rxnNote)
     rxnNote={'Added via addRxnsGenesMets()'};
 else
     rxnNote=convertCharArray(p.rxnNote);
 end
-if numel(rxnNote)==1 && numel(rxns)>1
-    rxnNoteArray=cell(1,numel(rxns));
-    rxnNoteArray(:)=rxnNote;
-    rxnNote=rxnNoteArray;
+if isscalar(rxnNote)
+    rxnNote=repmat(rxnNote,numel(rxns),1);
 end
 addGene=p.addGene;
+hasRules=~islogical(addGene) && ~isnumeric(addGene);
+if hasRules
+    addGene=convertCharArray(addGene);
+    if isscalar(addGene)
+        addGene=repmat(addGene,numel(rxns),1);
+    end
+    if numel(addGene)~=numel(rxns)
+        error('RAVEN:badInput','addGene must be true, false, one grRule or one grRule per reaction');
+    end
+end
 
 % Obtain indexes of reactions in source model
-[notNewRxn,oldRxn]=ismember(rxns,model.rxns);
-rxns=rxns(~notNewRxn);
+[isPresent,oldRxn]=ismember(rxns,model.rxns);
+isNew=~isPresent;
+rxns=rxns(isNew);
 if isempty(rxns)
-    error('All reactions are already in the model.');
-elseif ~isempty(notNewRxn)
+    error('RAVEN:badInput','All reactions are already in the model.');
+elseif any(isPresent)
     fprintf('The following reactions were already present in the model and will not be added:\n')
     %Reaction ids are arbitrary text and may contain "%"; print as
     %literal data rather than as an fprintf format string.
-    fprintf('%s\n', strjoin(model.rxns(oldRxn(find(oldRxn))),newline))
+    fprintf('%s\n', strjoin(model.rxns(oldRxn(isPresent)),newline))
 end
 
 [~, rxnIdx]=ismember(rxns,sourceModel.rxns); % Get rxnIDs
@@ -86,111 +100,77 @@ if any(rxnIdx==0)
     error('RAVEN:badInput', '%s', ravenList('The following reaction IDs could not be found in the source model:', rxns(rxnIdx==0)));
 end
 
-% Add new metabolites
-metIdx=find(any(sourceModel.S(:,rxnIdx),2)); % Get metabolite IDs
-% Many of the metabolites in are already in the draft model, so only add
-% the new metabolites
-
-% Match by metNames[metComps]. First make these structures for each model.
-metCompsN =cellstr(num2str(model.metComps));
-map=containers.Map(cellstr(num2str(transpose([1:length(model.comps)]))),model.comps);
-metCompsN = map.values(metCompsN);
-metCompsN = strcat(model.metNames,'[',metCompsN,']');
-
-sourcemetCompsN=cellstr(num2str(sourceModel.metComps));
-map=containers.Map(cellstr(num2str(transpose([1:length(sourceModel.comps)]))),sourceModel.comps);
-sourcemetCompsN = map.values(sourcemetCompsN);
-sourcemetCompsN=strcat(sourceModel.metNames,'[',sourcemetCompsN,']');
-
-newMetCompsN=sourcemetCompsN(metIdx);
-notNewMet=newMetCompsN(ismember(newMetCompsN,metCompsN));
-
-if ~isempty(notNewMet)
+% Match the metabolites by metNames[comps], and add the ones that are missing
+metIdx=find(any(sourceModel.S(:,rxnIdx),2));
+sourceNames=nameAndComp(sourceModel);
+isPresent=ismember(sourceNames(metIdx),nameAndComp(model));
+if any(isPresent)
     fprintf('\nThe following metabolites were already present in the model and will not be added:\n')
-    %Metabolite names are arbitrary text and may contain "%"; print as
-    %literal data rather than as an fprintf format string.
-    fprintf('%s\n', strjoin(transpose(notNewMet),newline))
+    fprintf('%s\n', strjoin(sourceNames(metIdx(isPresent)),newline))
 end
-
-metIdx=metIdx(~ismember(sourcemetCompsN(metIdx),metCompsN));
-
-if ~isempty(metIdx)
+newIdx=metIdx(~isPresent);
+[~,first]=unique(sourceNames(newIdx),'stable');
+newIdx=newIdx(first);
+if ~isempty(newIdx)
     fprintf('\nThe following metabolites will be added to the model:\n')
-    %Metabolite names are arbitrary text and may contain "%"; print as
-    %literal data rather than as an fprintf format string.
-    fprintf('%s\n', strjoin(transpose(sourcemetCompsN(metIdx)),newline))
-    
-    if isfield(sourceModel,'mets')
-        metsToAdd.mets=sourceModel.mets(metIdx);
+    fprintf('%s\n', strjoin(sourceNames(newIdx),newline))
+    for f={'mets','metNames','metFormulas','metCharges','metMiriams','metNotes','inchis','metSmiles','metDeltaG'}
+        if isfield(sourceModel,f{1})
+            metsToAdd.(f{1})=sourceModel.(f{1})(newIdx);
+        end
     end
-    if isfield(sourceModel,'metNames')
-        metsToAdd.metNames=sourceModel.metNames(metIdx);
-    end
-    if isfield(sourceModel,'metFormulas')
-        metsToAdd.metFormulas=sourceModel.metFormulas(metIdx);
-    end
-    if isfield(sourceModel,'metCharges')
-        metsToAdd.metCharges=sourceModel.metCharges(metIdx);
-    end
-    if isfield(sourceModel,'metMiriams')
-        metsToAdd.metMiriams=sourceModel.metMiriams(metIdx);
-    end
-    if isfield(sourceModel,'metNotes')
-        metsToAdd.metNotes=sourceModel.metNotes(metIdx);
-    end
-    if isfield(sourceModel,'inchis')
-        metsToAdd.inchis=sourceModel.inchis(metIdx);
-    end
-    if isfield(sourceModel,'metSmiles')
-        metsToAdd.metSmiles=sourceModel.metSmiles(metIdx);
-    end
-    if isfield(sourceModel,'metDeltaG')
-        metsToAdd.metDeltaG=sourceModel.metDeltaG(metIdx);
-    end
-    
-    metsToAdd.compartments=strtrim(cellstr(num2str(sourceModel.metComps(metIdx)))); % Convert from compartment string to compartment number
-    [~,idx]=ismember(metsToAdd.compartments,strsplit(num2str(1:length(sourceModel.comps)))); % Match compartment number to compartment abbreviation
-    metsToAdd.compartments=sourceModel.comps(idx); % Fill in compartment abbreviations
-    
+    metsToAdd.compartments=sourceModel.comps(sourceModel.metComps(newIdx));
     model=addMets(model,metsToAdd);
 end
-fprintf('\nNumber of metabolites added to the model:\n')
-fprintf([num2str(numel(metIdx)),'\n'])
+fprintf('\nNumber of metabolites added to the model:\n%d\n',numel(newIdx))
 
-% Add new genes
-if ~islogical(addGene) | addGene ~= false
-    if ischar(addGene)
-        rxnToAdd.grRules={addGene};
-    elseif iscell(addGene)
-        rxnToAdd.grRules=addGene(~notNewRxn); 
-    else
-        rxnToAdd.grRules=sourceModel.grRules(rxnIdx); % Get the relevant grRules
+% Add new genes, with the annotation of the source model
+rxnToAdd=struct();
+if hasRules
+    rxnToAdd.grRules=addGene(isNew);
+elseif addGene && isfield(sourceModel,'grRules')
+    rxnToAdd.grRules=sourceModel.grRules(rxnIdx);
+end
+if isfield(rxnToAdd,'grRules') && isfield(sourceModel,'genes')
+    ruleGenes=getGenesFromGrRules(rxnToAdd.grRules);
+    if isfield(model,'genes')
+        ruleGenes=setdiff(ruleGenes,model.genes);
+    end
+    [inSource,geneIdx]=ismember(ruleGenes,sourceModel.genes);
+    if any(inSource)
+        for f={'genes','geneShortNames','proteins','geneMiriams'}
+            if isfield(sourceModel,f{1})
+                genesToAdd.(f{1})=sourceModel.(f{1})(geneIdx(inSource));
+            end
+        end
+        model=addGenesRaven(model,genesToAdd);
     end
 end
-% Add new reactions
-rxnToAdd.equations=constructEquations(sourceModel,rxnIdx);
-rxnToAdd.rxnNames=sourceModel.rxnNames(rxnIdx);
-rxnToAdd.rxns=sourceModel.rxns(rxnIdx);
-rxnToAdd.lb=sourceModel.lb(rxnIdx);
-rxnToAdd.ub=sourceModel.ub(rxnIdx);
-rxnToAdd.rxnNotes(:)=rxnNote(~notNewRxn);
-rxnToAdd.rxnConfidenceScores=NaN(1,numel(rxnToAdd.rxns));
-if ~isnumeric(confidence)
-    EM='confidence score must be numeric';
-    error('RAVEN:badInput', '%s', EM);
-end
-rxnToAdd.rxnConfidenceScores(:)=confidence;
-if isfield(sourceModel,'rxnDeltaG')
-    rxnToAdd.rxnDeltaG=sourceModel.rxnDeltaG(rxnIdx);
-end
-if isfield(sourceModel,'subSystems')
-    rxnToAdd.subSystems=sourceModel.subSystems(rxnIdx);
-end
-if isfield(sourceModel,'eccodes')
-    rxnToAdd.eccodes=sourceModel.eccodes(rxnIdx);
-end
-model=addRxns(model,rxnToAdd,3,'',false,true);
 
-fprintf('\nNumber of reactions added to the model:\n')
-fprintf([num2str(numel(rxnIdx)),'\n'])
+% Add new reactions, with the coefficients of the source model
+[~,metMap]=ismember(sourceNames(metIdx),nameAndComp(model));
+rxnToAdd.mets=cell(numel(rxnIdx),1);
+rxnToAdd.stoichCoeffs=cell(numel(rxnIdx),1);
+for i=1:numel(rxnIdx)
+    coefficients=sourceModel.S(metIdx,rxnIdx(i));
+    used=find(coefficients);
+    rxnToAdd.mets{i}=model.mets(metMap(used));
+    rxnToAdd.stoichCoeffs{i}=full(coefficients(used));
+end
+for f={'rxns','rxnNames','lb','ub','rxnDeltaG','subSystems','eccodes','rxnMiriams','rxnReferences','pwys','spontaneous'}
+    if isfield(sourceModel,f{1})
+        rxnToAdd.(f{1})=sourceModel.(f{1})(rxnIdx);
+    end
+end
+rxnToAdd.rxnNotes=rxnNote(isNew);
+rxnToAdd.rxnConfidenceScores=zeros(numel(rxnIdx),1);
+rxnToAdd.rxnConfidenceScores(:)=p.confidence;
+model=addRxns(model,rxnToAdd,1,'',false,true);
+model.rev(end-numel(rxnIdx)+1:end)=sourceModel.rev(rxnIdx);
+
+fprintf('\nNumber of reactions added to the model:\n%d\n',numel(rxnIdx))
+end
+
+function names=nameAndComp(model)
+names=strcat(model.metNames,'[',model.comps(model.metComps),']');
 end

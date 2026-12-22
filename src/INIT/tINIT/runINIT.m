@@ -138,6 +138,8 @@ end
 %reactions is implemented in the same manner as for reversible reactions
 %when noRevLoops==true, but with the additional constraint that C ub=-1.
 %This forces one of the directions to be active.
+%A reaction with a negative lower bound can run backwards, whatever model.rev says
+model.rev=double(model.rev~=0 | model.lb<0);
 revRxns=find(model.rev~=0);
 essentialReversible=find(ismember(model.rxns(revRxns),essentialRxns));
 essentialRxns=intersect(essentialRxns,model.rxns(model.rev==0));
@@ -278,10 +280,9 @@ prob.bux=[irrevModel.ub;ones(nNonEssential+nNetProd+nRevBounds*2,1)];
 prob.blc=[irrevModel.b(:,1);ones(nNonEssential,1)*initEps;zeros(nRevBounds*2,1);ones(nRevBounds,1)*-1];
 
 %Add that normal metabolites can be freely excreted if
-%allowExcretion==true, and that the fake ones can be excreted 1000 units at
-%most. C metabolites for essential reversible reactions should have an
-%upper bound of -1. If noRevLoops is false, then add this constraint for
-%all the reactions instead.
+%allowExcretion==true. C metabolites for essential reversible reactions
+%should have an upper bound of -1. If noRevLoops is false, then add this
+%constraint for all the reactions instead.
 if noRevLoops==true
     revUB=zeros(nRevBounds,1);
     revUB(essentialReversible)=-1;
@@ -293,6 +294,9 @@ if allowExcretion==true
 else
     metUB=irrevModel.b(:,min(size(irrevModel.b,2),2));
 end
+%The production of the presentMets is forced below with their fake
+%metabolites, which must have room to accumulate
+metUB(nMets-numel(pmIndexes)+1:nMets)=inf;
 prob.buc=[metUB;nonEssUBs;ones(nRevBounds*2,1)*999.9;revUB];
 
 %Add objective coefficients for the binary reactions. The negative is used
@@ -328,6 +332,10 @@ for i=1:numel(pmIndexes)
     if ~isFeasible
         %Reset the constraint again
         prob.blc(numel(irrevModel.mets)-numel(pmIndexes)+i)=0;
+        if res.hitTimeLimit
+            EM=['Time limit reached before the production of ' presentMets{pmIndexes(i)} ' could be tested. It is reported as not produced. Try increasing the TimeLimit parameter.'];
+            warning('RAVEN:warning', '%s', EM);
+        end
     else
         %Metabolite produced
         metProduction(pmIndexes(i))=1;

@@ -24,18 +24,16 @@ function reducedModel=deleteUnusedGenes(model,varargin)
 p=parseRAVENargs(varargin, {'verbose',1});
 verbose=p.verbose;
 
-if verbose && isfield(model,'rxnGeneMat') && isfield(model,'genes')
-    [~, b]=find(model.rxnGeneMat);
-    toKeep=false(numel(model.genes),1);
-    toKeep(b)=true;
+reducedModel=removeReactions(model,[],'removeUnusedGenes',true);
+
+if verbose && isfield(model,'genes')
+    isRemoved=~ismember(model.genes,reducedModel.genes);
     switch verbose
         case 1
-            fprintf('Number of unused genes removed from the model: %d\n', sum(~toKeep))
+            fprintf('Number of unused genes removed from the model: %d\n', sum(isRemoved))
         case 2
             disp('The following genes were removed from the model:')
-            disp(model.genes(~toKeep))
+            disp(model.genes(isRemoved))
     end
 end
-
-reducedModel=removeReactions(model,[],'removeUnusedGenes',true);
 end

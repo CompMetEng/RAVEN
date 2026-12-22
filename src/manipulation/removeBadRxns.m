@@ -30,7 +30,8 @@ function [newModel, removedRxns]=removeBadRxns(model,varargin)
 %     cell array (default false).
 % balanceElements : cell
 %     a cell array with the elements for which to balance the reactions, chosen from
-%     the elements defined in parseFormulas (default {"C";"P";"S";"N";"O"}).
+%     the elements defined in parseFormulas (default {"C";"P";"S";"N";"O"}). Elements
+%     that occur in no metabolite of the model have no effect.
 % refModel : struct
 %     a reference model, intended as a copy of model with uptake and excretion allowed
 %     and some objectives (such as production of biomass) constrained to a non-zero
@@ -130,7 +131,8 @@ removedRxns={};
 balanceStructure=getElementalBalance(model);
 
 %Check which elements to balance for
-if ~isempty(setdiff(balanceElements,balanceStructure.elements.abbrevs))
+known=parseFormulas(balanceElements);
+if ~isempty(setdiff(balanceElements,known.abbrevs))
     EM='Could not recognize all elements to balance for';
     error('RAVEN:badInput', '%s', EM);
 end
@@ -147,7 +149,7 @@ for i=1:2
                 'allowExcretion',true,'ignoreIntBounds',ignoreIntBounds);
             if ~isempty(solution)
                 if printReport
-                    fprintf(['Can make: ' model.metNames{metabolite(1)} '\n']);
+                    fprintf('Can make: %s\n',model.metNames{metabolite(1)});
                 end
             else
                 %If no solution could be found, then finish
@@ -159,7 +161,7 @@ for i=1:2
                 'ignoreIntBounds',ignoreIntBounds);
             if ~isempty(solution)
                 if printReport
-                    fprintf(['Can consume: ' model.metNames{metabolite(1)} '\n']);
+                    fprintf('Can consume: %s\n',model.metNames{metabolite(1)});
                 end
             else
                 %If no solution could be found, then finish
@@ -168,7 +170,7 @@ for i=1:2
         end
         
         %Find all reactions that are unbalanced and still carry flux
-        I=find(abs(solution)>10^-8 & balanceStructure.balanceStatus>=0 & ~all(balanceStructure.leftComp(:,bal)==balanceStructure.rightComp(:,bal),2));
+        I=find(abs(solution)>10^-8 & balanceStructure.balanceStatus>=0 & any(abs(balanceStructure.leftComp(:,bal)-balanceStructure.rightComp(:,bal))>10^-8,2));
         
         %If there are unbalanced rxns then delete one of them and iterate
         if any(I)
@@ -230,7 +232,7 @@ for i=1:2
         end
         removedRxns=[removedRxns;model.rxns(rxnToRemove)];
         if printReport
-            fprintf(['\tRemoved: '  model.rxns{rxnToRemove} '\n']);
+            fprintf('\tRemoved: %s\n',model.rxns{rxnToRemove});
         end
         model=removeReactions(model,rxnToRemove);
         balanceStructure.balanceStatus(rxnToRemove)=[];

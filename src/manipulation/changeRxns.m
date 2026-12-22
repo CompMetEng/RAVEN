@@ -60,12 +60,8 @@ function model=changeRxns(model,rxns,equations,varargin)
 % another compartment, when one exists (see allowNewMets).
 
 p=parseRAVENargs(varargin, {'eqnType',1; 'compartment',[]; 'allowNewMets',false});
-eqnType=p.eqnType;
-compartment=p.compartment;
-allowNewMets=p.allowNewMets;
 
 rxns=convertCharArray(rxns);
-compartment=char(compartment);
 
 %Find the indexes of the reactions and throw an error if they are not all
 %found
@@ -75,76 +71,25 @@ if ~all(I)
     error('RAVEN:badInput', '%s', EM);
 end
 
-%The reactions are changed in the following manner. First create a
-%rxns-structure by copying info from the model. Then remove the old
-%reactions. Then add the updated ones using addRxns. Lastly, the model is
-%reordered to match the original order. This is done like this to make use
-%of the advanced parsing of equations that addRxns use.
-rxnsToChange.rxns=rxns;
-if isfield(equations,'mets') && isfield(equations,'stoichCoeffs')
+rxnsToChange.rxns=rxns(:);
+rxnsToChange.lb=model.lb(J);
+rxnsToChange.ub=model.ub(J);
+hasCoefficients=isfield(equations,'mets') && isfield(equations,'stoichCoeffs');
+if hasCoefficients
     rxnsToChange.mets=equations.mets;
     rxnsToChange.stoichCoeffs=equations.stoichCoeffs;
 else
     rxnsToChange.equations=convertCharArray(equations);
 end
-if isfield(model,'rxnNames')
-    rxnsToChange.rxnNames=model.rxnNames(J);
-end
-if isfield(model,'lb')
-    rxnsToChange.lb=model.lb(J);
-end
-if isfield(model,'ub')
-    rxnsToChange.ub=model.ub(J);
-end
-if isfield(model,'c')
-    rxnsToChange.c=model.c(J);
-end
-if isfield(model,'eccodes')
-    rxnsToChange.eccodes=model.eccodes(J);
-end
-if isfield(model,'subSystems')
-    rxnsToChange.subSystems=model.subSystems(J);
-end
-if isfield(model,'rxnComps')
-    rxnsToChange.rxnComps=model.rxnComps(J);
-end
-if isfield(model,'grRules')
-    rxnsToChange.grRules=model.grRules(J);
-end
-if isfield(model,'rxnFrom')
-    rxnsToChange.rxnFrom=model.rxnFrom(J);
-end
-if isfield(model,'rxnScores')
-    rxnsToChange.rxnScores=model.rxnScores(J);
-end
-if isfield(model,'rxnMiriams')
-    rxnsToChange.rxnMiriams=model.rxnMiriams(J);
-end
-if isfield(model,'rxnNotes')
-    rxnsToChange.rxnNotes=model.rxnNotes(J);
-end
-if isfield(model,'rxnReferences')
-    rxnsToChange.rxnReferences=model.rxnReferences(J);
-end
-if isfield(model,'rxnConfidenceScores')
-    rxnsToChange.rxnConfidenceScores=model.rxnConfidenceScores(J);
-end
-if isfield(model,'rxnDeltaG')
-    rxnsToChange.rxnDeltaG=model.rxnDeltaG(J);
-end
-if isfield(model,'pwys')
-    rxnsToChange.pwys=model.pwys(J);
-end
 
-%Calculate the new order of reactions
-order=ones(numel(model.rxns),1);
-order(J)=0;
-order=cumsum(order);
-order(J)=order(end)+1:order(end)+numel(rxns);
-
-%Remove the original reactions
-model=removeReactions(model,rxns);
-
-model=addRxns(model,rxnsToChange,eqnType,compartment,allowNewMets);
-model=permuteModel(model,order,'rxns');
+[model,S,reversible]=rxnStoichiometry(model,rxnsToChange,p.eqnType,p.compartment,p.allowNewMets);
+model.S(:,J)=S;
+model.rev(J)=reversible;
+if isfield(model,'equations')
+    if hasCoefficients
+        model.equations(J)=constructEquations(model,J);
+    else
+        model.equations(J)=rxnsToChange.equations;
+    end
+end
 end

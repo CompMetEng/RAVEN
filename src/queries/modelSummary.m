@@ -17,10 +17,11 @@ function modelSummary(model, varargin)
 %     objective value and the exchange-flux summary are printed
 %     (default []).
 % cutoff : double
-%     minimum absolute net exchange flux to include (default 1e-8).
+%     minimum absolute flux of an exchange reaction to include (default 1e-8).
 % nMax : double
-%     maximum number of exchange reactions displayed per direction, in
-%     descending order of absolute flux (default 20).
+%     maximum number of exchange fluxes displayed per direction, in
+%     descending order of absolute flux (default 20). An exchange reaction
+%     with several metabolites has one flux for each of them.
 %
 % Examples
 % --------
@@ -99,16 +100,19 @@ outRows = {};
 for i = 1:numel(exchIdx)
     f = fluxes(exchIdx(i));
     if abs(f) < cutoff, continue; end
-    col = model.S(:, exchIdx(i));
-    m = find(col, 1);           % exchange reactions have exactly one metabolite
-    if isempty(m), continue; end
-    netProd = full(col(m)) * f; % positive = metabolite secreted; full() avoids sparse scalar in cell
-    mLabel  = metLabel_(model, m);
-    rID     = model.rxns{exchIdx(i)};
-    if netProd > 0
-        outRows{end+1} = {mLabel, rID, netProd};   %#ok<AGROW>
-    else
-        upRows{end+1}  = {mLabel, rID, -netProd};  %#ok<AGROW>
+    col = full(model.S(:, exchIdx(i)));
+    if isfield(model,'unconstrained')
+        col(model.unconstrained ~= 0) = 0; % the boundary side of the reaction
+    end
+    rID = model.rxns{exchIdx(i)};
+    for m = find(col)'
+        secreted = -col(m) * f; % a metabolite that the reaction consumes leaves the system
+        mLabel   = metLabel_(model, m);
+        if secreted > 0
+            outRows{end+1} = {mLabel, rID, secreted};  %#ok<AGROW>
+        else
+            upRows{end+1}  = {mLabel, rID, -secreted}; %#ok<AGROW>
+        end
     end
 end
 

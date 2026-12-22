@@ -214,16 +214,23 @@ if ~isempty(multiMetInd)
 end
 
 % set exchange reaction bounds
-model = setParam(model,'lb',exchRxnInd(rxnInd),lb(metInd));
-model = setParam(model,'ub',exchRxnInd(rxnInd),ub(metInd));
+% (both bounds at once: only the combination of the new values has to be valid)
+model.lb(exchRxnInd(rxnInd)) = lb(metInd);
+model.ub(exchRxnInd(rxnInd)) = ub(metInd);
+invalidBound = exchRxnInd(rxnInd(model.lb(exchRxnInd(rxnInd)) > model.ub(exchRxnInd(rxnInd))));
+if ~isempty(invalidBound)
+    error('RAVEN:badInput','%s',ravenList('Invalid set of bounds for reaction(s):',model.rxns(invalidBound)));
+end
 
 if closeOthers
     % constrain import of all other exchange reactions to zero
     constrainInd = setdiff(exchRxnInd,exchRxnInd(rxnInd));
     if strcmp(importDir,'backward')
-        model = setParam(model,'lb',constrainInd,0);
+        model.lb(constrainInd) = max(model.lb(constrainInd),0);
+        model.ub(constrainInd) = max(model.ub(constrainInd),0);
     else
-        model = setParam(model,'ub',constrainInd,0);
+        model.lb(constrainInd) = min(model.lb(constrainInd),0);
+        model.ub(constrainInd) = min(model.ub(constrainInd),0);
     end
 end
 

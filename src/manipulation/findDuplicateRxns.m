@@ -30,31 +30,26 @@ function pairs = findDuplicateRxns(model, varargin)
 p=parseRAVENargs(varargin, {'ignoreDirection',true});
 ignoreDirection=p.ignoreDirection;
 
-S=model.S';  % nRxns x nMets, kept sparse: unique(...,'rows') accepts sparse input directly
-
+S=model.S;
 if ignoreDirection
-    % Canonical form: flip rows whose first nonzero entry is negative so
-    % that A->B and B->A hash to the same fingerprint.
-    for i=1:size(S,1)
-        k=find(S(i,:),1);
-        if ~isempty(k) && S(i,k)<0
-            S(i,:)=-S(i,:);
-        end
-    end
+    % Canonical form: turn the reactions whose first nonzero coefficient is
+    % negative, so that A->B and B->A have the same column.
+    [~,rxnIdx,coeffs]=find(S);
+    [withMets,firstEntry]=unique(rxnIdx(:),'first');
+    directions=ones(size(S,2),1);
+    directions(withMets)=sign(coeffs(firstEntry));
+    S=S*sparse(1:numel(directions),1:numel(directions),directions);
 end
 
-[~,~,ic]=unique(S,'rows');  % ic(i) = group label for reaction i
+[~,~,ic]=unique(S','rows');  % ic(i) = group label for reaction i
 
-pairs=zeros(0,2);
-for g=1:max(ic)
-    idx=sort(find(ic==g));
-    for ii=1:numel(idx)-1
-        for jj=ii+1:numel(idx)
-            pairs(end+1,:)=[idx(ii),idx(jj)]; %#ok<AGROW>
-        end
-    end
+% Reactions ordered by group; every run of equal labels is a set of duplicates
+[labels,members]=sort(ic(:));
+groupStart=find([true;diff(labels)~=0]);
+groupSize=diff([groupStart;numel(labels)+1]);
+groupPairs={zeros(0,2)};
+for g=find(groupSize>1)'
+    groupPairs{end+1,1}=nchoosek(members(groupStart(g)+(0:groupSize(g)-1)),2); %#ok<AGROW>
 end
-if ~isempty(pairs)
-    pairs=sortrows(pairs);
-end
+pairs=sortrows(vertcat(groupPairs{:}));
 end

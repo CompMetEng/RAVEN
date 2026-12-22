@@ -1,13 +1,13 @@
 function closedModel=closeModel(model)
 % closeModel  Add boundary metabolites to exchange reactions.
 %
-% Adds a compartment "b" (boundary) and a boundary metabolite in it for every reaction
-% that has metabolites on one side only (exchange, sink and demand reactions). The
+% Adds a compartment "b" (boundary) and boundary metabolites in it for the reactions
+% that have metabolites on one side only (exchange, sink and demand reactions). The
 % boundary metabolite takes part in the reaction with the coefficient 1 or -1 and is
 % marked as unconstrained in model.unconstrained; all other metabolites are marked as
-% constrained. A reaction with one metabolite gets the boundary metabolite "<id>_b" with
-% the annotation of that metabolite; a reaction with several metabolites gets
-% "<reaction id>_b" without annotation.
+% constrained. Reactions with one metabolite get the boundary metabolite "<id>_b" with
+% the annotation of that metabolite; reactions of the same metabolite share it. A
+% reaction with several metabolites gets "<reaction id>_b" without annotation.
 %
 % Parameters
 % ----------
@@ -23,116 +23,59 @@ function closedModel=closeModel(model)
 % --------
 %     closedModel = closeModel(model);
 
-closedModel=model;
-
-closedModel.comps{numel(closedModel.comps)+1,1}='b';
-closedModel.compNames{numel(closedModel.compNames)+1,1}='boundary';
-if isfield(closedModel,'compMiriams')
-    closedModel.compMiriams{numel(closedModel.compMiriams)+1,1}=[];
+closedModel=extendModelFields(model,'comp',0);
+closedModel.comps{end}='b';
+if isfield(closedModel,'compNames')
+    closedModel.compNames{end}='boundary';
 end
-closedModel.unconstrained=zeros(numel(closedModel.mets),1);
+closedModel.unconstrained=zeros(numel(model.mets),1);
 
-for i=1:numel(closedModel.rxns)
-    col=closedModel.S(:,i);
-    %A boundary/exchange/sink/demand reaction has metabolites on only one
-    %side, same definition as getExchangeRxns: no substrates or no
-    %products. The coefficient magnitudes do not matter, so a scaled sink
-    %such as "2 A =>" and a multi-metabolite one-sided reaction such as
-    %"0.5 A + 0.5 B =>" are both boundary reactions.
-    if any(col>0) && any(col<0)
-        continue
-    end
-    metIdx=find(col);
-    if isempty(metIdx)
-        continue
-    end
-    %A single metabolite names and inherits properties from that
-    %metabolite. Several metabolites on the one populated side
-    %have no single metabolite to name the boundary after or copy
-    %properties from, so it is named after the reaction instead and left
-    %without those properties.
-    oneMet=isscalar(metIdx);
-    if oneMet
-        newMetId=strcat(closedModel.mets{metIdx},'_b');
-    else
-        newMetId=strcat(closedModel.rxns{i},'_b');
-    end
-    closedModel.mets{numel(closedModel.mets)+1}=newMetId;
-    if isfield(closedModel,'metNames')
-        if oneMet
-            closedModel.metNames{numel(closedModel.metNames)+1}=closedModel.metNames{metIdx};
-        else
-            closedModel.metNames{numel(closedModel.metNames)+1}=newMetId;
-        end
-    end
-    closedModel.metComps(numel(closedModel.metComps)+1)=numel(closedModel.comps);
-    if isfield(closedModel,'inchis')
-        if oneMet
-            closedModel.inchis{numel(closedModel.inchis)+1}=closedModel.inchis{metIdx};
-        else
-            closedModel.inchis{numel(closedModel.inchis)+1}='';
-        end
-    end
-    if isfield(closedModel,'metSmiles')
-        if oneMet
-            closedModel.metSmiles{numel(closedModel.metSmiles)+1}=closedModel.metSmiles{metIdx};
-        else
-            closedModel.metSmiles{numel(closedModel.metSmiles)+1}='';
-        end
-    end
-    if isfield(closedModel,'metFormulas')
-        if oneMet
-            closedModel.metFormulas{numel(closedModel.metFormulas)+1}=closedModel.metFormulas{metIdx};
-        else
-            closedModel.metFormulas{numel(closedModel.metFormulas)+1}='';
-        end
-    end
-    if isfield(closedModel,'metMiriams')
-        if oneMet
-            closedModel.metMiriams{numel(closedModel.metMiriams)+1}=closedModel.metMiriams{metIdx};
-        else
-            closedModel.metMiriams{numel(closedModel.metMiriams)+1}=[];
-        end
-    end
-    if isfield(closedModel,'metFrom')
-        closedModel.metFrom{numel(closedModel.metFrom)+1}='';
-    end
-    if isfield(closedModel,'metNotes')
-        if oneMet
-            closedModel.metNotes{numel(closedModel.metNotes)+1}=closedModel.metNotes{metIdx};
-        else
-            closedModel.metNotes{numel(closedModel.metNotes)+1}='';
-        end
-    end
-    if isfield(closedModel,'metCharges')
-        if oneMet
-            closedModel.metCharges(numel(closedModel.metCharges)+1)=closedModel.metCharges(metIdx);
-        else
-            closedModel.metCharges(numel(closedModel.metCharges)+1)=0;
-        end
-    end
-    if isfield(closedModel,'metDeltaG')
-        if oneMet
-            closedModel.metDeltaG(numel(closedModel.metDeltaG)+1)=closedModel.metDeltaG(metIdx);
-        else
-            closedModel.metDeltaG(numel(closedModel.metDeltaG)+1)=NaN;
-        end
-    end
-    closedModel.unconstrained(numel(closedModel.unconstrained)+1)=1;
-    % (end+1,:), not numel(b)+1: a linear index past the end of an N-by-2
-    % b (net-production bounds) does not append a row, it errors ("grow
-    % array along ambiguous dimension").
-    closedModel.b(end+1,:)=0;
-    closedModel.S=[closedModel.S;sparse(1,size(closedModel.S,2))];
-    %Any nonzero value blocks the reaction once its slack is pinned to 0 by
-    %model.b above, regardless of magnitude; the sign is chosen only so the
-    %boundary row reads the same way a human would expect (produced by vs.
-    %consumed by the reaction).
-    if sum(col)>0
-        closedModel.S(numel(closedModel.mets),i)=-1;
-    else
-        closedModel.S(numel(closedModel.mets),i)=1;
-    end
+%A boundary/exchange/sink/demand reaction has metabolites on only one side, same
+%definition as getExchangeRxns: no substrates or no products. The coefficient
+%magnitudes do not matter, so a scaled sink such as "2 A =>" and a
+%multi-metabolite one-sided reaction such as "0.5 A + 0.5 B =>" are both
+%boundary reactions.
+nMets=numel(model.mets);
+hasProducts=full(any(model.S>0,1))';
+hasSubstrates=full(any(model.S<0,1))';
+exchRxns=find(hasProducts~=hasSubstrates);
+if isempty(exchRxns)
+    return
 end
 
+%A single metabolite names and annotates the boundary metabolite. Several
+%metabolites have no single one to copy, so each such reaction has its own
+%boundary metabolite, named after the reaction.
+[metIdx,rxnIdx]=find(model.S(:,exchRxns));
+nInRxn=accumarray(rxnIdx(:),1,[numel(exchRxns) 1]);
+source=nMets+(1:numel(exchRxns))';
+isSingle=nInRxn==1;
+entrySingle=isSingle(rxnIdx(:));
+source(rxnIdx(entrySingle))=metIdx(entrySingle);
+[boundary,firstRxn,newIdx]=unique(source,'stable');
+fromMet=boundary<=nMets;
+boundary(~fromMet)=0;
+newMets=nMets+(1:numel(boundary))';
+
+closedModel=extendModelFields(closedModel,'met',boundary);
+closedModel.mets(newMets(fromMet))=strcat(model.mets(boundary(fromMet)),'_b');
+closedModel.mets(newMets(~fromMet))=strcat(model.rxns(exchRxns(firstRxn(~fromMet))),'_b');
+if isfield(model,'metNames')
+    closedModel.metNames(newMets(~fromMet))=closedModel.mets(newMets(~fromMet));
+end
+if isfield(model,'metFrom')
+    closedModel.metFrom(newMets)={''};
+end
+closedModel.metComps(newMets)=numel(closedModel.comps);
+closedModel.unconstrained(newMets)=1;
+closedModel.b(newMets,:)=0;
+if isfield(model,'metCharges')
+    closedModel.metCharges(newMets(~fromMet))=0;
+end
+
+%The coefficient balances the sign of the populated side: consumed by a
+%reaction that produces metabolites, and the reverse
+coeffs=ones(numel(exchRxns),1);
+coeffs(hasProducts(exchRxns))=-1;
+closedModel.S=[model.S;sparse(newIdx,exchRxns,coeffs,numel(boundary),numel(model.rxns))];
 end

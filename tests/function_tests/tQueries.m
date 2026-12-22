@@ -474,5 +474,223 @@ classdef tQueries < RavenTestCase
             testCase.verifySubstring(out, 'unused met 30% pure');
         end
 
+
+        function constructEquationsKeepsAllDigits(testCase)
+            % An equation reads back to the same coefficients.
+            m = stoichModel([-0.0123456789;1/3],{'A';'B'},[1;1],{'c'},0,1000,0);
+            S = constructS(constructEquations(m), {'A[c]';'B[c]'});
+            testCase.verifyEqual(full(S), [-0.0123456789;1/3]);
+        end
+
+        function getGenesFromGrRulesReadsMixedOperators(testCase)
+            % Every rule is read with its own style of operators.
+            genes = getGenesFromGrRules({'G1 & G2';'G3 and G4';'G5 AND G6';'(G7)or(G8)'});
+            testCase.verifyEqual(genes, {'G1';'G2';'G3';'G4';'G5';'G6';'G7';'G8'});
+        end
+
+        function getRxnsInCompWithOneMetaboliteInComp(testCase)
+            % H is the only metabolite in p, and both reactions of it also
+            % involve c.
+            m = stoichModel([-1 1;1 -1;0 -1;0 1],{'H';'H';'X';'Y'},[1;2;1;1],{'c';'p'},[-1000;0],[1000;1000],[1;0]);
+            testCase.verifyEmpty(getRxnsInComp(m, 'p'));
+            [I,rxnNames] = getRxnsInComp(m, 'p', true);
+            testCase.verifyEqual(I, [1;2]);
+            testCase.verifyEqual(rxnNames, {'R1';'R2'});
+        end
+
+        function getRxnsInCompUnknownCompartment(testCase)
+            testCase.verifyError(@() getRxnsInComp(testCase.model, 'zz'), 'RAVEN:badInput');
+        end
+
+        function modelSummaryTellsUptakeFromSecretion(testCase)
+            % 'A =>' with a negative flux takes up A, '=> C' with a positive
+            % flux takes up C, and 'B =>' with a positive flux secretes B.
+            %                   R1 R2 R3 R4
+            m = stoichModel([-1 -1 0 0;0 1 -1 0;0 -1 0 1],{'metA';'metB';'metC'},ones(3,1),{'e'}, ...
+                [-10;0;0;0],1000*ones(4,1),[1;0;0;0]);
+            out = evalc('modelSummary(m, ''fluxes'', [-10;10;10;10]);');
+            [uptake,secretion] = splitSummary(out);
+            testCase.verifySubstring(uptake, 'metA');
+            testCase.verifySubstring(uptake, 'metC');
+            testCase.verifyFalse(contains(uptake, 'metB'));
+            testCase.verifySubstring(secretion, 'metB');
+            testCase.verifyFalse(contains(secretion, 'metA') || contains(secretion, 'metC'));
+
+            % The same with boundary metabolites
+            closed = closeModel(m);
+            out = evalc('modelSummary(closed, ''fluxes'', [-10;10;10;10]);');
+            [uptake,secretion] = splitSummary(out);
+            testCase.verifySubstring(uptake, 'metA');
+            testCase.verifyFalse(contains(uptake, 'metB'));
+            testCase.verifySubstring(secretion, 'metB');
+        end
+
+        function getIndexesAcceptsStringArray(testCase)
+            ids = string(testCase.model.rxns([3 1]));
+            testCase.verifyEqual(getIndexes(testCase.model, ids, 'rxns'), [3;1]);
+        end
+
+        function getIndexesDuplicatedIdGivesLastPosition(testCase)
+            m = stoichModel([-1 -1 0;1 0 -1],{'A';'B'},[1;1],{'c'},zeros(3,1),ones(3,1),zeros(3,1));
+            m.rxns = {'R1';'R2';'R1'};
+            testCase.verifyEqual(getIndexes(m, {'R1';'R2'}, 'rxns'), [3;2]);
+        end
+
+        function getIndexesNamesTheMissingId(testCase)
+            try
+                getIndexes(testCase.model, {testCase.model.rxns{1};'noSuchRxn'}, 'rxns');
+                testCase.verifyFail('No error for an id that is not in the model');
+            catch err
+                testCase.verifyEqual(err.message, 'Could not find object ''noSuchRxn'' in the model');
+            end
+        end
+
+        function constructSReadsNumbersInNames(testCase)
+            % Only a plain number is a coefficient. parseRxnEqu and constructS
+            % must agree on that, also with several spaces.
+            [S,mets] = constructS({'5'' adenylate +  2 A => 1/2 starch'});
+            testCase.verifyEqual(mets, {'1/2 starch';'5'' adenylate';'A'});
+            testCase.verifyEqual(full(S), [1;-1;-2]);
+        end
+
+        function printModelStatsCountsEcCodes(testCase)
+            % Two EC numbers in three entries, one of them empty.
+            m = stoichModel([-1 0 0;1 -1 0;0 1 -1],{'A';'B';'C'},ones(3,1),{'c'},zeros(3,1),1000*ones(3,1),zeros(3,1));
+            m.eccodes = {'1.1.1.1;2.7.1.1';'1.1.1.1';''};
+            out = evalc('printModelStats(m);');
+            count = regexp(out, 'EC-numbers\s+(\d+)', 'tokens', 'once');
+            testCase.verifyEqual(count, {'2'});
+        end
+
+        function printModelStatsLeavesOutBoundaryMets(testCase)
+            % A[b] => A => B => B[b] has no dead ends.
+            m = stoichModel([-1 0 0;1 -1 0;0 1 -1;0 0 1],{'A';'A';'B';'B'},[2;1;1;2],{'c';'b'}, ...
+                zeros(3,1),1000*ones(3,1),zeros(3,1));
+            m.unconstrained = [1;0;0;1];
+            out = evalc('printModelStats(m, true, true);');
+            testCase.verifyFalse(contains(out, 'Dead-end metabolites'));
+        end
+
+        function checkModelStructReportsFieldLengths(testCase)
+            % Fields that are out of step with the ids are each reported, and
+            % the later checks, which need them in step, are left out.
+            m = stoichModel([-1 0;1 -1;0 1],{'A';'B';'C'},ones(3,1),{'c'},[0;0],[1000;1000],[0;0]);
+            issues = checkModelStruct(m);
+            testCase.verifyFalse(any(strcmp({issues.category}, 'wrong_type')));
+            m.rxnNames = {'one name'}; m.metCharges = [0;0]; m.b = 0;
+            m.compOutside = {'';''};
+            issues = checkModelStruct(m);
+            messages = strjoin({issues.message}, newline);
+            for field = {'rxnNames','metCharges','b','compOutside'}
+                testCase.verifySubstring(messages, ['"' field{1} '"']);
+            end
+            testCase.verifyTrue(all(strcmp({issues.category}, 'wrong_type')));
+            testCase.verifyError(@() checkModelStruct(m), 'RAVEN:modelError');
+        end
+
+        function checkModelStructReportsCompartmentIndexes(testCase)
+            m = stoichModel([-1 0;1 -1;0 1],{'A';'B';'C'},ones(3,1),{'c'},[0;0],[1000;1000],[0;0]);
+            m.rxnComps = [1;2];
+            issues = checkModelStruct(m);
+            testCase.verifyTrue(any(contains({issues.message}, '"rxnComps"')));
+            m.rxnComps = [1;NaN]; % not given for R2
+            issues = checkModelStruct(m);
+            testCase.verifyFalse(any(contains({issues.message}, '"rxnComps"')));
+        end
+
+        function checkModelStructNamesOnlyRxnsOfMissingGene(testCase)
+            % G1 is missing from genes; the rule with G10 is correct.
+            m = stoichModel([-1 0;1 -1;0 1],{'A';'B';'C'},ones(3,1),{'c'},[0;0],[1000;1000],[0;0]);
+            m.genes = {'G10'}; m.grRules = {'G1';'G10'}; m.rxnGeneMat = sparse([0;1]);
+            issues = checkModelStruct(m);
+            hit = issues(strcmp({issues.target}, 'G1'));
+            testCase.verifyNumElements(hit, 1);
+            testCase.verifySubstring(hit.message, '"R1"');
+        end
+
+        function checkModelStructCategories(testCase)
+            % No objective and an empty reaction, in a model without the
+            % optional rxnGeneMat.
+            m = stoichModel([-1 0;1 0],{'A';'B'},[1;1],{'c'},[0;0],[1000;1000],[0;0]);
+            m.genes = {'G1'}; m = rmfield(m, 'rxnGeneMat');
+            issues = checkModelStruct(m);
+            isObjective = contains({issues.message}, 'objective function');
+            testCase.verifyEqual({issues(isObjective).category}, {'objective'});
+            isEmptyRxn = contains({issues.message}, 'reactions are empty');
+            testCase.verifyEqual({issues(isEmptyRxn).category}, {'unused'});
+        end
+
+        function parseFormulasIgnoresChargeNumber(testCase)
+            % The number after the sign is the charge, not a coefficient.
+            [elements,useMat,exitFlag] = parseFormulas({'Fe+3';'SO4-2';'H+'});
+            count = @(row,el) useMat(row,strcmp(elements.abbrevs,el));
+            testCase.verifyEqual(exitFlag, [1;1;1]);
+            testCase.verifyEqual([count(1,'Fe') count(2,'S') count(2,'O') count(3,'H')], [1 1 4 1]);
+        end
+
+        function parseFormulasAddsUpInchiComponents(testCase)
+            [elements,useMat,exitFlag] = parseFormulas({'InChI=1S/C6H8O7.2H2O/c7-3';'InChI=1S/4Fe.4S'}, true, true);
+            count = @(row,el) useMat(row,strcmp(elements.abbrevs,el));
+            testCase.verifyEqual(exitFlag, [1;1]);
+            testCase.verifyEqual([count(1,'C') count(1,'H') count(1,'O')], [6 12 9]);
+            testCase.verifyEqual([count(2,'Fe') count(2,'S')], [4 4]);
+        end
+
+        function printFluxesKeepsFileWhenFluxesAreEmpty(testCase)
+            % The input is checked before the output file is opened.
+            f = [tempname '.txt'];
+            testCase.addTeardown(@() delete(f));
+            fid = fopen(f,'w'); fprintf(fid,'earlier results'); fclose(fid);
+            testCase.verifyError(@() printFluxes(testCase.model, [], 'outputFile', f), 'RAVEN:badInput');
+            testCase.verifyEqual(fileread(f), 'earlier results');
+        end
+
+        function printFluxesWritesFileWithoutRxnNames(testCase)
+            f = [tempname '.txt'];
+            testCase.addTeardown(@() delete(f));
+            m = rmfield(testCase.model, 'rxnNames');
+            evalc('printFluxes(m, ones(numel(m.rxns),1), ''onlyExchange'', false, ''outputFile'', f);');
+            testCase.verifySubstring(fileread(f), m.rxns{end});
+        end
+
+        function getElementalBalanceFollowsRequestedOrder(testCase)
+            % Entries come in the order of the input, also for a repeated id.
+            % R1 is balanced, R2 is not, R3 has no formula and R4 has one that
+            % cannot be parsed next to a missing one.
+            %                   R1 R2 R3 R4
+            m = stoichModel([-1 -1 -1 0;1 0 0 0;0 1 0 0;0 0 1 -1;0 0 0 1],{'A';'B';'C';'D';'E'}, ...
+                ones(5,1),{'c'},zeros(4,1),1000*ones(4,1),zeros(4,1));
+            m.metFormulas = {'CH4';'CH4';'CO2';'';'Zz3'};
+            m.metCharges = [0;1;0;NaN;0];
+            bs = getElementalBalance(m);
+            testCase.verifyEqual(bs.balanceStatus, [1;0;-1;-2]);
+            testCase.verifyEqual(bs.chargeStatus, [0;1;-1;-1]);
+            testCase.verifyEqual(bs.chargeResidual, [1;0;NaN;NaN]);
+            part = getElementalBalance(m, {'R4';'R1';'R1';'R2'});
+            testCase.verifyEqual(part.balanceStatus, [-2;1;1;0]);
+            testCase.verifyEqual(size(part.leftComp,1), 4);
+        end
     end
+end
+
+function m=stoichModel(S,names,metComps,comps,lb,ub,rev)
+% Smallest complete model with the given stoichiometry: metabolites are named
+% <name>_<comp> and reactions R1..Rn
+[nMets,nRxns]=size(S);
+m=struct(); m.id='toy'; m.name='toy';
+m.rxns=arrayfun(@(k) sprintf('R%d',k),(1:nRxns)','UniformOutput',false);
+m.rxnNames=m.rxns;
+m.metNames=names(:); m.comps=comps(:); m.compNames=comps(:); m.metComps=metComps(:);
+m.mets=strcat(m.metNames,'_',reshape(m.comps(m.metComps),[],1));
+m.S=sparse(S); m.lb=lb(:); m.ub=ub(:); m.rev=rev(:);
+m.c=zeros(nRxns,1); m.b=zeros(nMets,1);
+m.genes={}; m.grRules=repmat({''},nRxns,1); m.rxnGeneMat=sparse(nRxns,0);
+m.metFormulas=repmat({'CH4'},nMets,1);
+end
+
+function [uptake,secretion]=splitSummary(txt)
+% The two flux tables that modelSummary prints
+iUptake=strfind(txt,'UPTAKE'); iSecretion=strfind(txt,'SECRETION');
+uptake=txt(iUptake(1):iSecretion(1));
+secretion=txt(iSecretion(1):end);
 end

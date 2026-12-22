@@ -22,8 +22,8 @@ function metabolites=parseRxnEqu(equations)
 %     1 A + 3 B (=> or <=>) 5 C + 2 D
 %
 % with a space around each arrow and plus sign and between a coefficient and
-% its metabolite name. If the equation is expressed as for example
-% '... + (n-1) starch', '(n-1) starch' is interpreted as one metabolite.
+% its metabolite name. A coefficient is a plain number: in '(n-1) starch',
+% '1/2 starch' and "5' adenylate" the first word is part of the name.
 
 if ~iscell(equations)
     equations={equations};
@@ -40,7 +40,7 @@ equations=strtrim(equations);
 
 for i=1:numel(equations)
     %Split each equation in possible metabolites
-    candidates=regexp(equations{i},'€','split');
+    candidates=strtrim(regexp(equations{i},'€','split'));
     
     %If the splitting character is at the end (if exchange rxns), then an
     %empty string will exist together with the real ones. Remove it
@@ -58,13 +58,8 @@ for i=1:numel(equations)
             %Add the metabolite
             metabolites{end+1,1}=candidates{j}; %#ok<AGROW>
         else
-            potNumber=candidates{j}(1:space(1));
-            %I use str2double here which can't deal with fractions (1/3 glc
-            %and so on). I do this because I don't want to risk calling
-            %functions
-            [~,isNumber]=str2num(potNumber);
-
-            if isNumber==1
+            %The same test as in constructS
+            if ~isnan(str2double(candidates{j}(1:space(1))))
                 %Remove the coefficient
                 metName=candidates{j}(space(1)+1:end);
                 metabolites{end+1,1}=metName; %#ok<AGROW>

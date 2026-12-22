@@ -23,7 +23,9 @@ function [reducedModel, deletedReactions, deletedMetabolites]=simplifyModel(mode
 % deleteZeroInterval : logical
 %     delete reactions that are constrained to zero flux (default false).
 % deleteInaccessible : logical
-%     delete dead end reactions (default false).
+%     delete dead end reactions: reactions with a metabolite that the remaining
+%     reactions only produce or only consume, in the directions that their
+%     bounds allow, or that takes part in no other reaction (default false).
 % deleteMinMax : logical
 %     delete reactions that cannot carry a flux, as determined by haveFlux
 %     under the bounds of the model. The run time grows with the number of
@@ -51,9 +53,11 @@ function [reducedModel, deletedReactions, deletedMetabolites]=simplifyModel(mode
 % reducedModel : struct
 %     an updated model structure.
 % deletedReactions : cell
-%     a cell array with the IDs of all deleted reactions.
+%     a cell array with the IDs of all deleted reactions, except those merged
+%     into another reaction by groupLinear.
 % deletedMetabolites : cell
-%     a cell array with the IDs of all deleted metabolites.
+%     a cell array with the IDs of all deleted metabolites, except those removed
+%     by groupLinear.
 %
 % Examples
 % --------
@@ -125,56 +129,51 @@ if deleteInaccessible==true
         warning('RAVEN:warning', '%s', EM);
     end
     
+    %The search works on masks, and the reactions and metabolites are removed
+    %at the end. A reaction that only runs backwards does not count in its
+    %forward direction. A blocked reaction counts as if it were open
+    %forwards; deleteZeroInterval removes those
+    keepRxns=true(numel(reducedModel.rxns),1);
+    keepMets=true(numel(reducedModel.mets),1);
+    isReserved=false(numel(reducedModel.rxns),1);
+    if ~isempty(reservedRxns)
+        isReserved(ismember(reducedModel.rxns,reservedRxns))=true;
+    end
+    backward=reducedModel.lb(:)<0;
+    forward=~(backward & reducedModel.ub(:)<=0);
+    produced=double(reducedModel.S>0);
+    consumed=double(reducedModel.S<0);
+    involved=produced+consumed;
+    %A non-zero model.b is an exchange of the metabolite
+    in=any(reducedModel.b<0,2);
+    out=any(reducedModel.b>0,2);
+    
     while true
-        %Find all metabolites that are only reactants or only products.
-        %Delete those metabolites and reactions. This is done until no more
-        %such reactions are found
+        %Find all metabolites that are only reactants or only products, or that
+        %participate in only one reaction. Delete those metabolites and
+        %reactions. This is done until no more such reactions are found
+        fwd=double(keepRxns & forward);
+        bwd=double(keepRxns & backward);
+        nProducing=produced*fwd+consumed*bwd+in;
+        nConsuming=consumed*fwd+produced*bwd+out;
+        nReactions=involved*double(keepRxns);
+        notInUse=keepMets & (nProducing==0 | nConsuming==0 | (nReactions<=1 & ~in & ~out));
         
-        %Construct a stoichiometric matrix where all reactions are written
-        %as reversible
+        rxnsNotInUse=keepRxns & ~isReserved & involved'*double(notInUse)>0;
+        keepRxns(rxnsNotInUse)=false;
+        deletedReactions=[deletedReactions; sort(reducedModel.rxns(rxnsNotInUse))];
         
-        %Add fake exchange reactions if model.b~=0
-        in=any(reducedModel.b<0,2);
-        out=any(reducedModel.b>0,2);
-        I=speye(numel(reducedModel.mets));
-        revS=[reducedModel.S,reducedModel.S(:,reducedModel.lb<0)*-1 I(:,in) I(:,out)*-1];
+        %Metabolites of a reserved reaction stay in the model
+        orphaned=keepMets & involved*double(keepRxns)==0 & ~in & ~out;
+        keepMets(orphaned)=false;
+        deletedMetabolites=[deletedMetabolites; reducedModel.mets(orphaned)];
         
-        metUsage=sum(abs(revS')>0);
-        onlyProducts=sum(revS'>0) == metUsage;
-        onlyReactants=sum(revS'<0) == metUsage;
-        
-        %Also remove metabolites that only participate in one reversible
-        %reaction Do not remove the ones in one reversible reaction if is
-        %also has a non-zero coefficient in model.b
-        notInUse=onlyProducts | onlyReactants | (sum(abs(reducedModel.S')>0)<=1 & (~in & ~out)');
-        deletedRxn=false;
-        if any(notInUse)
-            %Find their corresponding reactions
-            rxnsNotInUse=sum(abs(reducedModel.S(notInUse,:))>0,1)>0;
-            rxnsToDelete=setdiff(reducedModel.rxns(rxnsNotInUse),reservedRxns);
-            deletedReactions=[deletedReactions; rxnsToDelete];
-            
-            %Remove reactions
-            reducedModel=removeReactions(reducedModel,rxnsToDelete);
-            
-            %Remove metabolites. Recalculate since it could be that some
-            %cannot be deleted due to reserved rxns
-            notInUse=orphanedMets(reducedModel);
-            deletedMetabolites=[deletedMetabolites; reducedModel.mets(notInUse)];
-            reducedModel=removeMets(reducedModel,notInUse);
-            
-            %It could happen that it just finds reserved reactions and gets
-            %stuck
-            if ~isempty(rxnsToDelete)
-                deletedRxn=true;
-            end
-        else
-            break;
-        end
-        if deletedRxn==false
+        if ~any(rxnsNotInUse)
             break;
         end
     end
+    reducedModel=removeReactions(reducedModel,~keepRxns);
+    reducedModel=removeMets(reducedModel,~keepMets);
 end
 
 if deleteMinMax==true
@@ -215,12 +214,10 @@ if constrainReversible==true
         reducedModel.rev(revs(J>10^-10))=0; %Ignore reverse direction
         reducedModel.lb(revs(J>10^-10))=0;
     
-        toSwitch=revs(I>10^-10);
-        reducedModel.rev(toSwitch)=0; %Change directionality
-        reducedModel.ub(toSwitch)=reducedModel.lb(toSwitch)*-1;
+        toSwitch=revs(I>10^-10); %Change directionality
+        reducedModel=reverseRxns(reducedModel,reducedModel.rxns(toSwitch));
+        reducedModel.rev(toSwitch)=0;
         reducedModel.lb(toSwitch)=0;
-        reducedModel.S(:,toSwitch)=reducedModel.S(:,toSwitch).*-1;
-        reducedModel.c(toSwitch)=reducedModel.c(toSwitch)*-1;
     end
 end
 if groupLinear==true
@@ -228,22 +225,15 @@ if groupLinear==true
         fprintf('NOTE: You have chosen to group linear reactions. This option does not keep track of gene/reaction associations when reactions are merged. Deleting all gene information\n');
     end
     
+    reg=ravenModelFields();
+    for field={reg(strcmp({reg.type},'gene')).name}
+        if isfield(reducedModel,field{1})
+            reducedModel.(field{1})=reducedModel.(field{1})([]);
+        end
+    end
     reducedModel.genes={};
     reducedModel.rxnGeneMat=sparse(numel(reducedModel.rxns),0);
-    reducedModel.grRules(:)={''};
-    
-    if isfield(reducedModel,'geneShortNames')
-        reducedModel.geneShortNames={};
-    end
-    if isfield(reducedModel,'proteins')
-        reducedModel.proteins={};
-    end
-    if isfield(reducedModel,'geneMiriams')
-        reducedModel.geneMiriams={};
-    end
-    if isfield(reducedModel,'geneComps')
-        reducedModel.geneComps=[];
-    end
+    reducedModel.grRules=repmat({''},numel(reducedModel.rxns),1);
     
     %Convert the model to irreversible
     irrevModel=convertToIrrev(reducedModel);
@@ -257,8 +247,8 @@ if groupLinear==true
         
         %Select all metabolites that are only present as reactants/products
         %in one reaction
-        singleNegative=find(sum(irrevModel.S'<0)==1);
-        singlePositive=find(sum(irrevModel.S'>0)==1);
+        singleNegative=find(sum(irrevModel.S<0,2)==1);
+        singlePositive=find(sum(irrevModel.S>0,2)==1);
         
         %Retrieve the common metabolites
         common=intersect(singleNegative,singlePositive);
@@ -277,15 +267,16 @@ if groupLinear==true
                 %multiplied before being merged with the first
                 stoichRatio=abs(irrevModel.S(common(i),involvedRxns(1))/irrevModel.S(common(i),involvedRxns(2)));
                 
-                %Add the second to the first
-                irrevModel.S(:,involvedRxns(1))=irrevModel.S(:,involvedRxns(1))+irrevModel.S(:,involvedRxns(2))*stoichRatio;
+                %Add the second to the first. A metabolite that cancels must not
+                %keep a rounding residual as its coefficient
+                old=irrevModel.S(:,involvedRxns(1));
+                added=irrevModel.S(:,involvedRxns(2))*stoichRatio;
+                merged=old+added;
+                merged(abs(merged)<1e-10*max(abs(old),abs(added)))=0;
+                irrevModel.S(:,involvedRxns(1))=merged;
                 
                 %Clear the second reaction
                 irrevModel.S(:,involvedRxns(2))=0;
-                
-                %This is to prevent numerical issues. It should be 0
-                %already
-                irrevModel.S(common(i),involvedRxns(1))=0;
                 
                 %At this point the second reaction is certain to be deleted
                 %in a later step and can therefore be ignored
@@ -321,7 +312,7 @@ if groupLinear==true
         end
         
         %Now delete all reactions that involve no metabolites
-        I=find(sum(irrevModel.S~=0)==0);
+        I=find(sum(irrevModel.S~=0,1)==0);
         
         %Remove reactions
         irrevModel=removeReactions(irrevModel,I);
