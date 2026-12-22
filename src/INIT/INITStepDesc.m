@@ -51,12 +51,12 @@ classdef INITStepDesc
          if nargin > 3
             obj.RxnsToIgnoreMask = rxnsToIgnoreMask_;
          else
-            obj.RxnsToIgnoreMask = [1;0;0;0;0;0;0;0];
+            obj.RxnsToIgnoreMask = [1,0,0,0,0,0,0,0];
          end
          if nargin > 4
             obj.MetsToIgnore = metsToIgnore_;
          else
-            obj.MetsToIgnore = [1;0;0;0;0;0;0;0];
+            obj.MetsToIgnore = [];
          end
          if nargin > 5
             obj.MILPParams = MILPParams_;
@@ -70,7 +70,7 @@ classdef INITStepDesc
          if nargin > 6
             obj.AbsMIPGaps = absMIPGaps_;
          else
-            obj.AbsMIPGaps = 10;            
+            obj.AbsMIPGaps = repmat({10},numel(obj.MILPParams),1);
          end
       end
    end
