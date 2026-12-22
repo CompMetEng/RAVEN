@@ -44,7 +44,7 @@ function model=editMiriam(model,type,object,miriamName,miriams,keep)
 % --------
 %     model = editMiriam(model, type, object, miriamName, miriams, keep);
 miriamName=char(miriamName);
-miriams=convertCharArray(miriams);
+miriams=reshape(convertCharArray(miriams),[],1);
 
 %Check 'keep' input
 keep=char(keep);
@@ -83,12 +83,10 @@ end
 
 miriamFieldName=[type,'Miriams'];
 
-if isfield(model,miriamFieldName)
-    [extractedMiriams,extractedMiriamNames]=extractMiriam(model.(miriamFieldName)(idxInModel),'all');
-else
-    extractedMiriams=cell(numel(idxInModel),1);
-    extractedMiriamNames={miriamName};
+if ~isfield(model,miriamFieldName)
+    model.(miriamFieldName)=cell(numel(model.([type,'s'])),1);
 end
+[extractedMiriams,extractedMiriamNames]=extractMiriam(model.(miriamFieldName)(idxInModel),'all');
 
 [~, midx]=ismember(miriamName,extractedMiriamNames);
 if strcmp(keep,'remove')
@@ -106,12 +104,10 @@ else
     noMiriam=cellfun(@isempty,extractedMiriams(:,midx));
     extractedMiriams(noMiriam,midx)=miriams(noMiriam);
     if strcmp(keep,'add') % Skipped when only filling empty entries
-        existingMiriams=[split(extractedMiriams(~noMiriam,midx),'; '), miriams(~noMiriam)];
-        uniqueMiriams=cell(size(existingMiriams,1),1);
-        for i=1:size(existingMiriams,1)
-            uniqueMiriams{i,1}=strjoin(unique(existingMiriams(i,:)), {'; '});
+        for i=reshape(find(~noMiriam),1,[])
+            ids=[strsplit(extractedMiriams{i,midx},'; '), miriams(i)];
+            extractedMiriams{i,midx}=strjoin(unique(ids),'; ');
         end
-        extractedMiriams(~noMiriam,midx)=uniqueMiriams;
     end
 end
 
