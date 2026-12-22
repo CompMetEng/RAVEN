@@ -76,7 +76,8 @@ function GSS = parseScores(inputFile, varargin)
 % For 'uniprot', the keys are also the terms searched for in the
 % "Subcellular location [CC]" free text, matched as whole words and case
 % insensitively. The keys must be the noun forms used by UniProt. A term that is
-% not a key is not searched.
+% not a key is not searched. An id cell with several names, separated by spaces,
+% ";" or "/" (as the ordered locus names of E. coli), gives one gene per name.
 %
 % Examples
 % --------
@@ -234,6 +235,7 @@ if isempty(locIdx)
 end
 idIdx = i_idColumnIndex(T, idColumn);
 ids = string(T{:,idIdx});
+ids(ismissing(ids)) = "";
 loc = string(T{:,locIdx});
 
 labels = lower(string(keys(map)));
@@ -261,10 +263,14 @@ for i = 1:numel(ids)
         end
     end
 end
-keep = hasHit & strlength(strtrim(ids)) > 0;
-GSS.genes = cellstr(ids(keep));
+% A cell can hold several ordered locus names ('b0720 JW0710'); each is a gene id
+names = regexp(cellstr(ids(hasHit)), '[^\s;/]+', 'match');
+M = M(hasHit, :);
+row = repelem((1:numel(names))', cellfun(@numel, names(:)));
+names = [cell(1,0), names{:}];
+GSS.genes = names(:);
 GSS.compartments = cellstr(codeList);
-GSS.scores = M(keep, :);
+GSS.scores = M(row, :);
 end
 
 % ------------------------------------------------------------------------- helpers
