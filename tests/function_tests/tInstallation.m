@@ -145,7 +145,7 @@ classdef tInstallation < RavenTestCase
             d = tempname; mkdir(d);
             cleanup = onCleanup(@() rmdir(d, 's'));
             fid = fopen(fullfile(d, 'savepath.m'), 'w');
-            fprintf(fid, 'function savepath(varargin)\nend\n');
+            fprintf(fid, 'function notSaved=savepath(varargin)\nnotSaved=0;\nend\n');
             fclose(fid);
             ws = warning('off', 'all');
             oldPath = addpath(d);
@@ -173,7 +173,7 @@ classdef tInstallation < RavenTestCase
         end
 
         function checkRavenNamesRaven2AndHowToRemoveIt(testCase)
-            % The error at the end of checkRaven comes after the report, so the
+            % The report comes before the error at the end of checkRaven, so the
             % output is read from a diary.
             [old, restore] = raven2OnPath(testCase); %#ok<ASGLU>
             log = [tempname '.txt'];
@@ -188,8 +188,84 @@ classdef tInstallation < RavenTestCase
             diary('off');
             testCase.verifyEqual(id, 'RAVEN:multipleVersions');
             txt = fileread(log);
-            testCase.verifySubstring(txt, 'RAVEN 2.11.4 is also on the MATLAB path');
-            testCase.verifySubstring(txt, ['removeRavenFromPath(''' old ''')']);
+            testCase.verifySubstring(txt, 'RAVEN 2.11.4 is also on the path');
+            testCase.verifySubstring(txt, 'GECKO 3 needs RAVEN 2');
+            % The way to RAVEN 3 is printed before the way back to RAVEN 2
+            keep3 = strfind(txt, ['removeRavenFromPath(''' old ''')']);
+            keep2 = strfind(txt, ['removeRavenFromPath(''' testCase.ravenRoot ''')']);
+            testCase.verifyNumElements(keep3, 1);
+            testCase.verifyNumElements(keep2, 1);
+            testCase.verifyLessThan(keep3, keep2);
+            testCase.verifySubstring(txt, ['cd(''' fullfile(old,'installation') ''')']);
+        end
+
+        function startupHintNeedsTheWholeFolderName(testCase)
+            % startup.m names a folder that only starts with the name of the RAVEN 2
+            % folder, and then the RAVEN 2 folder itself.
+            [old, restore] = raven2OnPath(testCase); %#ok<ASGLU>
+            d = fullfile(fileparts(old), 'stubs');
+            writeFile(fullfile(d,'userpath.m'), sprintf('function p=userpath(varargin)\np=''%s'';\nend\n', d));
+            writeFile(fullfile(d,'startup.m'), sprintf('addpath(''%s'');\n', [old '3']));
+            testCase.verifyFalse(contains(checkRavenOutput(testCase), 'Delete the lines'));
+            writeFile(fullfile(d,'startup.m'), sprintf('addpath(genpath(''%s''));\n', old));
+            testCase.verifySubstring(checkRavenOutput(testCase), 'Delete the lines');
+        end
+
+        function checkRavenReportsAPathThatIsNotSaved(testCase)
+            [old, restore] = raven2OnPath(testCase); %#ok<ASGLU>
+            d = fullfile(fileparts(old), 'stubs');
+            writeFile(fullfile(d,'userpath.m'), sprintf('function p=userpath(varargin)\np=''%s'';\nend\n', d));
+            writeFile(fullfile(d,'savepath.m'), sprintf('function notSaved=savepath(varargin)\nnotSaved=1;\nend\n'));
+            clear('savepath');
+            testCase.verifySubstring(checkRavenOutput(testCase), 'run addRavenToUserPath');
+            warning('on', 'RAVEN:pathNotSaved');
+            testCase.verifyWarning(@() removeRavenFromPath(old), 'RAVEN:pathNotSaved');
+        end
+
+        function checkRavenStopsWithRaven2InItsFolder(testCase)
+            % Copy checkRaven to a folder that also holds RAVEN 2, in the root or in a
+            % subfolder.
+            for sub = {'', 'RAVEN2'}
+                d = tempname;
+                testCase.addTeardown(@() rmdir(d, 's'));
+                mkdir(fullfile(d, sub{1}, 'installation'));
+                copyfile(fullfile(testCase.ravenRoot,'checkRaven.m'), d);
+                writeFile(fullfile(d,sub{1},'installation','checkInstallation.m'), sprintf('%% RAVEN\n'));
+                before = path;
+                old = cd(d);
+                back = onCleanup(@() cd(old));
+                testCase.verifyError(@() evalc('checkRaven(false,''none'')'), 'RAVEN:mixedInstallation');
+                clear back
+                testCase.verifyEqual(path, before);
+            end
+        end
+
+        function findRAVENrootIgnoresThePreferenceOfAnotherVersion(testCase)
+            [old, restore] = raven2OnPath(testCase); %#ok<ASGLU>
+            hadPref = ispref('RAVEN','ravenPath');
+            if hadPref
+                stored = getpref('RAVEN','ravenPath');
+                testCase.addTeardown(@() setpref('RAVEN','ravenPath',stored));
+            else
+                testCase.addTeardown(@() rmpref('RAVEN','ravenPath'));
+            end
+            setpref('RAVEN','ravenPath',old);
+            clear('findRAVENroot');
+            testCase.verifyEqual(findRAVENroot(), testCase.ravenRoot);
+        end
+
+        function removeRavenFromPathKeepsItselfInsideTheOtherFolder(testCase)
+            % The folder above this RAVEN also holds a folder on the path.
+            [~, restore] = raven2OnPath(testCase); %#ok<ASGLU>
+            above = fileparts(testCase.ravenRoot);
+            other = tempname(above);
+            mkdir(other);
+            testCase.addTeardown(@() rmdir(other, 's'));
+            addpath(other);
+            removeRavenFromPath(above);
+            folders = strsplit(path, pathsep);
+            testCase.verifyFalse(any(strcmp(folders, other)));
+            testCase.verifyEqual(exist('solveLP','file'), 2);
         end
 
         function findOtherRavenFindsNoneWithOneInstallation(testCase)
@@ -228,6 +304,25 @@ classdef tInstallation < RavenTestCase
     end
 end
 
+function txt = checkRavenOutput(testCase)
+% Output of checkRaven when it ends with an error, read from a diary
+log = [tempname '.txt'];
+testCase.addTeardown(@() delete(log));
+diary(log);
+try
+    checkRaven(false, 'none');
+catch
+end
+diary('off');
+txt = fileread(log);
+end
+
+function writeFile(file, txt)
+fid = fopen(file, 'w');
+fprintf(fid, '%s', txt);
+fclose(fid);
+end
+
 function [old, restore] = raven2OnPath(testCase)
 % Add one folder of an installation with the layout of RAVEN 2 to the path, and
 % a stub of savepath that keeps the saved path of the user. The path is
@@ -238,7 +333,7 @@ stubs = fullfile(top, 'stubs');
 files = {fullfile(old,'core','oldFunction.m'), 'function oldFunction()\nend\n'
     fullfile(old,'installation','checkInstallation.m'), 'function checkInstallation()\n%% Check the RAVEN installation\nend\n'
     fullfile(old,'version.txt'), '2.11.4\n'
-    fullfile(stubs,'savepath.m'), 'function savepath(varargin)\nend\n'};
+    fullfile(stubs,'savepath.m'), 'function notSaved=savepath(varargin)\nnotSaved=0;\nend\n'};
 for i = 1:size(files,1)
     [~,~] = mkdir(fileparts(files{i,1}));
     fid = fopen(files{i,1}, 'w');

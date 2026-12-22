@@ -50,9 +50,15 @@
 * Change the feasibility tolerances of `optimizeProb` for Gurobi, GLPK, HiGHS and SCIP (was: 1e-9, none for SCIP) (#45)
 * New: `datasetMetrics` reports R2, mean relative error and fold error; `experimentDistance` returns them (#33)
 * New: `findOtherRaven` lists the other RAVEN installations on the MATLAB path, such as RAVEN 2, with their folder and version
-* Change `checkRaven`: it reports another RAVEN installation on the path with its version, its folder and the command that removes it (was: only an error at the end, without the folder)
+* Change `checkRaven`: with another RAVEN installation on the path, it ends with the version and folder of each and the commands to keep either RAVEN 3 or RAVEN 2 on the path, for a folder, an Add-On, `startup.m` and `MATLABPATH` (was: only an error, without the folder)
+* Change `checkRaven`: it stops before it changes the path when the RAVEN folder also holds another RAVEN version (`RAVEN:mixedInstallation`)
+* Fix `checkRaven` reporting `Pass` when MATLAB cannot save the path; it names `addRavenToUserPath` instead
+* Fix the version comparison of `checkRaven`: a pre-release is older than its release, and 3.1.0 is newer than 3.0.5
+* Fix the installation type of `checkRaven` for a ZIP installation next to the Add-On of another version, and let it run in MATLAB without Java
 * Change `checkFunctionUniqueness`: the error for several RAVEN versions names their folders and versions and has the identifier `RAVEN:multipleVersions`
 * Add the argument `folder` to `removeRavenFromPath`: it removes only that installation from the path
+* Change `removeRavenFromPath`: it prints what it removes, warns when the path cannot be saved, and without `folder` stops only if the running version is an Add-On (was: any RAVEN Add-On)
+* Change `findRAVENroot`: it uses its own location, and the preference `ravenPath` only if that has no `version.txt` (was: the preference first, which RAVEN 2 also sets)
 
 #### Models and gene rules
 

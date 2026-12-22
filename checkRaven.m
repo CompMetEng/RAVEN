@@ -7,8 +7,10 @@ function [currVer, installType] = checkRaven(developMode, checkBinaries)
 %   present), tests them, tests model import and export and the LP solvers,
 %   and checks for functions with overlapping names between RAVEN and other
 %   toolboxes or user-defined functions on the MATLAB path. Another RAVEN
-%   installation on the path, for example RAVEN 2, is reported with the way to
-%   remove it, and raises an error at the end of the checks. A binary that
+%   installation on the path, for example RAVEN 2, raises an error at the end
+%   of the checks, after the steps to keep one version on the path. Files of
+%   another RAVEN version inside this RAVEN folder raise an error before the
+%   path is changed. A binary that
 %   cannot be downloaded or does not work gives a warning with the ways to
 %   get it, not an error.
 %
@@ -66,10 +68,9 @@ end
 [ravenDir,~,~]=fileparts(ST(I).file);
 
 installType = 2; % If neither git nor add-on, then ZIP was downloaded
-addList = matlab.addons.installedAddons;
 if isfolder(fullfile(ravenDir,'.git'))
     installType = 0;
-elseif any(strcmp(addList.Name,'RAVEN Toolbox'))
+elseif isAddOnFolder(ravenDir)
     installType = 1;
 end
 
@@ -98,27 +99,18 @@ if exist(fullfile(ravenDir,'version.txt'), 'file') == 2
         fprintf([currVer '\n']);
         try
             newVer=strtrim(webread('https://raw.githubusercontent.com/CompMetEng/RAVEN/main/version.txt'));
-            newVerNum=str2double(strsplit(newVer,'.'));
-            currVerNum=str2double(strsplit(currVer,'.'));
-            for i=1:3
-                if currVerNum(i)<newVerNum(i)
-                    fprintf(myStr('   > Latest RAVEN release available',40))
-                    printOrange([newVer,'\n'])
-                    switch installType
-                        case 0
-                            printOrange('     Run git pull in your favourite git client\n')
-                            printOrange('     to get the latest RAVEN release\n');
-                        case 1
-                            printOrange(myStr('     Instructions on how to upgrade',40))
-                            fprintf('<a href="https://raven-docs.readthedocs.io/en/latest/installation/raven.html#upgrade">here</a>\n');
-                        case 2
-                            printOrange(myStr('     Instructions on how to upgrade',40))
-                            fprintf('<a href="https://raven-docs.readthedocs.io/en/latest/installation/raven.html#upgrade">here</a>\n');                            
-                    end
-                    break
-                elseif i==3
-                    fprintf('   > You are running the latest RAVEN release\n');
+            if isOlderVersion(currVer,newVer)
+                fprintf(myStr('   > Latest RAVEN release available',40))
+                printOrange([newVer,'\n'])
+                if installType == 0
+                    printOrange('     Run git pull in your favourite git client\n')
+                    printOrange('     to get the latest RAVEN release\n');
+                else
+                    printOrange(myStr('     Instructions on how to upgrade',40))
+                    fprintf('<a href="https://raven-docs.readthedocs.io/en/latest/installation/raven.html#upgrade">here</a>\n');
                 end
+            else
+                fprintf('   > You are running the latest RAVEN release\n');
             end
         catch
             fprintf(myStr('   > Checking for latest RAVEN release',40))
@@ -142,18 +134,23 @@ fprintf([computer('arch'),'\n'])
 fprintf(myStr(' > Set RAVEN in MATLAB path',40))
 subpath=regexp(genpath(ravenDir),pathsep,'split'); %List all subdirectories
 relativePath=strrep(subpath,ravenDir,''); %the folder that holds RAVEN can have any name
-pathsToKeep=~contains(relativePath,{'.git','doc'});
+subpath=subpath(~contains(relativePath,{'.git','doc'}) & ~cellfun(@isempty,subpath));
+stopIfMixed(ravenDir,subpath)
 try
-    addpath(strjoin(subpath(pathsToKeep),pathsep));
+    addpath(strjoin(subpath,pathsep));
     fprintf('Pass\n');
     fprintf(myStr(' > Save MATLAB path',40))
-    try
-        savepath
-        fprintf('Pass\n')   
-    catch
+    if savepath == 0
+        fprintf('Pass\n')
+    elseif installType == 1
+        fprintf('Not needed for an Add-On\n')
+    elseif ~isempty(startupFileWith(ravenDir))
+        fprintf('Not needed, startup.m adds RAVEN\n')
+    else
         printOrange('Fail\n')
-        fprintf(['   You might have to rerun checkRaven again\n'...
-                 '   next time you start up MATLAB\n'])        
+        fprintf('   MATLAB cannot write to %s\n',which('pathdef.m'))
+        fprintf(['   Without a saved path, this RAVEN version is not found after a restart.\n'...
+                 '   To add it each time that MATLAB starts, run addRavenToUserPath\n'])
     end
 catch
     printOrange('Fail\n')
@@ -174,7 +171,10 @@ if isempty(others)
     fprintf('Pass\n')
 else
     printOrange('Fail\n')
-    reportOtherRaven(others)
+    for i = 1:numel(others)
+        fprintf('     RAVEN %s in %s\n',others(i).version,others(i).folder)
+    end
+    fprintf('     The steps to resolve this are at the end of this output\n')
 end
 
 if isunix
@@ -340,36 +340,140 @@ end
 
 fprintf('\n=== Compatibility ===\n');
 fprintf(myStr(' > Checking function uniqueness',40))
+if ~isempty(others)
+    printOrange('Fail\n')
+    reportOtherRaven(currVer,ravenDir,others)
+    error('RAVEN:multipleVersions','Another RAVEN version is on the MATLAB path: %s. See the steps above.',...
+        strjoin(strcat({'RAVEN '},{others.version},{' in '},{others.folder}),', '))
+end
 checkFunctionUniqueness();
 
 fprintf('\n*** checkRaven complete ***\n');
 end
 
-function reportOtherRaven(others)
-% Print each other RAVEN installation on the path with the way to remove it
-startupText = '';
-startupFile = '';
-if ~isempty(userpath)
-    startupFile = fullfile(userpath,'startup.m');
-    if isfile(startupFile)
-        startupText = fileread(startupFile);
-    end
+function reportOtherRaven(currVer,ravenDir,others)
+% Print the RAVEN versions on the path and the steps to keep one of them
+isRaven2 = arrayfun(@(x) isfile(fullfile(x.folder,'installation','checkInstallation.m')),others);
+printOrange('\n*** ACTION NEEDED: MORE THAN ONE RAVEN VERSION ON THE MATLAB PATH ***\n')
+fprintf('  RAVEN %s is now first on the path:\n    %s\n',currVer,ravenDir)
+for i = 1:numel(others)
+    fprintf('  RAVEN %s is also on the path:\n    %s\n',others(i).version,others(i).folder)
+end
+fprintf('  Use only one of them at a time.')
+if any(isRaven2)
+    fprintf(' GECKO 4 needs RAVEN 3, GECKO 3 needs RAVEN 2.')
+end
+
+if all(isRaven2)
+    fprintf('\n\n  To use RAVEN 3:\n')
+else
+    fprintf('\n\n  To use only the version that is now first:\n')
 end
 for i = 1:numel(others)
-    folder = others(i).folder;
-    fprintf('     RAVEN %s is also on the MATLAB path:\n       %s\n',others(i).version,folder)
-    fprintf('     Its functions can conflict with those of this version. Remove it:\n')
-    if contains(folder,'MATLAB Add-Ons')
-        fprintf('       Uninstall the RAVEN Toolbox with this version in the Add-On Manager\n')
-    else
-        fprintf('       removeRavenFromPath(''%s'')\n',strrep(folder,'''',''''''))
-    end
-    if contains(startupText,folder)
-        fprintf('     Also remove the lines with this folder from %s,\n',startupFile)
-        fprintf('     which add it each time that MATLAB starts\n')
-    end
+    printRemoval(others(i).folder,others(i).version)
 end
-fprintf('     Then restart MATLAB and run checkRaven again\n')
+%RAVEN 3 has its own checkInstallation.m in its root, so the current folder
+%matters for the way back to RAVEN 2
+if isscalar(others) && isRaven2
+    fprintf('\n  To use RAVEN 2 instead:\n')
+    printRemoval(ravenDir,currVer)
+    fprintf('    cd(''%s'')\n    checkInstallation\n',...
+        strrep(fullfile(others.folder,'installation'),'''',''''''))
+end
+fprintf('\n  removeRavenFromPath changes only the MATLAB path and deletes no files.\n\n')
+end
+
+function printRemoval(folder,ver)
+% Print how to take one RAVEN installation off the path
+name = '';
+if isAddOnFolder(folder)
+    [name,addOnVer] = findAddOn(ver);
+end
+if isempty(name)
+    fprintf('    removeRavenFromPath(''%s'')\n',strrep(folder,'''',''''''))
+else
+    fprintf('    Uninstall "%s", version %s, under Add-Ons > Manage Add-Ons\n',name,addOnVer)
+    fprintf('    (from R2025a: the Add-Ons panel)\n')
+end
+startupFile = startupFileWith(folder);
+if ~isempty(startupFile)
+    fprintf('    Delete the lines with this folder from %s\n',startupFile)
+end
+if any(startsWith(strcat(strsplit(getenv('MATLABPATH'),pathsep),filesep),[folder filesep]))
+    fprintf('    Delete this folder from the environment variable MATLABPATH\n')
+end
+end
+
+function yes = isAddOnFolder(folder)
+% True for a folder below the installation folder of MATLAB Add-Ons, which
+% has the name 'MATLAB Add-Ons' unless the user changed the setting
+yes = contains(folder,'MATLAB Add-Ons');
+try
+    s = settings;
+    addOnFolder = char(s.matlab.addons.InstallationFolder.ActiveValue);
+    yes = yes || (~isempty(addOnFolder) && startsWith(folder,[addOnFolder filesep]));
+catch
+end
+end
+
+function [name,addOnVer] = findAddOn(ver)
+% Name and version in the list of installed Add-Ons of the RAVEN with the
+% major version of ver, empty if it is not listed. The list has no folders.
+name = '';
+addOnVer = '';
+try
+    list = matlab.addons.installedAddons;
+catch
+    return
+end
+major = regexp(ver,'^\d+','match','once');
+found = find(contains(list.Name,'RAVEN') & strcmp(extractBefore(strcat(list.Version,'.'),'.'),major),1);
+if ~isempty(found)
+    name = char(list.Name(found));
+    addOnVer = char(list.Version(found));
+end
+end
+
+function file = startupFileWith(folder)
+% The startup.m in the userpath if it names the folder, otherwise empty
+file = '';
+if isempty(userpath)
+    return
+end
+startupFile = fullfile(userpath,'startup.m');
+%A folder name ends at a separator, quote or line end: RAVEN is not RAVEN3
+pattern = [regexptranslate('escape',strrep(folder,'''','''''')) '([\\/''";:,)\r\n]|$)'];
+if isfile(startupFile) && ~isempty(regexp(fileread(startupFile),pattern,'once'))
+    file = startupFile;
+end
+end
+
+function stopIfMixed(ravenDir,folders)
+% Raise an error if the RAVEN folder holds another RAVEN version, whose
+% functions would then come first on the path
+isOther = isfile(fullfile(folders,'installation','checkInstallation.m')) | ...
+    (isfile(fullfile(folders,'checkRaven.m')) & ~strcmp(folders,ravenDir));
+if any(isOther)
+    printOrange('Fail\n')
+    error('RAVEN:mixedInstallation',['The folder of this RAVEN version also holds another RAVEN version, in:%s\n'...
+        'MATLAB would mix their functions. Unpack RAVEN 3 in a new, empty folder, without another '...
+        'RAVEN version in a subfolder, and run checkRaven there. The MATLAB path was not changed.'],...
+        sprintf('\n  %s',folders{isOther}))
+end
+end
+
+function older = isOlderVersion(ver,refVer)
+% True if ver precedes refVer. A pre-release (3.0.0b3) precedes its release
+% (3.0.0); two pre-releases of one release compare as equal.
+num = @(x) cellfun(@(y) sscanf(['0' y],'%d',1),strsplit(x,'.'));
+isPre = @(x) ~isempty(regexp(x,'\d[^\d.]','once'));
+diffs = num(ver) - num(refVer);
+first = find(diffs,1);
+if isempty(first)
+    older = isPre(ver) && ~isPre(refVer);
+else
+    older = diffs(first) < 0;
+end
 end
 
 function testHighs()
