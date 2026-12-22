@@ -2,9 +2,9 @@ function model = applyFluxDataConstraints(model, fluxData, bioRxnId, varargin)
 % applyFluxDataConstraints  Constrain the growth rate and exchange fluxes of a model to one measured condition.
 %
 % Sets the bounds of the growth reaction to the measured growth rate and the bounds of each
-% exchange reaction measured in the condition to the measured flux; unmeasured exchanges (NaN) are
-% left unchanged. The result can be used for flux variability analysis, sampling or other
-% analyses of that condition.
+% exchange reaction measured in the condition to the measured flux; an unmeasured growth rate or
+% exchange (NaN) leaves the bounds of its reaction unchanged. The result can be used for flux
+% variability analysis, sampling or other analyses of that condition.
 %
 % looseStrictFlux sets how tightly an exchange is constrained. For a measured uptake of -10 and
 % excretion of 5, the lower and upper bounds are:
@@ -120,7 +120,9 @@ if ~isempty(cSource)
 end
 
 growth = fluxData.grRate(condIdx);
-if strcmp(maxMinGrowth, 'max')
+if isnan(growth)
+    % not measured
+elseif strcmp(maxMinGrowth, 'max')
     model.lb(bioIdx) = 0;
     model.ub(bioIdx) = growth;
 else

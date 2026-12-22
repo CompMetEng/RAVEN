@@ -466,6 +466,56 @@ classdef tLipids < RavenTestCase
                 tLipids.normalised(readLipidConfig(fullfile(dataDir, 'config.yml'))));
         end
 
+
+        function readLipidConfigReadsAnyConditionName(testCase)
+            folder = tempname;
+            mkdir(fullfile(folder, 'lipids'));
+            testCase.addTeardown(@() rmdir(folder, 's'));
+            copyfile(fullfile(tLipids.dataFolder(testCase), 'config.yml'), folder);
+            copyfile(fullfile(tLipids.dataFolder(testCase), 'lipids', '*.tsv'), fullfile(folder, 'lipids'));
+            table = fullfile(folder, 'lipids', 'chain_abundance.tsv');
+            fid = fopen(table, 'w');
+            fprintf(fid, 'chain\tN-lim, 30 C\tREF\n16:0\t0.25\t0.5\n18:1\t0.75\t0.5\n');
+            fclose(fid);
+            config = readLipidConfig(fullfile(folder, 'config.yml'));
+            testCase.verifyEqual({config.chainAbundance.condition}, ...
+                {'N-lim, 30 C', 'REF', 'N-lim, 30 C', 'REF'});
+            testCase.verifyEqual([config.chainAbundance.value], [0.25 0.5 0.75 0.5]);
+            % a decimal comma is refused
+            fid = fopen(table, 'w');
+            fprintf(fid, 'chain\tREF\n16:0\t0,5\n18:1\t0,5\n');
+            fclose(fid);
+            testCase.verifyError(@() readLipidConfig(fullfile(folder, 'config.yml')), 'RAVEN:badInput');
+        end
+
+        function setLipidCompositionDoesNotDependOnEarlierConditions(testCase)
+            % A chain with abundance 0 in one condition is back in the pool in the next.
+            data = tLipids.dataFolder(testCase);
+            config = readLipidConfig(fullfile(data, 'config.yml'));
+            pooled = readYAMLmodel(fullfile(data, 'pooled.yml'));
+            absent = strcmp({config.chainAbundance.key}, '16:0') ...
+                & strcmp({config.chainAbundance.condition}, 'REF');
+            config.chainAbundance(absent).value = 0;
+            ref = setLipidComposition(pooled, config, 'REF');
+            testCase.verifyEqual(nnz(ref.S(:, strcmp(ref.rxns, 'r_0001'))), 2);
+            expected = setLipidComposition(pooled, config, 'HIGH');
+            out = setLipidComposition(ref, config, 'HIGH');
+            testCase.verifyEqual(full(out.S), full(expected.S), 'AbsTol', 1e-12);
+            % the expansion covers the absent chain as well
+            fromRef = slimer(ref, config, 'HIGH', 'verbose', false);
+            fromPooled = slimer(pooled, config, 'HIGH', 'verbose', false);
+            testCase.verifyEqual(sort(fromRef.rxns), sort(fromPooled.rxns));
+        end
+
+        function chainBalanceCountsTheChainsAndNotThePositions(testCase)
+            % A class with an unoccupied position needs the chains of its R groups only.
+            config = readLipidConfig(tLipids.configFile(testCase));
+            [supply, demand] = chainBalance(config, 'REF');
+            diacyl = strcmp({config.classes.name}, 'diacyl');
+            config.classes(diacyl).positions = 3;
+            [supply2, demand2] = chainBalance(config, 'REF');
+            testCase.verifyEqual([supply2 demand2], [supply demand], 'RelTol', 1e-12);
+        end
     end
 
     methods (Static, Access = private)

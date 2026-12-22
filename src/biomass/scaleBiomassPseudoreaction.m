@@ -26,7 +26,8 @@ function model = scaleBiomassPseudoreaction(model, biomassConfig, componentName,
 %     Name of the component to rescale. It must match
 %     biomassConfig.components{i}.name for some i. The metabolite that the
 %     pseudoreaction produces must have this name in model.metNames, or the
-%     name given in the field metabolite_name of the component.
+%     name given in the field metabolite_name of the component; an error is
+%     raised otherwise.
 % factor : double
 %     Factor by which the substrate coefficients are multiplied.
 %
@@ -75,13 +76,14 @@ if isempty(rxnPos)
     error('scaleBiomassPseudoreaction:missingPseudoreaction', ...
         'No reaction named %s in model.', rxnName);
 end
-for i = 1:length(model.mets)
-    S_ir = model.S(i, rxnPos);
-    isProd = strcmp(model.metNames{i}, productName);
-    if S_ir ~= 0 && ~isProd
-        model.S(i, rxnPos) = factor * S_ir;
-    end
+isProd = strcmp(model.metNames, productName);
+if ~any(isProd & model.S(:, rxnPos) > 0)
+    error('RAVEN:badInput', ['The reaction %s does not produce a metabolite with the name %s. ' ...
+        'Give the name of its product in the field metabolite_name of the component.'], ...
+        rxnName, productName);
 end
+scaled = find(model.S(:, rxnPos) ~= 0 & ~isProd);
+model.S(scaled, rxnPos) = factor * model.S(scaled, rxnPos);
 
 % Rebalance H+ to keep charge neutrality.
 model.S(Hc, rxnPos) = 0;

@@ -101,7 +101,7 @@ if isfield(cond, 'cofactor_pseudoreaction')
         end
     end
     if isfield(cp, 'charge_balance_met')
-        balanceIdx = find(strcmp(model.mets, cp.charge_balance_met));
+        balanceIdx = getIndexes(model, cp.charge_balance_met, 'mets');
         model.S(balanceIdx, cofacIdx) = 0;
         % Only the participating metabolites may be summed: S is sparse and
         % 0*NaN is NaN, while 'omitnan' would treat an unset charge as

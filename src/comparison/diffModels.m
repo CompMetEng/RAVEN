@@ -8,10 +8,10 @@ function report = diffModels(modelA, modelB, varargin)
 % objective coefficient, grRule and EC codes, and the metabolite formula,
 % charge and compartment are compared.
 %
-% grRules are compared by logical content: each rule is expanded to
-% disjunctive normal form, and the genes within each isozyme and the
-% isozymes themselves are sorted before comparison, so "a and b" equals
-% "b and a" and "(a or b)" equals "(b or a)".
+% grRules are compared by logical content: rules with different text are
+% expanded to disjunctive normal form, in which repeated isozymes and isozymes
+% that contain all genes of another one are left out and the order does not
+% matter. "a and b" equals "b and a", and "a or (a and b)" equals "a".
 %
 % Parameters
 % ----------
@@ -94,29 +94,28 @@ for k = 1:numel(commonRxns)
         [~, locb] = ismember(ma, mb);
         for m = 1:numel(ma)
             if abs(ca(m) - cb(locb(m))) > stoichTol
-                push('stoich', sprintf('%s: coef[%s] A=%g B=%g', rxn, ma{m}, ca(m), cb(locb(m))));
+                push('stoich', sprintf('%s: coef[%s] A=%.15g B=%.15g', rxn, ma{m}, ca(m), cb(locb(m))));
             end
         end
     end
 
     % Bounds.
     if modelA.lb(ja) ~= modelB.lb(jb) || modelA.ub(ja) ~= modelB.ub(jb)
-        push('bounds', sprintf('%s: bounds A=[%g,%g] B=[%g,%g]', rxn, ...
+        push('bounds', sprintf('%s: bounds A=[%.15g,%.15g] B=[%.15g,%.15g]', rxn, ...
             modelA.lb(ja), modelA.ub(ja), modelB.lb(jb), modelB.ub(jb)));
     end
 
     % Objective coefficient.
     if fieldAt(modelA,'c',ja,0) ~= fieldAt(modelB,'c',jb,0)
-        push('objective', sprintf('%s: objective A=%g B=%g', rxn, ...
+        push('objective', sprintf('%s: objective A=%.15g B=%.15g', rxn, ...
             fieldAt(modelA,'c',ja,0), fieldAt(modelB,'c',jb,0)));
     end
 
     % grRule, compared as logic rather than text.
-    ga = canonicalGpr(cellAt(modelA,'grRules',ja));
-    gb = canonicalGpr(cellAt(modelB,'grRules',jb));
-    if ~strcmp(ga, gb)
-        push('gpr', sprintf('%s: grRule A="%s" B="%s"', rxn, ...
-            cellAt(modelA,'grRules',ja), cellAt(modelB,'grRules',jb)));
+    ga = cellAt(modelA,'grRules',ja);
+    gb = cellAt(modelB,'grRules',jb);
+    if ~strcmp(ga, gb) && ~strcmp(canonicalGpr(ga), canonicalGpr(gb))
+        push('gpr', sprintf('%s: grRule A="%s" B="%s"', rxn, ga, gb));
     end
 
     % EC codes (RAVEN's first-class annotation field).
@@ -235,20 +234,27 @@ end
 end
 
 function s = canonicalGpr(rule)
-% A canonical string for a grRule under which isozymes and their subunits
-% are order-insensitive. Empty rule -> ''.
-if isempty(rule)
-    s = '';
+% The minimal disjunctive normal form of a grRule as sorted text, which is
+% the same for all rules with the same logic. Empty rule -> ''.
+s = '';
+clauses = grRuleToDNF(rule);
+if isempty(clauses)
     return;
 end
-clauses = grRuleToDNF(rule);
-parts = cell(1, numel(clauses));
-for i = 1:numel(clauses)
-    genes = sort(unique(clauses{i}));
-    parts{i} = strjoin(genes(:)', ' and ');
+[genes, ~, g] = unique([clauses{:}]);
+clauseOf = repelem((1:numel(clauses))', cellfun(@numel, clauses(:)));
+hasGene = unique(accumarray([clauseOf(:) g(:)], 1, [numel(clauses) numel(genes)]) > 0, 'rows');
+% An isozyme that contains all genes of a smaller one adds nothing
+nGenes = sum(hasGene, 2);
+keep = true(size(nGenes));
+for i = find(nGenes < max(nGenes))'
+    keep(nGenes > nGenes(i) & all(hasGene(:, hasGene(i, :)), 2)) = false;
 end
-parts = sort(parts);
-s = strjoin(parts, ' or ');
+parts = cell(1, 0);
+for i = find(keep)'
+    parts{end+1} = strjoin(genes(hasGene(i, :)), ' and '); %#ok<AGROW>
+end
+s = strjoin(sort(parts), ' or ');
 end
 
 function s = joinTruncated(ids)

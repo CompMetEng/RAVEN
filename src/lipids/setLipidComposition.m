@@ -6,7 +6,8 @@ function model = setLipidComposition(model, config, condition)
 %
 % - the pooling reactions: each converts the chain-specific acyl-CoA or fatty acid
 %   metabolites of a compartment into the pooled one at the molar ratio of the chains in
-%   chain_abundance.tsv, renormalised over the chains the compartment has;
+%   chain_abundance.tsv, renormalised over the chains of which the config lists a metabolite in
+%   the compartment;
 % - the lipid pseudoreaction: each class in biomass takes abundance / mean species molar mass
 %   mmol per gDW. The mean species molar mass is the class formula without R plus one mean R
 %   per acyl position, weighted by the molar chain ratio of all chains. A class without
@@ -47,12 +48,14 @@ for p = 1:numel(config.pools)
     pool = config.pools(p);
     rxnIdx = findOne(model.rxns, pool.rxn, 'reaction');
     pooledIdx = findOne(model.mets, pool.met, 'metabolite');
-    members = find(model.S(:, rxnIdx) < 0);
-    share = zeros(numel(members), 1);
-    for i = 1:numel(members)
-        chainIdx = chainOfMet(config.chains, pool.kind, model.mets{members(i)});
-        share(i) = fraction(chainIdx);
+    [members, chainIdx] = poolMembers(model, config.chains, pool);
+    unknown = setdiff(find(model.S(:, rxnIdx) < 0), members);
+    if ~isempty(unknown)
+        error('setLipidComposition:unknownChainMet', ...
+            'metabolite %s of a pooling reaction is not a %s metabolite of any chain in [%s]', ...
+            model.mets{unknown(1)}, pool.kind, pool.comp);
     end
+    share = fraction(chainIdx);
     model.S(:, rxnIdx) = 0;
     model.S(members, rxnIdx) = -share / sum(share);
     model.S(pooledIdx, rxnIdx) = 1;
@@ -89,20 +92,4 @@ idx = find(strcmp(ids, id), 1);
 if isempty(idx)
     error('setLipidComposition:missingId', 'the model has no %s ''%s''', kind, id);
 end
-end
-
-function chainIdx = chainOfMet(chains, kind, metId)
-field = 'acylCoa';
-if strcmp(kind, 'fatty_acid')
-    field = 'fattyAcid';
-end
-chainIdx = [];
-for i = 1:numel(chains)
-    if any(strcmp(chains(i).(field), metId))
-        chainIdx = i;
-        return;
-    end
-end
-error('setLipidComposition:unknownChainMet', ...
-    'metabolite %s of a pooling reaction is not a %s metabolite of any chain', metId, kind);
 end

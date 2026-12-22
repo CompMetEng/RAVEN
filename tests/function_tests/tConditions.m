@@ -81,6 +81,14 @@ classdef tConditions < RavenTestCase
             testCase.verifyEqual(full(m2.S(strcmp(m2.mets,'atp_c'), 2)), before - 0.5);
         end
 
+
+        function applyConditionRefusesUnknownChargeBalanceMetabolite(testCase)
+            m = tConditions.cofactorModel();
+            condition.cofactor_pseudoreaction = struct('rxn_id', 'R_cofactor', ...
+                'remove_mets', {{struct('met', 'nadh_c')}}, ...
+                'charge_balance_met', 'h[c]');
+            testCase.verifyError(@() applyCondition(m, condition), ?MException);
+        end
     end
 
     methods (Static, Access = private)

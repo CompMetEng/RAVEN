@@ -9,6 +9,10 @@ function model = slimer(model, config, varargin)
 % of each reaction; the reactions that the balance leaves ambiguous are decided in the
 % exceptions table of the config. The Python counterpart is raven_toolbox.lipids.slimer.
 %
+% A class without chains, such as ergosterol, enters the lipid backbone pseudoreaction in
+% mmol/gDW, and the backbones enter in g/gDW. getBiomassFractions converts such a class to g/gDW
+% if its molar mass is given in the field metabolite_mass of the biomass config.
+%
 % Parameters
 % ----------
 % model : struct
@@ -263,21 +267,12 @@ end
 st.pool = struct('kind', {}, 'comp', {}, 'met', {}, 'rxn', {}, 'labels', {}, 'ids', {});
 for p = 1:numel(cfg.pools)
     pool = cfg.pools(p);
-    j = find(strcmp(model.rxns, pool.rxn), 1);
-    if isempty(j)
+    if ~ismember(pool.rxn, model.rxns)
         error('slimer:missingId', 'the model has no reaction ''%s''', pool.rxn);
     end
-    members = find(model.S(:, j) < 0);
-    labels = {};
-    ids = {};
-    map = labelOf.(pool.kind);
-    for k = members'
-        if isKey(map, model.mets{k})
-            labels{end+1} = map(model.mets{k}); %#ok<AGROW>
-            ids{end+1} = model.mets{k}; %#ok<AGROW>
-        end
-    end
-    [labels, order] = sort(labels);
+    [members, chainIdx] = poolMembers(model, cfg.chains, pool);
+    ids = reshape(model.mets(members), 1, []);
+    [labels, order] = sort(reshape({cfg.chains(chainIdx).label}, 1, []));
     st.pool(end+1) = struct('kind', pool.kind, 'comp', pool.comp, 'met', pool.met, ...
         'rxn', pool.rxn, 'labels', {labels}, 'ids', {ids(order)});
 end

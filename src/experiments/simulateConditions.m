@@ -22,9 +22,10 @@ function sims = simulateConditions(model, fluxData, constrain, zeroFluxRxns, bio
 %    set to 0.
 % 2. The lower bound of this condition's carbon source is set to the measured flux (constrain
 %    true) or to -1000 (constrain false).
-% 3. If the measured oxygen flux is exactly 0 and makeAnaerobic is given, the model is made
-%    anaerobic. If Ptot is given and not 0 and changeProteinBiomass is given, the protein content
-%    is changed.
+% 3. If the measured flux of the exchange metabolite with the name oxygen (exchMets) is exactly 0
+%    and makeAnaerobic is given, the model is made anaerobic. A warning
+%    (simulateConditions:oxygenName) is issued if the oxygen column has another name, such as O2.
+%    If Ptot is given and not 0 and changeProteinBiomass is given, the protein content is changed.
 % 4. The model is solved. With constrain true, the fluxes of the measured exchanges and of
 %    zeroFluxRxns (except this carbon source) are recorded.
 %
@@ -108,6 +109,14 @@ if ~isempty(missing)
         'The reactions %s are not in the model.', strjoin(missing(:)', ', '));
 end
 o2Col = find(strcmp(fluxData.exchMets, 'oxygen'), 1);
+if isempty(o2Col) && ~isempty(makeAnaerobic)
+    other = find(ismember(lower(fluxData.exchMets), {'oxygen', 'o2', 'dioxygen'}), 1);
+    if ~isempty(other)
+        warning('simulateConditions:oxygenName', ...
+            ['The flux data have a column for %s, but makeAnaerobic is only called for a column with ' ...
+            'the metabolite name oxygen. All conditions are simulated without it.'], fluxData.exchMets{other});
+    end
+end
 bioIdx = find(strcmp(model.rxns, bioRxnId));
 if ~isfield(model, 'c') || nnz(model.c) ~= 1 || model.c(bioIdx) <= 0
     warning('simulateConditions:objectiveNotGrowth', ...
@@ -154,7 +163,7 @@ for i = 1:nConds
     end
 
     sims(i).feasible = true;
-    sims(i).growth = sol.x(bioIdx);
+    sims(i).growth = sol.x(strcmp(m.rxns, bioRxnId));   % the hooks can change the reactions
     if constrain
         measured = find(~isnan(fluxData.exchFluxes(i, :)));
         sims(i).exchRxnIDs = fluxData.exchRxnIDs(measured);
