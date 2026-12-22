@@ -26,7 +26,7 @@ function [solution, hsSolOut]=solveLP(model,varargin)
 %     than maxRatio is split with auxiliary metabolites before solving,
 %     which preserves the feasible region (and thus the flux distribution
 %     of the original reactions). A common value is 1e6. No splitting is done
-%     when maxRatio is absent (default struct with relGap=0.4).
+%     when maxRatio is absent (default none).
 % hsSol : struct
 %     hot-start solution for the LP solver, as hsSolOut from a previous
 %     call. It speeds up the solution when many similar optimisation
@@ -37,12 +37,15 @@ function [solution, hsSolOut]=solveLP(model,varargin)
 % solution : struct
 %     LP solution with fields:
 %
-%     - f : objective value
-%     - x : primal (flux distribution)
+%     - f : objective value. Inf if the objective is unbounded
+%     - x : primal (flux distribution). An arbitrary feasible flux
+%       distribution if the objective is unbounded
 %     - stat : exit flag (1 = optimisation terminated successfully, 0 =
 %       solution is feasible but not necessarily optimal, -1 = no feasible
 %       solution found, -2 = solution found but flux minimisation failed)
-%     - msg : string describing the status of the optimisation
+%     - msg : string describing the status of the optimisation. It states
+%       if the problem is unbounded (stat is 0) or if the solver stopped at
+%       a limit (stat is 0, or -1 if it has no solution)
 %     - sPrice : shadow price (only reported if minFlux was 0)
 %     - rCost : reduced cost (only reported if minFlux was 0)
 % hsSolOut : struct
@@ -56,10 +59,10 @@ function [solution, hsSolOut]=solveLP(model,varargin)
 
 p=parseRAVENargs(varargin, {'minFlux',0; 'params',[]; 'hsSol',[]});
 minFlux=p.minFlux;
-params=p.params;
-if isempty(params)
-    params.relGap=0.4;
+if isempty(minFlux)
+    minFlux=0;
 end
+params=p.params;
 hsSol=p.hsSol;
 
 %Default return values
@@ -116,8 +119,6 @@ end
 
 % Parse the problem to the LP solver
 res = optimizeProb(prob,params);
-% Swap the sign of the obj-value
-res.obj = -res.obj;
 
 %Check if the problem was feasible and that the solution was optimal
 [isFeasible, isOptimal]=checkSolution(res);
@@ -130,18 +131,34 @@ if ~isFeasible && ~isempty(hsSol)
     [isFeasible, isOptimal]=checkSolution(res);
 end
 
-%Return without solution if the problem was infeasible
+%The problem is formulated as a minimisation of -c
+res.obj = -res.obj;
+
+%Return without solution if none was found
 if ~isFeasible
-    solution.msg='The problem is infeasible';
+    switch res.status
+        case 'infeasible'
+            solution.msg='The problem is infeasible';
+        case 'limit'
+            solution.msg='The solver stopped at a limit before it found a solution';
+        otherwise
+            solution.msg=['The solver failed with status ' char(string(res.origStat))];
+    end
     return;
 end
-if ~isOptimal
-    solution.msg='The problem is feasible, but not necessarily optimal';
-    solution.stat=0;
-else
-    %All is well
+if isOptimal
     solution.stat=1;
     solution.msg='Optimal solution found';
+else
+    solution.stat=0;
+    switch res.status
+        case 'unbounded'
+            solution.msg='The problem is unbounded';
+        case 'limit'
+            solution.msg='The solver stopped at a limit, the solution is feasible, but not necessarily optimal';
+        otherwise
+            solution.msg='The problem is feasible, but not necessarily optimal';
+    end
 end
 
 %Construct the output structure
@@ -176,7 +193,7 @@ end
 %reaction has in the objective function. The equality constraint of that
 %"fake metabolite" is then set to be at least as good as the objective
 %function value.
-if minFlux~=0
+if minFlux~=0 && ~isinf(solution.f)
     model.S=[model.S;model.c'];
     model.mets=[model.mets;'TEMP'];
     
@@ -200,7 +217,7 @@ if minFlux~=0
         %The sum of fluxes should be minimized
         case 1
             %Convert the model to the irreversible format
-            revRxns=find(model.rev);
+            revRxns=find(model.rev~=0 | model.lb<0); %as convertToIrrev
             if ~isempty(revRxns)
                 iModel=convertToIrrev(model);
             else
@@ -225,10 +242,14 @@ if minFlux~=0
             
             %The number of fluxes should be minimized
         case 3
-            [qx,I]=getMinNrFluxes(model,model.rxns,params);
-            qx(~I)=0;
-            if any(I)
+            [qx,I,exitFlag]=getMinNrFluxes(model,model.rxns,params);
+            if exitFlag~=-1
+                qx(~I)=0;
                 solution.x=qx;
+                if exitFlag==-2
+                    solution.stat=0;
+                    solution.msg='The solver stopped before the number of fluxes was proven to be minimal';
+                end
             else
                 EM='Could not solve the problem of minimizing the number of fluxes. Uses output from linear program';
                 warning('RAVEN:warning', '%s', EM);

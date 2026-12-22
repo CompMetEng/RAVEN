@@ -66,7 +66,6 @@ switch solver
             catch ME
                 error('The GLPK MEX interface was not found and could not be downloaded (%s).',ME.message)
             end
-            addpath(fullfile(findRAVENroot(),'src','external','GLPKmex'));
         end
         storeSolver(solver, persist)
     case 'soplex'
@@ -78,7 +77,6 @@ switch solver
             catch ME
                 error('The HiGHS MEX interface was not found and could not be downloaded (%s). Instructions on how to compile it are found at https://github.com/savyasachi/HiGHSMEX',ME.message)
             end
-            addpath(fullfile(findRAVENroot(),'src','external','highs'));
         end
         try
             version = callhighs("ver"); %#ok<NASGU> The MEX file might fail on this system
@@ -95,7 +93,6 @@ switch solver
             catch ME
                 error('SCIP not found and the RAVEN-provided SCIP MEX interface could not be downloaded (%s). Instructions on how to compile the SCIP MEX file are found at https://github.com/scipopt/MatlabSCIPInterface',ME.message)
             end
-            addpath(fullfile(findRAVENroot(),'src','external','scip'));
         end
         try
             scip; % The MEX file might fail on this system
