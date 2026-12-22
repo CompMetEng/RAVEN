@@ -856,6 +856,24 @@ classdef tIO < RavenTestCase
             end
         end
 
+        function exportWithoutLibSBML(testCase)
+            % The XML file needs libSBML; the other formats are written without it.
+            sbmlDir = fileparts(fileparts(which('raven_sbml.TranslateSBML')));
+            rmpath(sbmlDir);
+            c1 = onCleanup(@() addpath(sbmlDir));
+            m = ioSmallModel();
+            f = [tempname '.xml'];
+            testCase.verifyError(@() exportModel(m,f), 'RAVEN:missingBinary');
+            testCase.verifyFalse(isfile(f));
+            d = tempname;
+            c2 = onCleanup(@() rmdir(d,'s'));
+            testCase.verifyError(@() exportForGit(m,'path',d,'formats',{'xml'},'subDirs',false), 'RAVEN:missingBinary');
+            testCase.verifyFalse(isfolder(d));
+            evalc("exportForGit(m,'path',d,'formats',{'txt','yml'},'subDirs',false)");
+            testCase.verifyTrue(isfile(fullfile(d,'model.txt')) && isfile(fullfile(d,'model.yml')));
+            testCase.verifySubstring(fileread(fullfile(d,'dependencies.txt')), sprintf('libSBML\tunknown'));
+        end
+
         function exportModelAcceptsAbsentOptionalFields(testCase)
             % Without compNames and rxnNames, and with a reaction compartment that is
             % not given (NaN).

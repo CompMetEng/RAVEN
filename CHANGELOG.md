@@ -90,6 +90,7 @@
 #### Files and conversion
 
 * Fix `exportModel` for models with several objective reactions (was: reactions were overwritten or MATLAB stopped)
+* Fix `exportModel` and `exportForGit` without the libSBML files: they stop with `RAVEN:missingBinary` before a file is written, and `exportForGit` writes the formats other than `xml` (was: MATLAB could not resolve a name of `raven_sbml`)
 * Write `metFormulas` to SBML also for metabolites with an InChI, escape special characters in notes, and read minimisation objectives
 * Fix `readYAMLmodel` and `writeYAMLmodel` for text with line breaks or colons and for compartments without name; warn about fields that a format cannot hold
 * Read lists without indentation in `parseYAML`, and stop at lines that it cannot read (was: the rest of the file was left out)
