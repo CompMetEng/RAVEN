@@ -46,7 +46,9 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 %     reason and runs 'achr'. An explicit 'crhmc' stops with an error then.
 %     (Was: 'achr'.)
 % thinning : double
-%     MCMC steps between recorded samples for 'achr' and 'chrr' (default 100).
+%     MCMC steps between recorded samples (default 1000 for 'achr' and 100 for
+%     'chrr'). A genome-scale model needs more steps than the default, or the
+%     method 'crhmc'.
 %     Not used by 'crhmc', which chooses its own thinning (a warning is given
 %     if it is set with the default method, so add 'method', 'achr' to keep the
 %     former behaviour).
@@ -91,7 +93,7 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 %     with any number of parallel workers.
 % maxTime, nWorkers, solverBuild, threads, solverThreshold, minFluxWidth, fluxBounds, maxStep, fallback :
 %     [crhmc] passed to sampleCRHMC under the same name, where they are
-%     described (longest run time in seconds, default 3600; number of parallel
+%     described (longest run time in seconds, default 28800; number of parallel
 %     chains; compiled solver build; solver threads; double-double threshold of
 %     the solver; flux range below which reactions are fixed; given flux
 %     ranges; largest number of steps; repeat the run with coupled thin
