@@ -9,7 +9,10 @@ function prepData = prepINITModel(origRefModel, taskStruct, varargin)
 % origRefModel : struct
 %     the template model, such as Human-GEM or Mouse-GEM. Exchange
 %     metabolites (marked in model.unconstrained) are removed, so that the
-%     exchange reactions are open; the tasks set their own exchange.
+%     exchange reactions are open; the tasks set their own exchange. The
+%     bounds of the exchange reactions do not limit which reactions ftINIT
+%     can keep: they are open while ftINIT selects reactions, and the
+%     resulting model has the bounds of the template.
 % taskStruct : struct
 %     the essential tasks, for example loaded with
 %     taskStruct = parseTaskList('../data/metabolicTasks_Essential.txt').
@@ -103,7 +106,9 @@ end
 % models produced. Therefore, this is done as a separate step.
 % This takes quite some time to run
 disp('Step 2: First simplification')
-[~,deletedDeadEndRxns] = simplifyModel(origRefModel,true,false,true,true,true);
+%The exchange reactions are open here and in minModel, so that the scores and not
+%the medium in the bounds of the template decide which reactions ftINIT keeps
+[~,deletedDeadEndRxns] = simplifyModel(openExchanges(origRefModel),true,false,true,true,true);
 
 % get reduced model
 cModel = removeReactions(origRefModel,deletedDeadEndRxns,false,true);
@@ -182,7 +187,7 @@ if ~isempty(taskStruct)
     %to force flux in is negative. We don't need to do anything else, runINIT will then handle all essential rxns
     %as irreversible (and will not add any integers etc. for them).
 
-    minModel1 = cModel;
+    minModel1 = openExchanges(cModel);
     %for the essential rxns where we should force flux in the positive direction, just make them irreversible
     %for the negative direction, we do the same, but also flip the direction of the reaction
 
@@ -195,7 +200,7 @@ if ~isempty(taskStruct)
     minModel1.rev(selInd) = 0;
     minModel1.lb(selInd) = 0;
 else
-    minModel1 = cModel;
+    minModel1 = openExchanges(cModel);
 end
 %Write the reactions that can only run backwards in the forward direction,
 %since mergeLinear reads the direction from S and rev
@@ -369,4 +374,11 @@ prepData.toIgnoreS = toIgnoreS;
 prepData.toIgnoreCustomRxns = ismember(minModel2.rxns, customRxnsToIgnore);
 prepData.toIgnoreAllWithoutGPRs = toIgnoreAllWithoutGPRs;
 
+end
+
+function model=openExchanges(model)
+[~,exchInd] = getExchangeRxns(model);
+model.lb(exchInd) = min(model.lb(exchInd),-1000);
+model.ub(exchInd) = max(model.ub(exchInd),1000);
+model.rev(exchInd) = 1;
 end
