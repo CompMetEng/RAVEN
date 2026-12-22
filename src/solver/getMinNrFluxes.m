@@ -227,6 +227,14 @@ prob=rmfield(prob,{'blx','bux','blc','buc'});
 res = optimizeProb(prob,params,verbose);
 [isFeasible, isOptimal]=checkSolution(res);
 
+%The fluxes of sol are a solution, so "infeasible" is an error. The presolver of
+%Gurobi makes it for some models with the tolerances of optimizeProb
+if ~isFeasible && ~res.hitTimeLimit && strcmp(getRavenSolver(),'gurobi')
+    params.Presolve=0;
+    res = optimizeProb(prob,params,verbose);
+    [isFeasible, isOptimal]=checkSolution(res);
+end
+
 if ~isFeasible
     x=[];
     I=[];

@@ -92,6 +92,7 @@
 * Fix the gap-filling functions: use all templates, ignore the objective of the database, use reactions that run backwards, and return no unused metabolites and genes
 * Fix `fillGaps` with `'reference'` on a growth medium: the bounds are widened to find blocked reactions (was: a reaction with a largest flux below 1 counted as blocked, and the problem was often infeasible)
 * Fix `gapFillFastLP`: a needed reaction with a small flux is added (was: left out below half of `epsilon`)
+* Solve once more without the presolver of Gurobi in `getMinNrFluxes` when it calls a solvable problem infeasible (was: `fillGaps` returned no solution for some models)
 * Fix the time limit of `ftINIT` with `proveAbsGap`: the longest limit of the step applies (was: the limit of its first run, 5 s in the last step)
 * Use a `prodWeight` of 5 in `ftINITInternalAlg` when none is given, as `ftINIT` does (was: 0.5)
 
