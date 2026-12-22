@@ -6,9 +6,11 @@ function [currVer, installType] = checkRaven(developMode, checkBinaries)
 %   the polytope sampler solver for this platform, those that are not yet
 %   present), tests them, tests model import and export and the LP solvers,
 %   and checks for functions with overlapping names between RAVEN and other
-%   toolboxes or user-defined functions on the MATLAB path. A binary that
+%   toolboxes or user-defined functions on the MATLAB path. Another RAVEN
+%   installation on the path, for example RAVEN 2, is reported with the way to
+%   remove it, and raises an error at the end of the checks. A binary that
 %   cannot be downloaded or does not work gives a warning with the ways to
-%   get it, never an error.
+%   get it, not an error.
 %
 %   This function runs before RAVEN is on the MATLAB path. It therefore
 %   calls no other RAVEN function until it has added RAVEN to the path, and
@@ -163,6 +165,16 @@ try
     fprintf('Pass\n');
 catch
     printOrange('Fail\n')
+end
+
+%Another RAVEN installation, such as RAVEN 2, has functions with the same names
+fprintf(myStr(' > Checking for other RAVEN versions',40))
+others = findOtherRaven(ravenDir);
+if isempty(others)
+    fprintf('Pass\n')
+else
+    printOrange('Fail\n')
+    reportOtherRaven(others)
 end
 
 if isunix
@@ -331,6 +343,33 @@ fprintf(myStr(' > Checking function uniqueness',40))
 checkFunctionUniqueness();
 
 fprintf('\n*** checkRaven complete ***\n');
+end
+
+function reportOtherRaven(others)
+% Print each other RAVEN installation on the path with the way to remove it
+startupText = '';
+startupFile = '';
+if ~isempty(userpath)
+    startupFile = fullfile(userpath,'startup.m');
+    if isfile(startupFile)
+        startupText = fileread(startupFile);
+    end
+end
+for i = 1:numel(others)
+    folder = others(i).folder;
+    fprintf('     RAVEN %s is also on the MATLAB path:\n       %s\n',others(i).version,folder)
+    fprintf('     Its functions can conflict with those of this version. Remove it:\n')
+    if contains(folder,'MATLAB Add-Ons')
+        fprintf('       Uninstall the RAVEN Toolbox with this version in the Add-On Manager\n')
+    else
+        fprintf('       removeRavenFromPath(''%s'')\n',strrep(folder,'''',''''''))
+    end
+    if contains(startupText,folder)
+        fprintf('     Also remove the lines with this folder from %s,\n',startupFile)
+        fprintf('     which add it each time that MATLAB starts\n')
+    end
+end
+fprintf('     Then restart MATLAB and run checkRaven again\n')
 end
 
 function testHighs()
