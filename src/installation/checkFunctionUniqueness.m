@@ -21,7 +21,7 @@ altDirs=p.altDirs;
 
 if isempty(altDirs)
     %Get the RAVEN path
-    ravenDir=findRAVENroot();
+    ravenDir=fileparts(fileparts(fileparts(mfilename('fullpath'))));
     
     %Now getting all RAVEN functions recursively;
     temp_res1=dir([ravenDir '/*/*.m']);
@@ -93,13 +93,13 @@ if ~isempty(overlapPath) || multiRaven
             fprintf('Fail\n')
         end
     if multiRaven==true && isempty(altDirs)
-        found='';
-        if ~isempty(otherRaven)
-            found=[' Found: ' strjoin(strcat({otherRaven.folder},{' ('},{otherRaven.version},{')'}),', ') '.'];
+        if isempty(otherRaven)
+            found=strjoin(overlapPath,', ');
+        else
+            found=strjoin(strcat({'RAVEN '},{otherRaven.version},{' in '},{otherRaven.folder}),', ');
         end
-        error('RAVEN:multipleVersions',['Multiple RAVEN versions detected in MATLAB path.%s ',...
-               'Remove the other versions with removeRavenFromPath(folder), or uninstall them ',...
-               'in the Add-On Manager. Afterwards, restart MATLAB and re-run checkRaven'],found);
+        error('RAVEN:multipleVersions',['Another RAVEN version is on the MATLAB path: %s. ',...
+               'Run checkRaven for the steps to keep one version on the path.'],found);
     else
         for i=1:numel(overlapPath)
             fprintf(['   Duplicate functions in ',regexprep(overlapPath{i},'(\\)','\\$1'),'\n']);

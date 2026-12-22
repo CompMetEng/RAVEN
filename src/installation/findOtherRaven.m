@@ -4,14 +4,14 @@ function others = findOtherRaven(ravenDir)
 % A folder on the path belongs to another installation when it, or a folder
 % above it, is the root of RAVEN 2 (it holds installation/checkInstallation.m)
 % or of RAVEN 3 (it holds checkRaven.m or checkInstallation.m), and is not
-% ravenDir. A checkInstallation.m that does not mention RAVEN is ignored. An installation is also found when only some of its folders are on
-% the path.
+% ravenDir. A checkInstallation.m that does not mention RAVEN is ignored. An
+% installation is also found when only some of its folders are on the path.
 %
 % Parameters
 % ----------
 % ravenDir : char
 %     root of the RAVEN installation that is not reported (default the one
-%     that findRAVENroot gives).
+%     that this function belongs to).
 %
 % Returns
 % -------
@@ -29,7 +29,9 @@ function others = findOtherRaven(ravenDir)
 % removeRavenFromPath, checkFunctionUniqueness, checkRaven
 
 if nargin < 1 || isempty(ravenDir)
-    ravenDir = findRAVENroot();
+    %This file is in src/installation. findRAVENroot is not used, because it can
+    %be the one of another RAVEN version on the path.
+    ravenDir = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 end
 
 %The folders on the path outside ravenDir and the folders above them, each one once
