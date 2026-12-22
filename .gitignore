@@ -43,6 +43,8 @@ src/reconstruction/kegg/kegg*_core.tar.gz
 src/reconstruction/kegg/kegg*_core/
 src/reconstruction/kegg/kegg*.hmm
 src/reconstruction/kegg/kegg*.hmm.gz
+# loadMNXref builds the MNXref reference here on first use
+/src/annotation/mnxref/
 #software
 src/external/scip/
 src/external/GLPKmex/

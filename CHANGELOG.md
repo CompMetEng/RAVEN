@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### MetaNetX identifiers
+
+* New: `assignMetaNetXIDs` chooses a MetaNetX entry for the metabolites and reactions of a model and compares it with the ids that the model has. It changes the model only with `write` (missing and deprecated ids) and `update` (ids that disagree)
+* Add the option `reviewFile` to `assignMetaNetXIDs`: it writes an HTML page on which the open cases are decided and saved to a file
+* Add the option `decisionFile` to `assignMetaNetXIDs`: it applies the saved decisions, as long as the formula or equation is the same as at the time of the decision
+* New: `mapKEGGToModel` rewrites reactions with KEGG ids, for example from `getKEGGModelForOrganism`, with the metabolites of a model, and removes the reactions that the model has already
+* Add the option `removeDuplicates` to `mapKEGGToModel`: `'model'` removes a KEGG reaction that the model has in any compartment, `'comp'` only in the same compartment, `'none'` removes none
+* New: `mapIDsViaMNXref` translates identifiers between databases with MNXref
+* New: `loadMNXref` downloads the tables of one MNXref release (4.5 by default) from metanetx.org on first use and stores them as one file
+
 ### Fixes
 
 * Close the other uptakes in `setExchangeBounds` when the exchange reactions are not all written in the same direction, as in an ecModel (was: `closeOthers` was set to false, with a printed warning) (#82)

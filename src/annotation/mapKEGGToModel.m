@@ -1,0 +1,699 @@
+function [model,report]=mapKEGGToModel(model,varargin)
+% mapKEGGToModel  Rewrite KEGG reactions with the metabolites of a model.
+%
+% Reactions from KEGG, for example those of getKEGGModelForOrganism, use the
+% compound ids and names of KEGG. The function finds the metabolite of the
+% model that is the same compound and puts it in the place of the KEGG
+% metabolite, so that the KEGG reactions are connected to the rest of the
+% model. KEGG reactions that the model has already are removed.
+%
+% A metabolite is a KEGG metabolite if its id is a KEGG id (C, D or G and five
+% digits, with or without a suffix for the compartment). The others are the
+% metabolites of the model. A pair is the same compound according to the KEGG
+% ids in metMiriams, the MetaNetX entry, the structure and the name. Pairs with
+% different formulas are not replaced. A KEGG metabolite that is left and has the
+% name of another metabolite gets its KEGG id added to the name.
+%
+% Parameters
+% ----------
+% model : struct
+%     a model structure. It has the KEGG reactions already, or they are given
+%     with keggModel.
+%
+% Name-Value Arguments
+% --------------------
+% keggModel : struct
+%     a model with KEGG ids that is added to model first (default []).
+% comp : char
+%     id of the compartment for the KEGG reactions. It applies to KEGG
+%     metabolites in a compartment without other metabolites, and to
+%     keggModel (default 'c' if the model has it, otherwise the compartment
+%     with most metabolites).
+% pairs : cell
+%     pairs that are used as given, also if their formulas differ, with a KEGG
+%     id in the first column and a metabolite name of the model in the second. An empty name keeps the KEGG
+%     metabolite (default {}).
+% removeDuplicates : char
+%     which KEGG reactions to remove because the model has their equation:
+%
+%     - 'model' : those that the model has in any compartment (default). KEGG
+%       has no compartments, so that this is the same reaction.
+%     - 'comp' : those that the model has in the same compartment.
+%     - 'none' : remove none.
+% balanceProtons : logical
+%     add H+ to KEGG reactions in which only hydrogen and charge are
+%     unbalanced, by the same number, after the replacement (default true).
+% annotate : logical
+%     add the KEGG ids to metMiriams and rxnMiriams of the metabolites and
+%     reactions of the model that have none (default true).
+% mnxref : char or struct
+%     the MNXref release, or a reference of loadMNXref (default '4.5').
+%
+% Returns
+% -------
+% model : struct
+%     the model with the KEGG reactions in its own metabolites.
+% report : struct
+%     with the fields:
+%
+%     - mets : table with one row per KEGG metabolite: its status, the
+%       metabolite of the model, the evidence, and the candidates if none was
+%       chosen. isAdded is true if the model had the compound in other
+%       compartments only, so that it was added to this one.
+%     - rxns : table with one row per KEGG reaction: its status, matching
+%       reactions of the model, the KEGG metabolites that are left (unmapped),
+%       the elemental balance, the compartments in which the model has all
+%       its metabolites, the equation, the grRule and whether it was removed.
+%
+% Notes
+% -----
+% The status of a metabolite is mapped, open (candidates exist, but the
+% evidence is not sufficient or contradicts itself) or not in model. The
+% status of a reaction is:
+%
+% - duplicate : the model has this equation; detail says in which compartment.
+% - mapped : all metabolites are metabolites of the model.
+% - partly mapped : some KEGG metabolites are left.
+% - empty : its KEGG metabolites are one metabolite in the model. The reaction
+%   is removed.
+%
+% The direction and H+ are not compared when looking for duplicates. The gene
+% rule of a removed duplicate is in report.rxns only.
+%
+% KEGG reactions with a polymer on both sides, such as glycogen, lose the polymer
+% in a KEGG model and are then unbalanced. The option keepUndefinedStoich of
+% getKEGGModelForOrganism leaves them out.
+%
+% keggModel is added with mergeModels, which adds the fields metFrom, rxnFrom and
+% geneFrom, and writes all gene rules in the standard form.
+%
+% Examples
+% --------
+%     keggModel = getKEGGModelForOrganism('sce');
+%     [model, report] = mapKEGGToModel(model, 'keggModel', keggModel, 'comp', 'c');
+%     model = mapKEGGToModel(model, 'keggModel', keggModel, ...
+%         'pairs', {'C00031', 'D-glucose'; 'C00288', ''});
+%
+% See also
+% --------
+% assignMetaNetXIDs, getKEGGModelForOrganism, mergeModels, replaceMets
+
+p=parseRAVENargs(varargin, {'keggModel',[]; 'comp',''; 'pairs',{}; 'removeDuplicates','model'; ...
+    'balanceProtons',true; 'annotate',true; 'mnxref','4.5'});
+removeDuplicates=char(p.removeDuplicates);
+if ~ismember(removeDuplicates,{'model','comp','none'})
+    error('RAVEN:mapKEGGToModel:options','removeDuplicates must be ''model'', ''comp'' or ''none''.')
+end
+ref=p.mnxref;
+if ~isstruct(ref)
+    ref=loadMNXref('version',ref);
+end
+
+%One model, in which the KEGG metabolites are in the compartments of the others
+keggId=readKEGGids(model.mets);
+comp=chooseCompartment(model,char(p.comp),keggId=="");
+if ~isempty(p.keggModel)
+    model=addKEGGModel(model,p.keggModel,comp);
+    keggId=readKEGGids(model.mets);
+end
+isKEGG=keggId~="";
+if ~any(isKEGG)
+    error('RAVEN:mapKEGGToModel:noKEGG','The model has no metabolites with KEGG ids. Give the KEGG-based model with ''keggModel''.')
+elseif all(isKEGG)
+    error('RAVEN:mapKEGGToModel:onlyKEGG','All metabolites of the model have KEGG ids, there is no other metabolite to map them to.')
+end
+isOwnComp=~ismember(model.metComps(:),model.metComps(~isKEGG));
+model.metComps(isKEGG & isOwnComp)=find(strcmp(model.comps,comp));
+label=string(model.rxns(:));
+isKEGGrxn=full(any(model.S(isKEGG,:)~=0,1))' | ~cellfun(@isempty,regexp(cellstr(label),'^R\d{5}($|[^0-9A-Za-z])','once'));
+
+%The compounds of the model, with their MetaNetX entries, and those of KEGG
+[own,ownRxns]=collectMNXinput(partOfModel(model,~isKEGG,~isKEGGrxn));
+nOwn=numel(own.name);
+own.fixed=zeros(nOwn,1);
+own.rejected=repmat({zeros(0,1)},nOwn,1);
+result=decideMNXids(own,ownRxns,ref,false);
+[ids,~,keggOfMet]=unique(keggId(isKEGG));
+kegg=collectKEGG(model,find(isKEGG),keggOfMet,ids);
+[pairs,options,status]=pairCompounds(kegg,own,result,model,isKEGG,isKEGGrxn,p.pairs,ref);
+
+%Replace the metabolites
+ownOfMet=zeros(numel(model.mets),1); %compound of the model per metabolite
+ownOfMet(~isKEGG)=own.ofMet;
+rowsKEGG=find(isKEGG);
+mets=table(string(model.mets(rowsKEGG)),ids(keggOfMet),string(model.metNames(rowsKEGG)),string(reshape(model.comps(model.metComps(rowsKEGG)),[],1)), ...
+    status.status(keggOfMet),repmat("",numel(rowsKEGG),1),repmat("",numel(rowsKEGG),1),false(numel(rowsKEGG),1),status.evidence(keggOfMet), ...
+    options(keggOfMet),full(sum(model.S(rowsKEGG,:)~=0,2)), ...
+    'VariableNames',{'id','keggId','name','compartment','status','modelMet','modelName','isAdded','evidence','candidates','nReactions'});
+target=(1:numel(model.mets))';
+for i=1:numel(rowsKEGG)
+    compound=pairs(keggOfMet(i));
+    if compound==0
+        continue
+    end
+    row=find(ownOfMet==compound & model.metComps(:)==model.metComps(rowsKEGG(i)),1);
+    if isempty(row)
+        %The compound is new in this compartment: the row of the KEGG metabolite
+        %becomes that of the model metabolite
+        row=rowsKEGG(i);
+        model=copyMetabolite(model,find(ownOfMet==compound,1),row);
+        ownOfMet(row)=compound;
+    end
+    target(rowsKEGG(i))=row;
+    mets.modelName(i)=model.metNames{row};
+end
+[row,column,coefficient]=find(model.S);
+model.S=sparse(target(row),column,coefficient,numel(model.mets),numel(model.rxns));
+model.S(abs(model.S)<1e-9)=0;
+isUnmapped=isKEGG & ownOfMet==0 & target==(1:numel(target))';
+[~,~,name]=unique(string(model.metNames(:)));
+nWithName=accumarray(name,double(isUnmapped)+2*(ownOfMet>0));
+isTaken=isUnmapped & nWithName(name)>1;
+model.metNames(isTaken)=cellstr(string(model.metNames(isTaken))+" ("+keggId(isTaken)+")");
+if p.annotate
+    model=addIds(model,'met',ownOfMet,pairs,ids,["kegg.compound" "kegg.drug" "kegg.glycan"]);
+end
+
+%Reactions
+isProton=result.entry==find(ref.chem.id=="MNXM1") & result.written;
+keggRxns=find(isKEGGrxn);
+balance=repmat("unknown",numel(keggRxns),1);
+[model,ownOfMet,balance]=balanceReactions(model,ownOfMet,keggRxns,balance,find(isProton,1),p.balanceProtons);
+[model,rxns,duplicates]=compareReactions(model,ownOfMet,keggRxns,isProton,result,ref,p.annotate);
+rxns.balance=balance;
+rxns.equation=string(constructEquations(model,'rxns',model.rxns(keggRxns)));
+rxns.grRule=repmat("",numel(keggRxns),1);
+if isfield(model,'grRules')
+    rxns.grRule=string(model.grRules(keggRxns));
+end
+toRemove=rxns.status=="empty";
+if strcmp(removeDuplicates,'model')
+    toRemove=toRemove | duplicates>0;
+elseif strcmp(removeDuplicates,'comp')
+    toRemove=toRemove | duplicates==1;
+end
+rxns.isRemoved=toRemove;
+model=removeRxnsAndGenes(model,keggRxns(toRemove));
+
+%Remove the rows that were merged, and those that only removed reactions used
+isAdded=ownOfMet>0;
+isAdded(~isKEGG)=false;
+isUnused=(isAdded | [isKEGG;false(numel(model.mets)-numel(isKEGG),1)]) & ~full(any(model.S~=0,2));
+model=nameAddedMetabolites(model,ownOfMet,isAdded & ~isUnused);
+for i=find(pairs(keggOfMet)>0)'
+    row=target(rowsKEGG(i));
+    if isUnused(row)
+        row=find(ownOfMet==pairs(keggOfMet(i)) & ~isUnused,1);
+    end
+    mets.isAdded(i)=isAdded(row);
+    mets.modelMet(i)=model.mets{row};
+end
+model=removeMets(model,isUnused,'removeUnusedComps',true);
+report.mets=mets;
+report.rxns=movevars(rxns,'balance','Before','equation');
+
+printCounts('KEGG metabolites',mets.status);
+printCounts('KEGG reactions',rxns.status);
+end
+
+function ids=readKEGGids(mets)
+%The KEGG id in each metabolite id, or "" if it has none
+tokens=regexp(cellstr(mets(:)),'^([CDG]\d{5})(?:$|[^0-9A-Za-z])','tokens','once');
+isFound=~cellfun(@isempty,tokens);
+ids=strings(numel(tokens),1);
+ids(isFound)=string(vertcat(tokens{isFound}));
+end
+
+function comp=chooseCompartment(model,comp,isOwn)
+if isempty(comp)
+    comp='c';
+    if ~any(strcmp(model.comps,comp))
+        comp=model.comps{mode(model.metComps(isOwn))};
+    end
+elseif ~any(strcmp(model.comps,comp))
+    error('RAVEN:mapKEGGToModel:compartment','The model has no compartment ''%s''.',comp)
+end
+end
+
+function merged=addKEGGModel(model,keggModel,comp)
+%Metabolites are matched by id, as equal names are compared later
+position=find(strcmp(model.comps,comp));
+keggModel.comps=model.comps(position);
+if isfield(model,'compNames')
+    keggModel.compNames=model.compNames(position);
+end
+for field=["compOutside" "compMiriams"]
+    if isfield(keggModel,field)
+        keggModel=rmfield(keggModel,field);
+    end
+end
+keggModel.metComps=ones(numel(keggModel.mets),1);
+source=model;
+for field=["id" "name"]
+    if ~isfield(source,field)
+        source.(field)='model';
+    end
+    if ~isfield(keggModel,field)
+        keggModel.(field)='KEGG';
+    end
+end
+merged=mergeModels({source,keggModel},'metParam','mets');
+for field=["id" "name"]
+    if isfield(model,field)
+        merged.(field)=model.(field);
+    elseif isfield(merged,field)
+        merged=rmfield(merged,field);
+    end
+end
+end
+
+function part=partOfModel(model,mets,rxns)
+part.mets=model.mets(mets);
+part.comps=model.comps;
+part.rxns=model.rxns(rxns);
+part.S=model.S(mets,rxns);
+for field=["metNames" "metComps" "metFormulas" "metCharges" "metMiriams" "inchis"]
+    if isfield(model,field)
+        part.(field)=model.(field)(mets);
+    end
+end
+for field=["rxnNames" "rxnMiriams" "eccodes" "subSystems"]
+    if isfield(model,field)
+        part.(field)=model.(field)(rxns);
+    end
+end
+end
+
+function kegg=collectKEGG(model,rows,keggOfMet,ids)
+%Names and structures per KEGG id
+input=collectMNXinput(partOfModel(model,rows,[]));
+kegg.id=ids;
+kegg.name=strings(numel(ids),1);
+kegg.inchikey=cell(numel(ids),1);
+for i=1:numel(ids)
+    of=input.ofMet(keggOfMet==i);
+    kegg.name(i)=input.name(of(1));
+    kegg.inchikey{i}=unique(vertcat(strings(0,1),input.inchikey{of}));
+end
+types=["C" "kegg.compound:";"D" "kegg.drug:";"G" "kegg.glycan:"];
+[~,type]=ismember(extractBefore(ids,2),types(:,1));
+kegg.xref=types(type,2)+ids;
+end
+
+function [pair,candidates,status]=pairCompounds(kegg,own,result,model,isKEGG,isKEGGrxn,decided,ref)
+%The compound of the model for each KEGG compound, 0 if there is none
+nK=numel(kegg.id);
+nOwn=numel(own.name);
+nE=numel(ref.chem.id);
+entries=lookupMNXkeys(kegg.xref,(1:nK)',ref.chemXref,nK,nE);
+
+%Evidence, as matrices of KEGG compounds x compounds of the model
+row=repeatRows((1:nOwn)',cellfun(@numel,own.xref));
+[isKEGGid,position]=ismember(vertcat(strings(0,1),own.xref{:}),kegg.xref);
+annotated=sparse(position(isKEGGid),row(isKEGGid),1,nK,nOwn);
+[isKEGGid,position]=ismember(own.name,kegg.id);
+annotated=spones(annotated+sparse(position(isKEGGid),find(isKEGGid),1,nK,nOwn));
+isChosen=find(result.written & result.entry>0);
+sameEntry=spones(entries*sparse(result.entry(isChosen),isChosen,1,nE,nOwn));
+row=repeatRows((1:nOwn)',cellfun(@numel,own.inchikey));
+ownKeys=vertcat(strings(0,1),own.inchikey{:});
+keggRow=repeatRows((1:nK)',cellfun(@numel,kegg.inchikey));
+[~,~,group]=unique([extractBefore(vertcat(strings(0,1),kegg.inchikey{:}),26);extractBefore(ownKeys,26)]);
+nKeys=max([group;0]);
+nKEGGkeys=numel(keggRow);
+sameStructure=spones(sparse(keggRow,group(1:nKEGGkeys),1,nK,nKeys)*sparse(group(nKEGGkeys+1:end),row,1,nKeys,nOwn));
+[~,~,group]=unique(lower([kegg.name;own.name]));
+sameName=spones(sparse(1:nK,group(1:nK),1,nK,max(group))*sparse(group(nK+1:end),1:nOwn,1,max(group),nOwn));
+synonym=spones(entries*result.channel{9}');
+synonym(sameName>0)=0;
+
+%Score per pair, with the formula of the MNXref entry of the KEGG compound
+[k,h]=find(annotated+sameEntry+sameStructure+sameName+synonym);
+at=sub2ind([nK nOwn],k,h);
+kinds=full([annotated(at) sameEntry(at) sameStructure(at) sameName(at) synonym(at)]);
+[formula,hydrogen]=compareFormulas(k,h,entries,own,ref);
+score=kinds*[3;3;2;2;1]+(formula>0);
+labels=["KEGG id" "MetaNetX entry" "structure" "name" "synonym"];
+pair=zeros(nK,1);
+status.status=repmat("not in model",nK,1);
+status.evidence=strings(nK,1);
+candidates=strings(nK,1);
+tied=cell(nK,1);
+for i=unique(k)'
+    rows=find(k==i);
+    [~,order]=sort(-score(rows));
+    rows=rows(order);
+    candidates(i)=strjoin(own.name(h(rows(1:min(end,5)))),"; ");
+    status.status(i)="open";
+    isPossible=formula(rows)>=0 & hydrogen(rows)>=0;
+    if ~any(isPossible)
+        what="formula";
+        if formula(rows(1))>=0
+            what="hydrogen";
+        end
+        status.evidence(i)=strjoin(labels(kinds(rows(1),:)>0),", ")+", but the "+what+" differs";
+        continue
+    end
+    rows=rows(isPossible);
+    best=rows(score(rows)==score(rows(1)));
+    if score(best(1))<3
+        status.evidence(i)="only "+strjoin(labels(kinds(best(1),:)>0),", ");
+    elseif isscalar(best)
+        pair(i)=h(best);
+        status.status(i)="mapped";
+        status.evidence(i)=strjoin(labels(kinds(best,:)>0),", ");
+        candidates(i)="";
+    else
+        status.evidence(i)="several metabolites fit";
+        tied{i}=h(best);
+    end
+end
+
+%Decided pairs
+if ~isempty(decided)
+    decided=string(decided);
+    for i=1:size(decided,1)
+        index=find(kegg.id==decided(i,1));
+        compound=find(own.name==decided(i,2));
+        if isempty(index) || (decided(i,2)~="" && numel(compound)~=1)
+            error('RAVEN:mapKEGGToModel:pairs','The pair ''%s'', ''%s'' does not fit the model: the KEGG id or the metabolite name is missing or not unique.',decided(i,1),decided(i,2))
+        end
+        tied{index}=[];
+        status.evidence(index)="decision";
+        if decided(i,2)==""
+            pair(index)=0; status.status(index)="not in model";
+        else
+            pair(index)=compound; status.status(index)="mapped";
+        end
+        candidates(index)="";
+    end
+end
+
+%Ties: the metabolite with which a KEGG reaction is one of the model
+rows=find(isKEGG);
+[~,keggOfRow]=ismember(extractBefore(string(model.mets(rows)),7),kegg.id);
+keggS=sparse(keggOfRow,1:numel(rows),1,nK,numel(rows))*model.S(rows,:);
+ownS=sparse(own.ofMet,1:numel(own.ofMet),1,nOwn,numel(own.ofMet))*model.S(~isKEGG,:);
+isSpecial=result.written & ismember(result.entry,find(ismember(ref.chem.id,"MNXM1")));
+ownKeysOfRxns=reactionKeys(ownS(:,~isKEGGrxn),isSpecial);
+for i=find(~cellfun(@isempty,tied))'
+    options=tied{i};
+    votes=zeros(numel(options),1);
+    for r=find(keggS(i,:))
+        [others,~,value]=find(keggS(:,r));
+        if any(pair(others(others~=i))==0)
+            continue
+        end
+        for j=1:numel(options)
+            pairOf=pair;
+            pairOf(i)=options(j);
+            column=ownS(:,r)+sparse(pairOf(others),1,value,nOwn,1);
+            key=reactionKeys(column,isSpecial);
+            votes(j)=votes(j)+(key~="" && ismember(key,ownKeysOfRxns));
+        end
+    end
+    [best,position]=max(votes);
+    if best>0 && sum(votes==best)==1
+        pair(i)=options(position);
+        status.status(i)="mapped";
+        rowOf=find(k==i & h==options(position));
+        status.evidence(i)=strjoin([labels(kinds(rowOf,:)>0) "reactions"],", ");
+        candidates(i)="";
+    end
+end
+end
+
+function [formula,hydrogen]=compareFormulas(k,h,entries,own,ref)
+%1 agrees, -1 differs and 0 unknown, for the formula without hydrogen and for
+%hydrogen minus charge, over all entries of the KEGG compound
+formula=zeros(numel(k),1);
+hydrogen=zeros(numel(k),1);
+[heavy,nH]=deal(cell(numel(own.name),1));
+for i=unique(h)'
+    [key,n]=formulaKey(own.formula{i});
+    [~,heavy{i}]=ismember(key(key~=""),ref.heavyKeys);
+    nH{i}=round(reshape(n(key~="")-reshape(own.charge{i},1,[]),[],1));
+end
+for i=1:numel(k)
+    e=find(entries(k(i),:));
+    known=ref.chem.heavy(e);
+    known=known(known>0);
+    if ~isempty(known) && ~isempty(heavy{h(i)})
+        formula(i)=2*any(ismember(heavy{h(i)},known))-1;
+    end
+    value=ref.chem.hMinusCharge(e);
+    value=value(~isnan(value));
+    if ~isempty(value) && ~isempty(nH{h(i)})
+        hydrogen(i)=2*any(ismember(nH{h(i)},round(value)))-1;
+    end
+end
+end
+
+function keys=reactionKeys(S,isLeftOut)
+%Text that is equal for reactions with the same equation, without regard to
+%the direction and to the size of the coefficients
+S(isLeftOut,:)=0;
+keys=strings(size(S,2),1);
+[row,column,value]=find(S);
+[column,row,value]=deal(column(:),row(:),value(:));
+used=accumarray(column,1,[size(S,2) 1]);
+last=cumsum(used);
+for i=find(used)'
+    range=last(i)-used(i)+1:last(i);
+    keys(i)=strjoin(compose("%d:%.6g",row(range),value(range)/value(range(1))),";");
+end
+end
+
+function model=copyMetabolite(model,from,to)
+%Give metabolite to the properties of metabolite from. It keeps its compartment,
+%and gets its id later
+fields=ravenModelFields();
+fields=string({fields(strcmp({fields.type},'met')).name});
+for field=setdiff(fields,["mets" "metComps"])
+    if isfield(model,field)
+        model.(field)(to)=model.(field)(from);
+    end
+end
+end
+
+function model=nameAddedMetabolites(model,ownOfMet,isAdded)
+%Ids for the metabolites that were added to a compartment, in the style of the
+%id that the compound has in another compartment
+for to=find(isAdded)'
+    from=find(ownOfMet==ownOfMet(to) & ~isAdded,1);
+    id=model.mets{from};
+    oldComp=regexptranslate('escape',model.comps{model.metComps(from)});
+    newComp=model.comps{model.metComps(to)};
+    prefix=regexp(id,'^(.*\D)\d+$','tokens','once');
+    if ~isempty(regexp(id,['[_\[\(\d]' oldComp '[\]\)]?$'],'once'))
+        newId=regexprep(id,[oldComp '([\]\)]?)$'],[regexptranslate('escape',newComp) '$1']);
+    elseif ~isempty(prefix)
+        newId=char(generateNewIds(model,'mets',prefix{1}));
+    else
+        newId=[id '_' newComp];
+    end
+    if any(strcmp(model.mets,newId))
+        newId=char(generateNewIds(model,'mets',[newId '_']));
+    end
+    model.mets{to}=newId;
+end
+end
+
+function [model,ownOfMet,balance]=balanceReactions(model,ownOfMet,rxns,balance,proton,addProtons)
+%Elemental balance of the reactions with metabolites of the model only
+if ~isfield(model,'metFormulas') || ~isfield(model,'metCharges')
+    return
+end
+[elements,composition,isParsed]=parseFormulas(model.metFormulas,true);
+charges=double(model.metCharges(:));
+isKnown=ownOfMet>0 & isParsed(:)==1 & ~isnan(charges);
+for i=1:numel(rxns)
+    mets=find(model.S(:,rxns(i)));
+    if isempty(mets) || ~all(isKnown(mets))
+        continue
+    end
+    coefficients=full(model.S(mets,rxns(i)))';
+    residual=coefficients*composition(mets,:);
+    charge=coefficients*charges(mets);
+    isH=strcmp(elements.abbrevs(:)','H');
+    isOff=abs(residual)>1e-6;
+    nH=sum(residual(isH));
+    if ~any(isOff) && abs(charge)<1e-6
+        balance(i)="balanced";
+    elseif any(isOff & ~isH)
+        balance(i)="unbalanced in "+strjoin(string(elements.abbrevs(isOff)),", ");
+    elseif abs(nH-charge)<1e-6 && addProtons && ~isempty(proton)
+        [model,ownOfMet,row]=findOrAdd(model,ownOfMet,proton,model.metComps(mets(1)));
+        if numel(charges)<row
+            charges(row)=1; isKnown(row)=true; composition(row,:)=composition(find(ownOfMet==proton,1),:);
+        end
+        model.S(row,rxns(i))=model.S(row,rxns(i))-nH;
+        balance(i)=sprintf("balanced with %g H+",abs(nH));
+    else
+        balance(i)="unbalanced in hydrogen or charge";
+    end
+end
+end
+
+function [model,ownOfMet,row]=findOrAdd(model,ownOfMet,compound,comp)
+%The metabolite of a compound in a compartment, added if it is missing
+row=find(ownOfMet==compound & model.metComps(:)==comp,1);
+if ~isempty(row)
+    return
+end
+from=find(ownOfMet==compound,1);
+row=numel(model.mets)+1;
+reg=ravenModelFields();
+for field={reg(strcmp({reg.type},'met')).name}
+    if isfield(model,field{1})
+        model.(field{1})(row,1)=model.(field{1})(from);
+    end
+end
+model.mets{row}=sprintf('added metabolite %d',row);
+model.metComps(row)=comp;
+model.S(row,:)=0;
+if isfield(model,'b')
+    model.b(row,:)=0;
+end
+model=copyMetabolite(model,from,row);
+ownOfMet(row,1)=compound;
+end
+
+function [model,rxns,duplicate]=compareReactions(model,ownOfMet,keggRxns,isProton,result,ref,annotate)
+%Look for the equations of the KEGG reactions among those of the model
+n=numel(keggRxns);
+isOwnRxn=true(numel(model.rxns),1);
+isOwnRxn(keggRxns)=false;
+ownRxns=find(isOwnRxn);
+nOwn=numel(result.entry);
+protonRows=ownOfMet>0;
+protonRows(protonRows)=isProton(ownOfMet(protonRows));
+keys=reactionKeys(model.S,protonRows);
+isMapped=ownOfMet>0;
+byCompound=sparse(ownOfMet(isMapped),find(isMapped),1,nOwn,numel(model.mets))*model.S;
+compoundKeys=reactionKeys(byCompound,isProton);
+hasKEGG=full(any(model.S(~isMapped,:)~=0,1))';
+
+keggId=regexp(model.rxns(keggRxns),'^R\d{5}','match','once');
+annotated=repmat({''},numel(model.rxns),1);
+if isfield(model,'rxnMiriams')
+    annotated=extractMiriam(model.rxnMiriams,'kegg.reaction');
+end
+[isKnown,position]=ismember("kegg.reaction:"+string(keggId),ref.rxnXref.key);
+matching=result.rxn.match;
+matching(~result.rxn.written)={zeros(0,1)};
+entryOfOwn=zeros(numel(ownRxns),1);
+hasOne=cellfun(@numel,matching)==1;
+entryOfOwn(hasOne)=vertcat(matching{hasOne});
+
+status=repmat("mapped",n,1);
+[matches,detail,unmapped,compartments]=deal(strings(n,1));
+duplicate=zeros(n,1); %1 in the same compartment, 2 in another one
+for i=1:n
+    r=keggRxns(i);
+    mets=find(model.S(:,r));
+    if isempty(mets) || keys(r)==""
+        status(i)="empty";
+        continue
+    end
+    if hasKEGG(r)
+        status(i)="partly mapped";
+        unmapped(i)=strjoin(string(model.metNames(mets(ownOfMet(mets)==0))),"; ");
+    else
+        same=ownRxns(keys(ownRxns)==keys(r));
+        elsewhere=ownRxns(compoundKeys(ownRxns)==compoundKeys(r));
+        if ~isempty(same)
+            status(i)="duplicate";
+            duplicate(i)=1;
+            detail(i)="same equation";
+            matches(i)=strjoin(string(model.rxns(same)),"; ");
+        elseif ~isempty(elsewhere)
+            status(i)="duplicate";
+            duplicate(i)=2;
+            detail(i)="same equation in another compartment";
+            matches(i)=strjoin(string(model.rxns(elsewhere)),"; ");
+        end
+        same=[same;elsewhere];
+        if annotate && ~isempty(same) && ~isempty(keggId{i}) && isempty(annotated{same(1)})
+            model=editMiriam(model,'rxn',same(1),'kegg.reaction',keggId(i),'fill');
+            annotated{same(1)}=keggId{i};
+        end
+        twin=keggRxns([1:i-1 i+1:n]);
+        twin=twin(compoundKeys(twin)==compoundKeys(r) & ~hasKEGG(twin));
+        if isempty(same) && ~isempty(twin)
+            detail(i)="same equation as another KEGG reaction";
+            matches(i)=strjoin(string(model.rxns(twin)),"; ");
+        end
+        %Compartments in which the model has all metabolites
+        used=unique(ownOfMet(mets));
+        used=used(~isProton(used));
+        places=true(1,numel(model.comps));
+        for c=used'
+            places=places & ismember(1:numel(places),model.metComps(ownOfMet==c));
+        end
+        compartments(i)=strjoin(string(reshape(model.comps(places),1,[])),"; ");
+    end
+    if matches(i)=="" && ~isempty(keggId{i})
+        isRelated=contains(annotated(ownRxns),keggId{i});
+        if isKnown(i)
+            entries=ref.rxnXref.entry(ref.rxnXref.first(position(i)):ref.rxnXref.first(position(i)+1)-1);
+            isRelated=isRelated | ismember(entryOfOwn,entries);
+        end
+        if any(isRelated)
+            detail(i)="same KEGG id or MetaNetX entry, another equation";
+            matches(i)=strjoin(string(model.rxns(ownRxns(isRelated))),"; ");
+        end
+    end
+end
+names=repmat("",n,1);
+if isfield(model,'rxnNames')
+    names=string(model.rxnNames(keggRxns));
+end
+rxns=table(string(model.rxns(keggRxns)),names,status,detail,matches,unmapped,compartments,'VariableNames', ...
+    {'id','name','status','detail','matches','unmapped','compartments'});
+end
+
+function model=addIds(model,type,ownOfMet,pairs,ids,names)
+%Add the KEGG ids to the metabolites of the model that have none
+prefixes=["C" "D" "G"];
+present=repmat({''},numel(model.mets),1);
+if isfield(model,'metMiriams')
+    present=extractMiriam(model.metMiriams,cellstr(names));
+    present=strcat(present(:,1),present(:,2),present(:,3));
+end
+for i=1:3
+    isType=pairs>0 & extractBefore(ids,2)==prefixes(i);
+    [compounds,first]=unique(pairs(isType));
+    idOf=ids(isType);
+    [isFound,position]=ismember(ownOfMet,compounds);
+    rows=find(isFound & cellfun(@isempty,present));
+    if ~isempty(rows)
+        model=editMiriam(model,type,rows,names(i),cellstr(idOf(first(position(rows)))),'fill');
+        present(rows)={'added'};
+    end
+end
+end
+
+function model=removeRxnsAndGenes(model,rxns)
+%Remove reactions, and the genes that only they use
+genes=false(0,1);
+if isfield(model,'rxnGeneMat')
+    genes=full(any(model.rxnGeneMat(rxns,:),1))';
+end
+model=removeReactions(model,model.rxns(rxns));
+if any(genes)
+    isUnused=genes & ~full(any(model.rxnGeneMat,1))';
+    reg=ravenModelFields();
+    for field={reg(strcmp({reg.type},'gene')).name}
+        if isfield(model,field{1})
+            model.(field{1})(isUnused)=[];
+        end
+    end
+    model.rxnGeneMat(:,isUnused)=[];
+end
+end
+
+function printCounts(label,status)
+[group,name]=findgroups(status);
+fprintf('%s: %s\n',label,strjoin(compose("%d %s",accumarray(group,1),name),", "));
+end
