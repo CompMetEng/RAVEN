@@ -25,7 +25,7 @@ function [parameters, fitnessScore, exitFlag, newModel]=fitParameters(model,xRxn
 %     cell array with the IDs of reactions that will be fitted to.
 % valuesToFit : double
 %     matrix with the corresponding values for each rxnsToFit (columns are
-%     reactions).
+%     reactions). NaN is a value that is not measured and is left out.
 % parameterPositions : struct
 %     structure that determines where the parameters are in the
 %     stoichiometric matrix, with fields:
@@ -41,9 +41,12 @@ function [parameters, fitnessScore, exitFlag, newModel]=fitParameters(model,xRxn
 % fitToRatio : logical
 %     true to fit the ratio of simulated to measured values, false to fit
 %     the absolute difference. The ratio limits the influence of large
-%     fluxes on the residual sum of squares (default true).
+%     fluxes on the residual sum of squares. A measured value of 0 has no
+%     ratio and contributes its absolute difference (default true).
 % initialGuess : double
-%     initial guess of the parameters (default ones).
+%     initial guess of the parameters (default ones). An error is raised if
+%     the model is infeasible with it. During the search, parameter values
+%     for which the model is infeasible are rejected.
 % plotFitting : logical
 %     true to plot the measured values and the fitted fluxes against
 %     xValues (default false).
@@ -94,6 +97,11 @@ if ~all(I)
     error('RAVEN:badInput', '%s', EM);
 end
 
+if isinf(getRSS(initialGuess,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio))
+    EM='The model is infeasible with the initial guess of the parameters. Give other values in initialGuess';
+    error('RAVEN:badInput', '%s', EM);
+end
+
 [parameters, fitnessScore, exitFlag]=fminsearch(@(parameters) getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio),initialGuess);
 
 parameters=abs(parameters);
@@ -129,13 +137,18 @@ for i=1:size(xValues,1)
     model.ub(xRxnsIndexes)=xValues(i,:);
     
     sol=solveLP(model);
+    if isempty(sol.x)
+        rss=Inf;
+        return
+    end
     
     %Calculate the rss
-    if fitToRatio==false
-        rs=sol.x(rxnsToFitIndexes)'-valuesToFit(i,:);
-    else
-        rs=sol.x(rxnsToFitIndexes)'./valuesToFit(i,:)-ones(1,size(valuesToFit,2));
+    measured=valuesToFit(i,:);
+    rs=sol.x(rxnsToFitIndexes)'-measured;
+    if fitToRatio
+        rs(measured~=0)=rs(measured~=0)./measured(measured~=0);
     end
+    rs(isnan(measured))=0;
     rss=rss+rs*rs';
     resultingFluxes=[resultingFluxes sol.x(rxnsToFitIndexes)];
 end
