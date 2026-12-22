@@ -108,8 +108,9 @@ function newModel=curateModelFromTables(model,metsInfo,varargin)
 % RAVEN's standard format. Whether the genes exist is checked when the rule
 % is applied.
 %
-% Genes: a gene id that the genesInfo table lists more than once raises
-% RAVEN:badInput, whether the model has the gene or not.
+% Genes and metabolites: a gene id that the genesInfo table lists more than
+% once, or a metaboliteName[comp] that the metsInfo table lists more than
+% once, raises RAVEN:badInput, whether the model has it or not.
 %
 % Bounds: a lower bound above the upper bound is written as given. solveLP
 % rejects such a model when it is run ("Invalid set of bounds for
@@ -162,6 +163,7 @@ if ~strcmp(metsInfo,'none')
         'metNotes',    {'metNotes','metNote'}});
     metsToAdd.metNames      = data(:,col.metNames);
     metsToAdd.compartments  = data(:,col.comps);
+    checkListedOnce(strcat(metsToAdd.metNames,'[',metsToAdd.compartments,']'),'metabolites','metsInfo');
     textFields = {'metFormulas','inchis','metNotes'};
     for f = textFields(isfield(col,textFields))
         metsToAdd.(f{1}) = data(:,col.(f{1}));
@@ -240,7 +242,7 @@ if ~strcmp(genesInfo,'none')
         'genes',          {'genes','gene'}; ...
         'geneShortNames', {'geneShortNames','geneShortName'}});
     genesToAdd.genes            = data(:,col.genes);
-    checkGenesListedOnce(genesToAdd.genes);
+    checkListedOnce(genesToAdd.genes,'genes','genesInfo');
     if isfield(col,'geneShortNames')
         genesToAdd.geneShortNames   = data(:,col.geneShortNames);
     end
@@ -652,16 +654,15 @@ for i=1:numel(idx)
 end
 end
 
-function checkGenesListedOnce(genes)
-% Raise RAVEN:badInput for a gene id that the genesInfo table lists more than
-% once, whether the model has the gene or not: two rows for one gene would
-% say two things about it, and the second row would add a second gene with
-% the same id.
-[ids,~,j] = unique(genes);
+function checkListedOnce(names,entity,fileLabel)
+% Raise RAVEN:badInput for a gene or metabolite that a table lists more than
+% once, whether the model has it or not: two rows for one entity would say
+% two things about it, and the second row would add it a second time.
+[ids,~,j] = unique(names);
 repeated = ids(accumarray(j,1) > 1);
 if ~isempty(repeated)
-    error('RAVEN:badInput',['The following genes are listed more than once '...
-        'in the genesInfo file:\n\t\t%s'],strjoin(repeated,'\n\t\t'));
+    error('RAVEN:badInput',['The following %s are listed more than once '...
+        'in the %s file:\n\t\t%s'],entity,fileLabel,strjoin(repeated,'\n\t\t'));
 end
 end
 
