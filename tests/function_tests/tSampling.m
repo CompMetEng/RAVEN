@@ -1148,6 +1148,33 @@ classdef tSampling < RavenTestCase
             testCase.verifyEqual(sort(goodRxns(:))', [1 4]);
         end
 
+
+        function randomSamplingSeedHoldsForParallelWorkers(testCase)
+            % The random objectives are drawn on the workers.
+            testCase.assumeTrue(~isempty(ver('parallel')), 'needs the Parallel Computing Toolbox');
+            args = {'method','randomObjective','seed',42,'runParallel'};
+            evalc('s1 = randomSampling(testCase.model, 6, args{:}, true);');
+            evalc('s2 = randomSampling(testCase.model, 6, args{:}, true);');
+            testCase.verifyEqual(s1, s2);
+        end
+
+        function randomSamplingWithoutParallelStartsNoPool(testCase)
+            testCase.assumeTrue(~isempty(ver('parallel')), 'needs the Parallel Computing Toolbox');
+            m = tSampling.parallelModel();
+            for method = {'achr','chrr'}
+                delete(gcp('nocreate'));
+                evalc(['randomSampling(m, 3, ''method'', method{1}, ''thinning'', 2, ' ...
+                    '''nBurnin'', 2, ''seed'', 1, ''runParallel'', false);']);
+                testCase.verifyEmpty(gcp('nocreate'), method{1});
+            end
+        end
+
+        function randomSamplingRefusesTooManyObjectives(testCase)
+            % Only two reactions of the model can be used as objective.
+            m = tSampling.loopModel();
+            testCase.verifyError(@() randomSampling(m, 2, 'method', 'randomObjective', ...
+                'nObjectives', 3, 'runParallel', false), 'RAVEN:badInput');
+        end
     end
 
     methods (Static, Access = private)
