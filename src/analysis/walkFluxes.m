@@ -57,6 +57,7 @@ end
 p = parseRAVENargs(varargin, {'cutoff',1e-8; 'maxPerMet',8});
 cutoff    = p.cutoff;
 maxPerMet = p.maxPerMet;
+fluxes    = fluxes(:);
 
 rxnIdx  = resolveRxn_(model, startRxn);
 history = zeros(0,1);

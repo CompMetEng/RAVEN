@@ -27,7 +27,9 @@ function [genes, fluxes, originalGenes, details, grRatioMuts]=findGeneDeletions(
 % fluxes : double
 %     a matrix with the resulting fluxes. Double deletions that result in
 %     an unsolvable problem have all zero flux. Single deletions that
-%     result in an unsolvable problem are indicated in details instead.
+%     result in an unsolvable problem are indicated in details instead. A
+%     deletion that closes no reaction with a flux in the wild type has the
+%     wild-type fluxes, which have the minimal sum of absolute fluxes.
 % originalGenes : cell
 %     the genes in the input model.
 % details : double
@@ -49,6 +51,13 @@ function [genes, fluxes, originalGenes, details, grRatioMuts]=findGeneDeletions(
 %
 %         grRatio=zeros(1,numel(model.genes));
 %         grRatio(genes)=grRatioMuts;
+%
+% Notes
+% -----
+% One linear program is solved for each distinct set of reactions that the
+% deletions close. None is solved for a set without flux in the wild type, or
+% without flux after the deletion of one gene of a pair, as that solution is
+% then also optimal for the set.
 %
 % Examples
 % --------
@@ -79,56 +88,83 @@ model=removeReactions(model,{},true,true); %Removes unused genes
 details(~ismember(originalGenes,model.genes))=4;
 
 [~, geneMapping]=ismember(model.genes,originalGenes);
-growthWT=solveLP(model);
-growthWT=growthWT.f;
+%The wild-type fluxes with the smallest sum give the largest number of
+%reactions without flux
+[solWT,hsSol]=solveLP(model,1);
+if isempty(solWT.x) || isinf(solWT.f)
+    error('RAVEN:badInput','The model has no optimal solution without gene deletions: %s.',solWT.msg);
+end
+growthWT=solWT.f;
+
+%The distinct solutions. The first column stands for problems without
+%solution, the second is the wild type
+nGenes=numel(model.genes);
+solutions={sparse(numel(model.rxns),1); sparse(solWT.x)};
+growth=[0 growthWT];
+solutionOf=containers.Map('KeyType','char','ValueType','double');
 
 %Do single deletion. This is done here since the double deletion depends
-%on which single deletions prove lethal (to reduce the size of the system)
-if strcmpi(testType,'sgd') || strcmpi(testType,'dgd')
-    fluxes=zeros(numel(model.rxns),numel(model.genes));
-    grRatioMuts=zeros(1,numel(model.genes));
-    for i=1:numel(model.genes)
-        %Constrain all reactions involving the gene to 0
-        tempModel=removeGenes(model,i,false,false,false);
-        sol=solveLP(tempModel);
-
-        %If the optimization terminated successfully
-        if sol.stat==1
-            fluxes(:,i)=sol.x;
-            grRatioMuts(i)=sol.f/growthWT;
-            details(geneMapping(i))=1;
-        else
-            fluxes(:,i)=0;
-            grRatioMuts(i)=0;
-            details(geneMapping(i))=2;
-        end
-    end
-    genes=geneMapping;
+%on which single deletions could be solved (to reduce the size of the system)
+ruleTrees=cellfun(@parseGrRule,model.grRules,'UniformOutput',false);
+singles=ones(1,nGenes);
+for i=1:nGenes
+    closed=closedRxnsWithoutGenes(model,ruleTrees,i);
+    singles(i)=solutionWithout(closed,2);
 end
+details(geneMapping(singles>1))=1;
+details(geneMapping(singles==1))=2;
+genes=geneMapping;
+columns=singles;
 
 %For double deletions
 if strcmpi(testType,'dgd')
-    %This is a little lazy but it is fine. Check which genes have already
-    %been deleted in "sgd" analysis.
-    [~, I]=ismember(originalGenes(details==1),model.genes);
-    genesToModify=nchoosek(I,2);
-    genes=geneMapping(genesToModify);
-    grRatioMuts=zeros(1,size(genesToModify,1));
-    fluxes=sparse(numel(model.rxns),size(genesToModify,1));
+    %Check which genes have already been deleted in "sgd" analysis.
+    I=find(singles>1);
+    genesToModify=zeros(0,2);
+    if numel(I)>1
+        genesToModify=nchoosek(I,2);
+    end
+    genes=reshape(geneMapping(genesToModify),[],2);
+    columns=ones(1,size(genesToModify,1));
     for i=1:size(genesToModify,1)
-        tempModel=removeGenes(model,genesToModify(i,:),false,false,false);
-        sol=solveLP(tempModel);
-
-        if sol.stat==1
-            fluxes(:,i)=sol.x;
-            grRatioMuts(i)=sol.f/growthWT;
-        end
+        closed=closedRxnsWithoutGenes(model,ruleTrees,genesToModify(i,:));
+        columns(i)=solutionWithout(closed,[2 singles(genesToModify(i,:))]);
     end
 end
+fluxes=[solutions{:}];
+fluxes=fluxes(:,columns);
+grRatioMuts=growth(columns)/growthWT;
 
 %Map back to the old model
 [~, I]=ismember(model.rxns,originalModel.rxns);
 temp=fluxes;
-fluxes=sparse(numel(originalModel.rxns),size(temp,2));
+fluxes=sparse(numel(originalModel.rxns),numel(columns));
 fluxes(I,:)=temp;
+
+    function index=solutionWithout(closed,known)
+        %Index of the solution without the closed reactions. The known
+        %solutions belong to subsets of the closed reactions, so one of them
+        %that has no flux in the closed reactions stays optimal.
+        for index=known
+            if ~any(abs(solutions{index}(closed))>1e-9)
+                return;
+            end
+        end
+        key=sprintf('%d,',closed);
+        if isKey(solutionOf,key)
+            index=solutionOf(key);
+            return;
+        end
+        mutant=model;
+        mutant.lb(closed)=0;
+        mutant.ub(closed)=0;
+        sol=solveLP(mutant,0,[],hsSol);
+        index=1;
+        if sol.stat==1
+            solutions{end+1,1}=sparse(sol.x);
+            growth(end+1)=sol.f;
+            index=numel(solutions);
+        end
+        solutionOf(key)=index;
+    end
 end

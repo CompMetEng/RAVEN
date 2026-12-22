@@ -27,11 +27,14 @@ function [growthRates, shadowPrices1, shadowPrices2] = runPhenotypePhasePlane(mo
 % Returns
 % -------
 % growthRates : double
-%     a matrix of maximum growth rates.
+%     a matrix of maximum objective values (growth rates, if the objective of
+%     the model is the growth reaction). 0 where the problem has no solution.
 % shadowPrices1 : double
-%     a matrix with shadow prices for reaction 1.
+%     a matrix with shadow prices for the metabolite of reaction 1. NaN if
+%     the reaction has several metabolites or if the solver returns no shadow
+%     prices, and 0 where the problem has no solution.
 % shadowPrices2 : double
-%     a matrix with shadow prices for reaction 2.
+%     as shadowPrices1, for reaction 2.
 %
 % Examples
 % --------
@@ -67,10 +70,10 @@ for i = 1:nPts %ind1
         model1 = setParam(model,'eq',controlRxn1,-1*ind1(i));
         model1 = setParam(model1,'eq',controlRxn2,-1*ind2(j));
         [fbasol,hsSol] = solveLP(model1,0,[],hsSol);
-        try
-            growthRates(j,i) = fbasol.x(logical(model1.c));
-            shadowPrices1(j,i) = fbasol.sPrice(metID1);
-            shadowPrices2(j,i) = fbasol.sPrice(metID2);   
+        if ~isempty(fbasol.f)
+            growthRates(j,i) = fbasol.f;
+            shadowPrices1(j,i) = shadowPrice(fbasol,metID1);
+            shadowPrices2(j,i) = shadowPrice(fbasol,metID2);
         end
     end
     count(PB);
@@ -80,14 +83,14 @@ end
 figure(2);
 pcolor(ind1,ind2,shadowPrices1);
 xlabel(strrep(strcat(controlRxn1,' (mmol/g DW-hr)'),'_','\_')), ylabel(strrep(strcat(controlRxn2,' (mmol/g DW-hr)'),'_','\_')), zlabel('growth rate (1/hr)');
-title(['Shadow price ' strrep(model.mets{metID1},'_','-')]);
+title(['Shadow price ' strrep(strjoin(model.mets(metID1),', '),'_','-')]);
 colorbar();
 xticklabels(sprintfc('%d', -xticks))
 yticklabels(sprintfc('%d', -yticks))
 figure(3);
 pcolor(ind1,ind2,shadowPrices2);
 xlabel(strrep(strcat(controlRxn1,' (mmol/g DW-hr)'),'_','\_')), ylabel(strrep(strcat(controlRxn2,' (mmol/g DW-hr)'),'_','\_')), zlabel('growth rate (1/hr)');
-title(['Shadow price ' strrep(model.mets{metID2},'_','-')]);
+title(['Shadow price ' strrep(strjoin(model.mets(metID2),', '),'_','-')]);
 colorbar();
 xticklabels(sprintfc('%d', -xticks))
 yticklabels(sprintfc('%d', -yticks))
@@ -97,4 +100,12 @@ xlabel(strrep(strcat(controlRxn1,' (mmol/g DW-hr)'),'_','\_')), ylabel(strrep(st
 colormap(hsv(17));
 xticklabels(sprintfc('%d', -xticks))
 yticklabels(sprintfc('%d', -yticks))
+end
+
+function price=shadowPrice(sol,metID)
+if isscalar(metID) && ~isempty(sol.sPrice)
+    price=sol.sPrice(metID);
+else
+    price=NaN;
+end
 end

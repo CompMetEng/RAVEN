@@ -100,11 +100,13 @@ for stepNo = 1:nSteps
         break;
     end
     uptakeFlux = sol.x(excInd);
-    biomass = biomass*exp(mu*timeStep);
-    biomassVec(end+1) = biomass;
 
-    % Update concentrations
-    concentrations = concentrations - uptakeFlux/mu*biomass*(1-exp(mu*timeStep));
+    % Update concentrations. The biomass grows exponentially from its value at
+    % the start of the step, so its integral over the step is newBiomass/mu
+    newBiomass = biomass*(exp(mu*timeStep)-1);
+    concentrations = concentrations + uptakeFlux/mu*newBiomass;
+    biomass = biomass+newBiomass;
+    biomassVec(end+1) = biomass;
     concentrations(concentrations <= 0) = 0;
     concentrationMatrix(:,end+1) = concentrations;
 
