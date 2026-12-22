@@ -84,9 +84,15 @@ if isfield(model,'ec')
 else
     GECKOver = [];
 end
-%Retrieve libSBML version:
-libSBMLver=raven_sbml.OutputSBML;
-libSBMLver=libSBMLver.libSBML_version_string;
+%Retrieve libSBML version. Only the XML file needs libSBML.
+if ~isempty(which('raven_sbml.OutputSBML'))
+    libSBMLver=raven_sbml.OutputSBML;
+    libSBMLver=libSBMLver.libSBML_version_string;
+elseif ismember('xml',formats)
+    error('RAVEN:missingBinary','The libSBML files are missing. Run checkRaven or downloadRavenBinaries(''libsbml'') to download them.');
+else
+    libSBMLver='unknown';
+end
 
 % Make the folders, no warnings if they already exist
 if subDirs
