@@ -5,9 +5,11 @@ function processedFaaFile = processProteinFastaFile(faaFile, geneTable, headerCo
 % and replaces each sequence header with the value from the specified
 % geneTable column. A sequence is matched to a row through the
 % GenBank_protein accession, which is the first token of the original
-% FASTA header. Sequences whose accession is not found in geneTable keep
-% their original header. The numbers of renamed and kept sequences are
-% printed.
+% FASTA header. A sequence whose accession is not found in geneTable, or has
+% no value in the column, keeps its original header. A sequence whose
+% accession belongs to several values, such as identical proteins of
+% different genes, is written once per value. The numbers of renamed and
+% kept sequences are printed.
 %
 % Parameters
 % ----------
@@ -86,13 +88,14 @@ function processedFaaFile = processProteinFastaFile(faaFile, geneTable, headerCo
             error('processProteinFastaFile:fileNotFound', ...
                 'Gene table file not found: ''%s''.', tsvPath);
         end
-        geneTable = readtable(tsvPath, 'FileType', 'text', 'Delimiter', '\t', 'TextType', 'char');
+        geneTable = readGeneTable(tsvPath);
     end
 
     if ~istable(geneTable)
         error('processProteinFastaFile:badInput', ...
             'geneTable must be a MATLAB table or a path to a .tsv file.');
     end
+    geneTable = readGeneTable(geneTable);
 
     for col = {'GenBank_protein', headerCol}
         if ~ismember(col{1}, geneTable.Properties.VariableNames)
@@ -101,17 +104,11 @@ function processedFaaFile = processProteinFastaFile(faaFile, geneTable, headerCo
         end
     end
 
-    % Build protein-accession → header-value lookup map
-    proteinIDs = geneTable.GenBank_protein;
-    if ~iscell(proteinIDs), proteinIDs = cellstr(proteinIDs); end
-
-    headerValues = geneTable.(headerCol);
-    if ~iscell(headerValues), headerValues = cellstr(headerValues); end
-
-    % Keep only rows with a non-empty protein accession
-    validMask  = ~cellfun(@isempty, proteinIDs);
-    proteinMap = containers.Map(proteinIDs(validMask), num2cell(find(validMask)));
-
+    % Rows of geneTable per protein accession, without the rows that lack a value
+    isValid      = ~cellfun(@isempty, geneTable.GenBank_protein) & ~cellfun(@isempty, geneTable.(headerCol));
+    headerValues = geneTable.(headerCol)(isValid);
+    [proteinIDs, ~, group] = unique(geneTable.GenBank_protein(isValid));
+    rowsOfProtein = accumarray(group(:), (1:numel(group))', [], @(x) {sort(x)});
 
     % Prepare output path
     if ~exist(outputDir, 'dir')
@@ -121,24 +118,31 @@ function processedFaaFile = processProteinFastaFile(faaFile, geneTable, headerCo
     processedFaaFile   = fullfile(outputDir, [baseName '_processed' ext]);
 
 
-    % Read the FASTA, rename headers, write the result
+    % The protein accession is the first whitespace-delimited token of the
+    % header (readFasta strips the leading '>')
     fastaStruct = readFasta(faaFile);
-    nMatched    = 0;
+    accessions  = cellfun(@(x) strtok(x), {fastaStruct.Header}, 'UniformOutput', false);
+    [isMatched, proteinIdx] = ismember(accessions, proteinIDs);
+
+    % Genes with identical proteins can share one accession, so a sequence is
+    % written once per distinct header value
+    records = cell(1, numel(fastaStruct));
     for i = 1:numel(fastaStruct)
-        % The protein accession is the first whitespace-delimited token of
-        % the header (readFasta strips the leading '>')
-        tokens     = strsplit(fastaStruct(i).Header);
-        proteinAcc = tokens{1};
-        if isKey(proteinMap, proteinAcc)
-            fastaStruct(i).Header = headerValues{proteinMap(proteinAcc)};
-            nMatched = nMatched + 1;
+        record = fastaStruct(i);
+        if isMatched(i)
+            newHeaders = unique(headerValues(rowsOfProtein{proteinIdx(i)}), 'stable');
+            record = repmat(record, 1, numel(newHeaders));
+            [record.Header] = newHeaders{:};
         end
-        % Sequences with no match keep their original header
+        records{i} = record;
     end
-    writeFasta(processedFaaFile, fastaStruct);
+    writtenFasta = [records{:}];
+    nMatched     = sum(isMatched);
+    writeFasta(processedFaaFile, writtenFasta);
 
     fprintf('Processed FASTA written to: %s\n', processedFaaFile);
     fprintf('  Total sequences  : %d\n', numel(fastaStruct));
     fprintf('  Renamed          : %d\n', nMatched);
+    fprintf('  Sequences written: %d\n', numel(writtenFasta));
     fprintf('  Kept (no match)  : %d\n', numel(fastaStruct) - nMatched);
 end
