@@ -450,6 +450,19 @@ classdef tReconstruction < RavenTestCase
             testCase.verifyEqual(sort(draft.rxns), {'R_T1'; 'R_T3'});
         end
 
+        function getModelFromHomologyUsesTheOrderOfTheModelsByDefault(testCase)
+            % Both templates map N1, so the first one gives the reaction.
+            t1 = tReconstruction.homologyTemplate('T1', {'R_T1'}, {'Y'});
+            t2 = tReconstruction.homologyTemplate('T2', {'R_T2'}, {'X'});
+            py = {'Y', 'N1'}; px = {'X', 'N1'};
+            draft = tReconstruction.homologyDraft({t1, t2}, {py, px}, 'flag', {});
+            testCase.verifyEqual(draft.rxns, {'R_T1'});
+            draft = tReconstruction.homologyDraft({t2, t1}, {px, py}, 'flag', {});
+            testCase.verifyEqual(draft.rxns, {'R_T2'});
+            draft = tReconstruction.homologyDraft({t1, t2}, {py, px}, 'flag', 'all');
+            testCase.verifyEqual(sort(draft.rxns), {'R_T1'; 'R_T2'});
+        end
+
         function getModelFromHomologyOnlyGenesInModelsUsesTheTemplateOfTheHit(testCase)
             % Two templates of one species: g2 is only in the second model, so the first
             % model does not take its ortholog.
