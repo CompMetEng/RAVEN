@@ -58,9 +58,6 @@ end
 outputFile=p.outputFile;
 if ~isempty(outputFile)
     outputFile=char(outputFile);
-    fid=fopen(outputFile,'w');
-else
-    fid=1;
 end
 outputString=p.outputString;
 if isempty(outputString)
@@ -92,6 +89,15 @@ if ~isempty(metaboliteList)
     fluxes(toDelete,:)=[];
 end
 
+if isempty(outputFile)
+    fid=1;
+else
+    fid=fopen(outputFile,'w');
+    if fid==-1
+        error('RAVEN:badInput','%s',['Could not open the file ' outputFile ' for writing']);
+    end
+    closeFile=onCleanup(@() fclose(fid)); %#ok<NASGU>
+end
 if onlyExchange==true
     fprintf(fid,'EXCHANGE FLUXES:\n');
 else
@@ -176,6 +182,10 @@ if onlyExchange==true
     isExchRxn(exchIdx)=true;
 end
 
+if ~isfield(model,'rxnNames')
+    model.rxnNames=repmat({''},numel(model.rxns),1);
+end
+
 for i=1:numel(model.rxns)
     %Only print if it is an exchange reaction or if all reactions should be
     %printed.
@@ -205,6 +215,5 @@ end
 
 if fid~=1
     fprintf('File successfully saved.\n');
-    fclose(fid);
 end
 end
