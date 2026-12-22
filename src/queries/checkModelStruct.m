@@ -110,6 +110,57 @@ if missingField
             % then crashes on the very field it just warned about
 end
 
+%Every field has one entry per reaction, metabolite, gene or compartment. The
+%checks below index the fields with each other, so they need the right sizes
+nRxns=numel(model.rxns);
+nMets=numel(model.mets);
+nComps=numel(model.comps);
+wrongSize=false;
+reg=ravenModelFields();
+idFields=struct('rxn','rxns','met','mets','gene','genes','comp','comps');
+for i=1:numel(reg)
+    idField=idFields.(reg(i).type);
+    if ~isfield(model,reg(i).name) || ~isfield(model,idField)
+        continue
+    end
+    if numel(model.(reg(i).name))~=numel(model.(idField))
+        EM=['The length of the "' reg(i).name '" field must be that of the "' idField '" field (' ...
+            num2str(numel(model.(idField))) '), but it is ' num2str(numel(model.(reg(i).name)))];
+        reportIssue('error',EM);
+        wrongSize=true;
+    end
+end
+matrices={'S',[nMets nRxns],'metabolites x reactions'
+          'b',[nMets size(model.b,2)],'metabolites x limits'};
+if isfield(model,'rxnGeneMat') && isfield(model,'genes')
+    matrices(end+1,:)={'rxnGeneMat',[nRxns numel(model.genes)],'reactions x genes'};
+end
+for i=1:size(matrices,1)
+    %A matrix without elements can have any size
+    if ~isequal(size(model.(matrices{i,1})),matrices{i,2}) && ~(isempty(model.(matrices{i,1})) && prod(matrices{i,2})==0)
+        EM=sprintf('The size of the "%s" field must be %d x %d (%s)',matrices{i,1},matrices{i,2},matrices{i,3});
+        reportIssue('error',EM);
+        wrongSize=true;
+    end
+end
+for i={'metComps','rxnComps','geneComps'}
+    if ~isfield(model,i{1}) || ~isnumeric(model.(i{1}))
+        continue
+    end
+    compIndexes=model.(i{1})(:);
+    if ~strcmp(i{1},'metComps')
+        compIndexes=compIndexes(~isnan(compIndexes)); %NaN: no compartment given
+    end
+    if ~all(ismember(compIndexes,1:nComps))
+        EM=['The indexes in the "' i{1} '" field must be from 1 to ' num2str(nComps) ', the number of compartments'];
+        reportIssue('error',EM);
+        wrongSize=true;
+    end
+end
+if wrongSize
+    return
+end
+
 %Type check
 if ~ischar(model.id)
     EM='The "id" field must be a string';
@@ -208,10 +259,11 @@ if isfield(model,'grRules')
         EM='The following reaction(s) have grRules that start or end with ''OR'' or ''AND'':';
         reportIssue('error',EM,model.rxns(startsWith(model.grRules,{'or ','and '}) | endsWith(model.grRules,{' or',' and'})));
         %grRules that are not in genes field
-        geneList = getGenesFromGrRules(model.grRules);
-        geneList = setdiff(unique(geneList),model.genes);
+        [geneList,rxnGenes] = getGenesFromGrRules(model.grRules);
+        isMissing = ~ismember(geneList,model.genes);
+        geneList = geneList(isMissing);
         if ~isempty(geneList)
-            problemGrRules = model.rxns(contains(model.grRules,geneList));
+            problemGrRules = model.rxns(any(rxnGenes(:,isMissing),2));
             problemGrRules = strjoin(problemGrRules(:),'; ');
             EM=['The reaction(s) "' problemGrRules '" contain the following genes in its "grRules" field, but these are not in the "genes" field:'];
             reportIssue('error',EM,geneList);
@@ -370,7 +422,7 @@ EM='The following reactions are empty (no involved metabolites):';
 reportIssue('warning',EM,model.rxns(~any(model.S,1)));
 EM='The following metabolites are never used in a reaction:';
 reportIssue('warning',EM,model.mets(~any(model.S,2)));
-if isfield(model,'genes')
+if isfield(model,'genes') && isfield(model,'rxnGeneMat')
     EM='The following genes are not associated to a reaction:';
     reportIssue('warning',EM,model.genes(~any(model.rxnGeneMat,1)));
 end
@@ -424,7 +476,7 @@ end
 
 %Check if there are metabolites with different names but the same MIRIAM
 %codes
-if isfield(model,'metMiriams')
+if isfield(model,'metMiriams') && isfield(model,'metNames')
     miriams=containers.Map();
     for i=1:numel(model.mets)
         if ~isempty(model.metMiriams{i})
@@ -467,7 +519,7 @@ end
 
 %Check if there are metabolites with different names but the same InChI
 %codes
-if isfield(model,'inchis')
+if isfield(model,'inchis') && isfield(model,'metNames')
     inchis=containers.Map();
     for i=1:numel(model.mets)
         if ~isempty(model.inchis{i})
@@ -546,6 +598,10 @@ end
 function cat=issueCategory(msg)
 if contains(msg,'missing')
     cat='missing_field';
+elseif contains(msg,'objective')
+    cat='objective';
+elseif contains(msg,'never used') || contains(msg,'not associated') || contains(msg,'contain no metabolites') || contains(msg,'are empty (no')
+    cat='unused';
 elseif contains(msg,'must be') || contains(msg,'should')
     cat='wrong_type';
 elseif contains(msg,'empty')
@@ -556,10 +612,6 @@ elseif contains(msg,'bound')
     cat='invalid_bounds';
 elseif contains(msg,'SBML') || contains(msg,'identifier') || contains(msg,'do not start with')
     cat='invalid_id';
-elseif contains(msg,'never used') || contains(msg,'not associated') || contains(msg,'contain no metabolites') || contains(msg,'are empty (no')
-    cat='unused';
-elseif contains(msg,'objective')
-    cat='objective';
 elseif contains(msg,'grRule') || contains(msg,'start or end with') || contains(msg,'"genes"')
     cat='gpr';
 elseif contains(msg,'could not be parsed') || contains(msg,'composition')
