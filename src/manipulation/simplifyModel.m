@@ -28,7 +28,9 @@ function [reducedModel, deletedReactions, deletedMetabolites]=simplifyModel(mode
 %     bounds allow, or that takes part in no other reaction (default false).
 % deleteMinMax : logical
 %     delete reactions that cannot carry a flux, as determined by haveFlux
-%     under the bounds of the model. The run time grows with the number of
+%     after narrow bounds are widened, so that trace fluxes count. A reaction
+%     that only a forced flux elsewhere prevents from carrying flux can be
+%     kept. The run time grows with the number of
 %     reactions, since haveFlux solves linear programs (default false).
 % groupLinear : logical
 %     group linearly dependent pathways. The grouped model is irreversible,
@@ -179,7 +181,17 @@ end
 if deleteMinMax==true
     %Get reactions that cannot carry fluxes. This should be done
     %algebraically if possible
-    I=~haveFlux(reducedModel);
+    %Narrow bounds, such as those of a medium, are widened up to the largest
+    %bound of the model. This lifts trace fluxes, such as those of vitamins,
+    %above the flux that haveFlux requires. Forced fluxes are not changed
+    wideModel=reducedModel;
+    bounds=abs([reducedModel.lb;reducedModel.ub]);
+    widest=max([1000;bounds(isfinite(bounds))]);
+    canReverse=wideModel.lb<0;
+    canForward=wideModel.ub>0;
+    wideModel.lb(canReverse)=max(wideModel.lb(canReverse)*1000,-widest);
+    wideModel.ub(canForward)=min(wideModel.ub(canForward)*1000,widest);
+    I=~haveFlux(wideModel);
     
     %Remove reactions
     rxnsToDelete=setdiff(reducedModel.rxns(I),reservedRxns);

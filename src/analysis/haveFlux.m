@@ -20,7 +20,7 @@ function I=haveFlux(model,varargin)
 % rxns : cell or logical or double
 %     either a cell array of IDs, a logical vector with the same number of
 %     elements as reactions in the model, or a vector of indexes (default
-%     model.rxns).
+%     model.rxns). An empty cell array or mask selects none.
 % seed : double
 %     seed for the random number generator that shuffles the order in
 %     which reactions are tested and draws the weights of the reactions that
@@ -40,6 +40,10 @@ function I=haveFlux(model,varargin)
 % Notes
 % -----
 % Bounds of +/- Inf are replaced with +/- 10000 before solving.
+%
+% A reaction whose largest flux is below cutOff gives false, also if a model needs
+% that flux: the synthesis of a vitamin can have a flux of 1e-7 at a low uptake of the
+% carbon source. A lower cutOff or wider bounds include such reactions.
 %
 % Three tests come before the reactions are tested one by one. (1) The sum of
 % the fluxes of all reactions with one direction, each counted up to a small
@@ -63,7 +67,7 @@ rxns=p.rxns;
 if isempty(cutOff)
     cutOff=10^-6;
 end
-if isempty(rxns)
+if isequal(rxns,[])
     rxns=model.rxns;
 elseif ~islogical(rxns) && ~isnumeric(rxns)
     rxns=convertCharArray(rxns);
@@ -157,7 +161,7 @@ while true
         [lb;zeros(n,1)],[ub;cap(k)],[zeros(nVars,1);-ones(n,1)]);
     prob.csense(size(A,1)+1:end)='G';
     res=optimizeProb(prob,[],false);
-    if strcmp(res.status,'infeasible')
+    if strcmp(res.status,'infeasible') && isInfeasible(A,lb,ub)
         toTest(:)=false;
         break;
     elseif res.stat~=1
@@ -185,7 +189,7 @@ while true
     c(k)=(1+rand(numel(k),1)).*sign(rand(numel(k),1)-0.5);
     for s=[1 -1]
         res=optimizeProb(lpProblem(A,lb,ub,s*c),[],false);
-        if strcmp(res.status,'infeasible')
+        if strcmp(res.status,'infeasible') && isInfeasible(A,lb,ub)
             toTest(:)=false;
         elseif res.stat>0
             hasFlux=hasFlux | abs(res.full)>cutOff;
@@ -220,6 +224,13 @@ end
 
 hasFlux=hasFlux(1:nRxns);
 toTest=toTest(1:nRxns,:);
+end
+
+function tf=isInfeasible(A,lb,ub)
+%A solver can report a badly scaled problem as infeasible by mistake. The problem
+%without objective and additional rows confirms it
+res=optimizeProb(lpProblem(A,lb,ub,zeros(numel(lb),1)),[],false);
+tf=strcmp(res.status,'infeasible');
 end
 
 function prob=lpProblem(A,lb,ub,c)
