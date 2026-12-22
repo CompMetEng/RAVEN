@@ -175,8 +175,10 @@ classdef tBinaries < matlab.unittest.TestCase
                 otherwise, plat = '';
             end
             testCase.assumeNotEmpty(plat, 'no bundles for this platform');
-            [~, machine] = system('uname -m');
-            testCase.assumeTrue(isempty(regexp(strtrim(machine), '^(aarch64|arm)', 'once')), 'no bundles for Linux on ARM');
+            if strcmp(plat, 'linux-x86_64')
+                [~, machine] = system('uname -m');
+                testCase.assumeTrue(isempty(regexp(strtrim(machine), '^(aarch64|arm)', 'once')), 'no bundles for Linux on ARM');
+            end
         end
 
         function restoreFolder(~, old, d)
