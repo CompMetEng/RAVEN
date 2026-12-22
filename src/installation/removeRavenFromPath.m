@@ -15,25 +15,21 @@ if any(strcmp(addList.Name,'RAVEN Toolbox'))
         'removeRavenFromPath again to remove any potential remaining RAVEN installations.'])
 end
 
-% Get current paths
-currPath  = transpose(strsplit(path(),{';',':'}));
-ravenPath = false(numel(currPath),1);
-for i=1:numel(currPath)
-    dirCont = ls(currPath{i});
-    dirCont = cellstr(dirCont(3:end,:));
-    if any(contains(dirCont,{'ravenCobraWrapper.m','makeFakeBlastStructure.m','setRavenSolver.m'})) % A few (hopefully) unique RAVEN functions
-        ravenPath(i)=true;
-    end
-end
-
-ravenPath = unique(regexprep(currPath(ravenPath),'(\\|\/)((reconstruction)|(conversion)|(solver))',''));
+% Folders on the path that belong to a RAVEN installation, found by the
+% folder of ravenCobraWrapper
+currPath  = transpose(strsplit(path(),pathsep));
+isRaven   = cellfun(@(x) isfile(fullfile(x,'ravenCobraWrapper.m')),currPath);
+ravenPath = unique(regexprep(currPath(isRaven),'([\\/]src)?[\\/](struct_)?conversion$',''));
 addOnDir = contains(ravenPath,'MATLAB Add-Ons');
 if any(addOnDir)
     warning(['RAVEN is installed as MATLAB Add-On at the following directory, but MATLAB '...
         'somehow does not recognize this installation. You are advised to manually delete '...
         'the directory to remove any RAVEN remnants: ' ravenPath{addOnDir}]);
 end
-ravenSubDirs = currPath(startsWith(currPath,ravenPath));
+ravenSubDirs = {};
+if ~isempty(ravenPath)
+    ravenSubDirs = currPath(ismember(currPath,ravenPath) | startsWith(currPath,strcat(ravenPath,filesep)));
+end
 % Remove from path
 if ~isempty(ravenSubDirs)
     rmpath(ravenSubDirs{:});
