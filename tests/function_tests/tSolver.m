@@ -361,6 +361,32 @@ classdef tSolver < RavenTestCase
             prob.lb(1) = 1e-5; prob.ub(4) = 0;
             testCase.verifyFalse(checkSolution(optimizeProb(prob, [], false)));
         end
+
+        function getRavenSolverPrefersGurobiAndStoresNothing(testCase)
+            % Nothing is stored and nothing is selected in this session. A stand-in for
+            % gurobi decides whether Gurobi works.
+            testCase.assumeDependency(~isempty(which('callhighs')), 'HiGHS');
+            had = ispref('RAVEN','solver');
+            if had; old = getpref('RAVEN','solver'); rmpref('RAVEN','solver'); end
+            testCase.addTeardown(@() restorePref(had, ternary(had, old)));
+            global RAVENSOLVER %#ok<TLEV>
+            results = {'r.status=''OPTIMAL'';','error(''gurobi:Error'',''No licence'');'};
+            expected = {'gurobi','highs'};
+            for k = 1:2
+                folder = tempname; mkdir(folder);
+                fid = fopen(fullfile(folder,'gurobi.m'),'w');
+                fprintf(fid,'function r=gurobi(varargin)\n%s\nend\n',results{k});
+                fclose(fid);
+                addpath(folder); rehash; clear gurobi
+                RAVENSOLVER = '';
+                solver = getRavenSolver();
+                rmpath(folder); clear gurobi; rmdir(folder,'s');
+                testCase.verifyEqual(solver, expected{k});
+                testCase.verifyFalse(ispref('RAVEN','solver'));
+            end
+            setpref('RAVEN','solver','highs'); RAVENSOLVER = '';
+            testCase.verifyEqual(getRavenSolver(), 'highs');
+        end
     end
 
     methods (Access = private)
