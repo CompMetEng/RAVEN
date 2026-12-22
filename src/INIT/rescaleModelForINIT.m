@@ -28,54 +28,18 @@ function model=rescaleModelForINIT(model, varargin)
 p=parseRAVENargs(varargin, {'maxStoichDiff',25});
 maxStoichDiff=p.maxStoichDiff;
 
-%Define maxMinRatio to be the ratio between the largest and smallest 
-%stoichiometric coefficients in each reaction.
-%Scale all rxns with maxMinRatio > maxStoichDiff - just set all coeffs that are
-%larger than maxStoichDiff*minVal to that value, and center the mean coeff to 1 for all rxns.
-SAbs = abs(model.S);
-for i = 1:numel(model.rxns)
-    tmp = SAbs(:,i);
-    tmp = tmp(tmp ~= 0);
-    mn = min(tmp);
-    %modify matrix
-    sign = ones(numel(model.mets),1);
-    sign(model.S(:,i) < 0) = -1;
-    sel = SAbs(:,i) > maxStoichDiff*mn;
-    model.S(sel,i) = sign(sel) .* maxStoichDiff*mn;
+%Limit the coefficients of each reaction to maxStoichDiff times its smallest one
+[i,j,v]=find(model.S);
+i=i(:); j=j(:); v=v(:);
+nRxns=size(model.S,2);
+smallest=accumarray(j,abs(v),[nRxns 1],@min);
+v=sign(v).*min(abs(v),maxStoichDiff*smallest(j));
+
+%Scale each reaction so that its mean absolute coefficient is 1
+rxnScales=accumarray(j,1,[nRxns 1])./accumarray(j,abs(v),[nRxns 1]);
+scaledS=sparse(i,j,v.*rxnScales(j),size(model.S,1),nRxns);
+if ~issparse(model.S)
+    scaledS=full(scaledS);
 end
-%center around 1
-boolMat = model.S ~= 0;
-absMat = abs(model.S);
-rxnScales = sum(boolMat,1)./sum(absMat,1);
-
-model.S = model.S .* rxnScales;
-
-%{
-if (nargin < 2)
-    maxStoichVal = 250;
-end
-
-
-%find all reactions containing high stoichiometry coefficients
-maxCoeffs = max(model.S, [], 1);
-rxnsToCheck = maxCoeffs > maxStoichVal;
-
-%for debugging:
-%constructEquations(model, model.rxns(rxnsToCheck))
-
-rxnsToCheckInd = find(rxnsToCheck);
-
-%We just scale all reactions so they don't have a coefficient > maxStoichVal for now
-
-%do this with a loop, doesn't really matter
-for rxnInd = rxnsToCheckInd
-    %find the lowest index which is not a pointless metabolite, such as H+, H2O etc.
-    rxnS = model.S(:,rxnInd);
-    %metInd = find(rxnS ~= 0);
-    
-    largestCoeff = max(abs(rxnS));
-    scaleFactor = maxStoichVal/largestCoeff;
-    model.S(:,rxnInd) = model.S(:,rxnInd) .* scaleFactor;
-end
-%}
+model.S=scaledS;
 end
