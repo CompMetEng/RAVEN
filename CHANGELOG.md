@@ -7,6 +7,16 @@
 * Replace `loadDeltaGCSV` and `saveDeltaGCSV` with `loadDeltaG` and `saveDeltaG` (was: CSV files, options `metCsv`, `rxnCsv`) (#32)
 * Remove the option `onlyLastReactionForPseudo` of `assignSBOterms` (#34)
 * Change the default `method` of `randomSampling` to `'crhmc'` (was: `'achr'`; `'achr'` runs with a warning if the solver is missing) (#47)
+* Change `solveLP`: an unbounded problem returns `stat` 0, `f` `Inf` and a feasible `x` with every solver (was: `stat` -1 and "infeasible" with Gurobi and GLPK)
+* Change reversibility: `convertToIrrev`, `getMinNrFluxes`, `solveLP` with `minFlux`, `haveFlux` and the INIT functions treat a reaction with a negative lower bound as reversible (was: only `model.rev`)
+* Change the reverse copies of `convertToIrrev`: they have the opposite objective coefficient (was: 0)
+* Change `checkModelStruct`: a field with another length than its ids is an error, which also stops the export functions
+* Change `replaceMets`: names that differ only in case are different metabolites
+* Change `getBiomassFractions`: the metabolite `proton_met` does not count in the fractions (was: each balancing proton lowered the RNA and DNA fractions by 17 g/mol)
+* Change `metabolite_mass`: with `mass_strategy` `'grams'` it marks a metabolite whose stoichiometry is in mmol/gDW (was: ignored)
+* Remove `gapFillSwiftCore`, the option `variant` of `gapFillFastLP` and the algorithm `'swiftLP'` of `fillGaps`; use `'fastLP'`
+* Change `randomSampling` with `'randomObjective'`: every sample has its own random stream, so a seed gives other samples than before
+* Refuse decimal commas and missing weights in the tables of `loadFluxData` and `readLipidConfig`
 
 ### Changes
 
@@ -31,6 +41,67 @@
 * Download the SCIP interface on every platform in `setRavenSolver` (was: Windows only) (#42)
 * Change the feasibility tolerances of `optimizeProb` for Gurobi, GLPK, HiGHS and SCIP (was: 1e-9, none for SCIP) (#45)
 * New: `datasetMetrics` reports R2, mean relative error and fold error; `experimentDistance` returns them (#33)
+
+#### Models and gene rules
+
+* New: `extendModelFields` appends entries to all fields of `ravenModelFields`, `S`, `rxnGeneMat` and `b`; `mapRuleGenes` replaces gene ids in rules
+* Keep all fields in step in the functions that add, change, copy, merge, close, sort and split (was: fields such as `metNotes`, `rxnScores`, `equations`, `compOutside` or `geneFrom` were lost or shifted)
+* Keep all digits of stoichiometric coefficients in `addRxns`, `changeRxns`, `addRxnsGenesMets` and `constructEquations` (was: 5 digits)
+* Read gene rules with one parser, with brackets beside operators, uppercase operators and gene ids that differ only in case
+* Fix `removeGenes` for nested rules: `(G1 or G2) and G3` without `G3` closes the reaction (was: the reaction stayed open)
+* Fix `mergeModels` and `copyToComps` for metabolites that share a name and compartment (was: one overwrote the stoichiometry of the other)
+* Fix `contractModel` for duplicates in opposite directions and for duplicates without gene rule or EC code
+* Fix `sortModel` and `reverseRxns`: the bounds, objective and `rxnDeltaG` follow the direction
+* Fix `addTransport` to the source compartment, `replaceMets` with repeated metabolites and `addMets` overwriting supplied charges
+* Fix `setParam` with missing reaction ids and `setExchangeBounds` with bounds beyond the present ones
+* Fix the swapped uptake and secretion tables of `modelSummary`
+* Fix `removeBadRxns` removing balanced reactions with fractional coefficients
+
+#### Simulation and solvers
+
+* Fix GLPK returning solutions that violate bounds by up to 1e-3 (the presolver is off for linear programs)
+* Pass `TimeLimit`, `MIPGap`, `MIPGapAbs`, `Seed` and the tolerances to every solver under its own names; SCIP has the time limit of 1000 s of the other solvers
+* Use the solver of `setRavenSolver(..., 'persist', false)` also on parallel workers
+* Fix `getAllowedBounds` with a logical mask, `getEssentialRxns` with infinite bounds and `getMinimalMedium` leaving out trace nutrients
+* Fix `runDynamicFBA`: substrates and products follow the biomass formed in the step (was: too large by the growth in the step)
+* Fix `runSimpleOptKnock` reporting products that are only one of several equal outlets
+* Fix `reporterMetabolites` for P-values of 0, `analyzeSampling` for fluxes that change direction, `traceFluxPath` in cycles and `getAllSubGraphs`
+* Fix `runPhenotypePhasePlane` and `runRobustnessAnalysis` with an objective of several reactions
+* Speed up `findGeneDeletions` (yeast-GEM: 127 s to 4 s), `haveFlux` (Human-GEM: 147 s to 8 s) and `checkProduction` (yeast-GEM: 160 s to 6 s)
+
+#### INIT, tasks and gap-filling
+
+* Fix `parseHPA` for tissues with several samples (was: the levels of the samples were added, so that two high levels became low); this concerns skin, endometrium, stomach and soft tissue
+* Fix ftINIT for merged reactions with a rounding residual (was: the stoichiometry of the merged reaction was lost)
+* Keep the metabolites of the tasks in the model of `ftINIT`
+* Accept templates with exchange metabolites in `prepINITModel` (was: all exchange was blocked)
+* Fix `scoreModel` with a row vector as threshold, and refuse a tissue and cell type that do not occur together
+* Fix `fitTasks` for metabolites that are in neither model and for tasks that change bounds
+* Fix the gap-filling functions: use all templates, ignore the objective of the database, use reactions that run backwards, and return no unused metabolites and genes
+
+#### Files and conversion
+
+* Fix `exportModel` for models with several objective reactions (was: reactions were overwritten or MATLAB stopped)
+* Write `metFormulas` to SBML also for metabolites with an InChI, escape special characters in notes, and read minimisation objectives
+* Fix `readYAMLmodel` and `writeYAMLmodel` for text with line breaks or colons and for compartments without name; warn about fields that a format cannot hold
+* Read lists without indentation in `parseYAML`, and stop at lines that it cannot read (was: the rest of the file was left out)
+* Fix gene rules, EC codes, several identifiers per entry, `b`, `csense` and `osenseStr` in `ravenCobraWrapper`
+* Fix `editMiriam`, `loadDeltaG`, `exportForGit`, `addRavenToUserPath`, `removeRavenFromPath` and `checkFunctionUniqueness`, and accept paths that start with `~/`
+* Speed up `writeYAMLmodel` (Human-GEM: 22 s to 3 s) and `ravenCobraWrapper` (both directions: 40 s to 2 s)
+
+#### Reconstruction, curation and biomass
+
+* Fix an endless loop of `guessComposition`, and formulas that it overwrote or gave the wrong sign
+* Fix `getKEGGModelForOrganism` for prokaryote libraries, E-values of 0, supplied global models and gene annotation of domains
+* Fix `getModelFromHomology` with `preferredOrder` and `onlyGenesInModels` for several templates
+* Keep up to 500 hits per protein in `getDiamond` (was: 25)
+* Fix `renameModelGenes` for new ids that are also old ids, shared symbols and numeric columns
+* Fix the output of `predictLocalization`: scores, gene locations and field lengths belong to the returned model, and complexes stay together
+* Read all locus names of a UniProt entry in `parseScores`
+* Leave unmeasured values and the values -1000 and 1000 out of `datasetRmse`, `datasetMetrics` and `experimentDistance`
+* Fix `simulateConditions` when a hook removes reactions, and `fitParameters` with infeasible steps or measured zeros
+* Compare more than 10 models in `compareMultipleModels` without listing every combination, and compare single EC codes
+* Fix `setLipidComposition` after a condition without a chain, and `chainBalance` for classes with free positions
 
 ## 3.0.0b3 (2026-11-22)
 
