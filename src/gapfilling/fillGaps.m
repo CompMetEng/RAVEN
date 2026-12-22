@@ -267,8 +267,16 @@ else
     %If model constraints should not be used, then determine which reactions
     %to force to have flux
     
+    %Whether a reaction is connected does not depend on the size of the
+    %bounds, for example of a growth medium. The bounds are widened up to 1000
+    %for this question, so that a reaction with a small flux is not called
+    %blocked. The added reactions get their own bounds back below
+    givenBounds=[allModels.lb allModels.ub];
+    allModels=widenBounds(allModels);
+    wideModel=widenBounds(model);
+    
     %Get the reactions that can carry flux in the original model
-    originalFlux=haveFlux(model,1);
+    originalFlux=haveFlux(wideModel,1);
     
     %For the ones that cannot carry flux, see if they can do so in the
     %merged model. Reactions from model keep their id unchanged in
@@ -329,6 +337,11 @@ if isempty(templateRxns)
 end
 [~, J, exitFlag]=getMinNrFluxes(allModels,templateRxns,params,allModels.rxnScores(templateRxns));
 
+if useModelConstraints==false
+    allModels.lb=givenBounds(:,1);
+    allModels.ub=givenBounds(:,2);
+end
+
 %Remove everything except for the added ones
 I=true(numel(allModels.rxns),1);
 I(templateRxns(J))=false;
@@ -342,4 +355,15 @@ if isfield(origModel,'name')
     newModel.name=origModel.name;
 end
 addedRxns=setdiff(newModel.rxns,origModel.rxns);
+end
+
+function model=widenBounds(model)
+%Multiply each bound that allows flux by 1000, up to 1000 or the largest bound
+%of the model. Forced fluxes do not change
+bounds=abs([model.lb;model.ub]);
+widest=max([1000;bounds(isfinite(bounds))]);
+canReverse=model.lb<0;
+canForward=model.ub>0;
+model.lb(canReverse)=max(model.lb(canReverse)*1000,-widest);
+model.ub(canForward)=min(model.ub(canForward)*1000,widest);
 end

@@ -15,6 +15,40 @@ classdef tGapfilling < RavenTestCase
             testCase.verifyNumElements(out, 3);
         end
 
+        function fillGapsConnectsReactionsWithASmallFlux(testCase)
+            % The uptake of 0.5 limits every flux to less than 1. A reaction is
+            % connected or blocked whatever the size of the bounds.
+            m = struct(); m.id = 'draft'; m.name = 'draft';
+            m.rxns = {'IN'; 'R1'}; m.rxnNames = m.rxns; m.mets = {'a'; 'b'}; m.metNames = m.mets;
+            m.metComps = [1; 1]; m.comps = {'c'}; m.compNames = {'c'};
+            m.S = sparse([1 -1; 0 1]); m.lb = [0; 0]; m.ub = [0.5; 1000]; m.rev = [0; 0]; m.c = [0; 0]; m.b = [0; 0];
+            m.genes = {}; m.grRules = {''; ''}; m.rxnGeneMat = sparse(2,0);
+            t = m; t.id = 'template'; t.rxns = {'IN2'; 'OUT'}; t.rxnNames = t.rxns;
+            t.S = sparse([1 0; 0 -1]); t.ub = [0.5; 7];
+            t = removeReactions(t, 'IN2', true);
+            evalc('[newConnected, cannotConnect, added, filled] = fillGaps(m, {t});');
+            testCase.verifyEqual(added, {'OUT'});
+            testCase.verifyEqual(sort(newConnected(:)), {'IN'; 'R1'});
+            testCase.verifyEmpty(cannotConnect);
+            % The bounds of the model and of the template stay
+            testCase.verifyEqual(filled.ub(strcmp(filled.rxns,'IN')), 0.5);
+            testCase.verifyEqual(filled.ub(strcmp(filled.rxns,'OUT')), 7);
+        end
+
+        function gapFillFastLPKeepsReactionsWithASmallFlux(testCase)
+            % R1 uses 0.01 of b, so T1 carries 1e-6 when the core reaction R1
+            % carries epsilon (1e-4).
+            m = struct(); m.id = 'draft'; m.name = 'draft';
+            m.rxns = {'IN'; 'R1'; 'OUT'}; m.rxnNames = m.rxns; m.mets = {'a'; 'b'; 'd'}; m.metNames = m.mets;
+            m.metComps = [1; 1; 1]; m.comps = {'c'}; m.compNames = {'c'};
+            m.S = sparse([1 -1 0; 0 -0.01 0; 0 1 -1]); m.lb = [0; 0; 0]; m.ub = 1000*[1; 1; 1]; m.rev = [0; 0; 0]; m.c = [0; 0; 0]; m.b = [0; 0; 0];
+            m.genes = {}; m.grRules = {''; ''; ''}; m.rxnGeneMat = sparse(3,0);
+            t = m; t.id = 'template'; t.rxns = {'T1'}; t.rxnNames = t.rxns; t.mets = {'b'}; t.metNames = t.mets; t.metComps = 1;
+            t.S = sparse(1); t.lb = 0; t.ub = 1000; t.rev = 0; t.c = 0; t.b = 0; t.grRules = {''}; t.rxnGeneMat = sparse(1,0);
+            evalc('[~, ~, added] = fillGaps(m, {t}, ''algorithm'', ''fastLP'');');
+            testCase.verifyEqual(added, {'T1'});
+        end
+
         function canExchangeInvalidDirectionErrors(testCase)
             testCase.verifyError( ...
                 @() canExchange(testCase.model, 'neither'), ...

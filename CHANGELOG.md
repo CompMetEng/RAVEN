@@ -87,6 +87,8 @@
 * Fix `scoreModel` with a row vector as threshold, and refuse a tissue and cell type that do not occur together
 * Fix `fitTasks` for metabolites that are in neither model and for tasks that change bounds
 * Fix the gap-filling functions: use all templates, ignore the objective of the database, use reactions that run backwards, and return no unused metabolites and genes
+* Fix `fillGaps` with `'reference'` on a growth medium: the bounds are widened to find blocked reactions (was: a reaction with a largest flux below 1 counted as blocked, and the problem was often infeasible)
+* Fix `gapFillFastLP`: a needed reaction with a small flux is added (was: left out below half of `epsilon`)
 
 #### Files and conversion
 
