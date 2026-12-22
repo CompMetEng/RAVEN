@@ -72,12 +72,16 @@ if ~isempty(rxnsToRemove) || removeUnusedMets || removeUnusedGenes
     end
     
     %Remove unused genes
-    if removeUnusedGenes==true && isfield(reducedModel,'rxnGeneMat')
+    hasRxnGeneMat=isfield(reducedModel,'rxnGeneMat');
+    if removeUnusedGenes==true && isfield(reducedModel,'genes') && (hasRxnGeneMat || isfield(reducedModel,'grRules'))
         %Find all genes that are not used
-        [~, b]=find(reducedModel.rxnGeneMat);
-        toKeep=false(numel(reducedModel.genes),1);
-        toKeep(b)=true;
-        
+        if hasRxnGeneMat
+            rxnGeneMat=reducedModel.rxnGeneMat;
+        else
+            [~, rxnGeneMat]=standardizeGrRules(reducedModel,true);
+        end
+        toKeep=full(any(rxnGeneMat,1))';
+
         geneReg=reg(strcmp({reg.type},'gene'));
         for ri_=1:numel(geneReg)
             fname=geneReg(ri_).name;
@@ -85,7 +89,9 @@ if ~isempty(rxnsToRemove) || removeUnusedMets || removeUnusedGenes
                 reducedModel.(fname)=reducedModel.(fname)(toKeep);
             end
         end
-        reducedModel.rxnGeneMat=reducedModel.rxnGeneMat(:,toKeep);
+        if hasRxnGeneMat
+            reducedModel.rxnGeneMat=rxnGeneMat(:,toKeep);
+        end
     end
 else
     reducedModel=model;
