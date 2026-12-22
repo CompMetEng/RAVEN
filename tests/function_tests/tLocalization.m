@@ -63,6 +63,26 @@ classdef tLocalization < RavenTestCase
             testCase.verifyFalse(any(strcmp(GSS2.compartments,'c')));
         end
 
+        function compartmentsTextMiningReadsTheConfidence(testCase)
+            % The text-mining channel has a web address in the last column
+            f = i_tmp(testCase, '.tsv');
+            t = char(9);
+            writelines([
+                string(['YGL001C' t 'ERG26' t 'GO:0005739' t 'Mitochondrion' t '6.1' t '3.0' t 'https://example.org/a'])
+                string(['YGL001C' t 'ERG26' t 'GO:0005829' t 'Cytosol'       t '4.2' t '1.5' t 'https://example.org/b'])], f);
+            GSS = parseScores(f, 'predictor', 'compartments', 'compartmentMap', defaultCompartmentMap());
+            testCase.verifyEqual(i_score(GSS,'YGL001C','m'), 1, 'AbsTol', 1e-9);
+            testCase.verifyEqual(i_score(GSS,'YGL001C','c'), 0.5, 'AbsTol', 1e-9);
+        end
+
+        function compartmentMapOfASource(testCase)
+            map = defaultCompartmentMap('compartments');
+            testCase.verifyFalse(isKey(map, 'cytoplasm'));
+            testCase.verifyEqual(map('cytosol'), 'c');
+            testCase.verifyEqual(keys(defaultCompartmentMap('default')), keys(defaultCompartmentMap()));
+            testCase.verifyError(@() defaultCompartmentMap('other'), 'RAVEN:badInput');
+        end
+
         function uniprot(testCase)
             f = i_tmp(testCase, '.tsv');
             t = char(9);

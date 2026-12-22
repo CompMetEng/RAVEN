@@ -257,6 +257,14 @@ if ~isempty(arrayData) && isfield(arrayData,'singleCells')
     end
 end
 
+% The scores of this method are relative to the mean over the tissues, while
+% scoreModel compares with 1 TPM when no threshold is given
+if ~isempty(arrayData) && (~isfield(arrayData,'threshold') || isempty(arrayData.threshold))
+    if numel(arrayData.tissues) < 2
+        error('RAVEN:badInput', '%s', 'arrayData must contain measurements for at least two celltypes/tissues since the score is calculated based on the expression level compared to the overall average');
+    end
+    arrayData.threshold = mean(arrayData.levels,2,'omitnan');
+end
 
 if printReport==true
     if any(celltype)

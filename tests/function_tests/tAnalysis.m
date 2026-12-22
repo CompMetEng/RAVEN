@@ -525,6 +525,9 @@ classdef tAnalysis < RavenTestCase
             evalc(['c = runDynamicFBA(testCase.model, subRxn, 10, 0.1, 0.1, 2, ' ...
                 'subRxn, {});']);
             testCase.verifyNotEmpty(c);
+            % Without a reaction to plot, the figure has the biomass only
+            evalc('c = runDynamicFBA(testCase.model, subRxn, 10, 0.1, 0.1, 2, {}, {});');
+            testCase.verifyNotEmpty(c);
         end
 
         function getMinimalMediumReturnsMedium(testCase)

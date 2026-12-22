@@ -65,7 +65,7 @@ function model=getKEGGModelForOrganism(organismID,varargin)
 %     is at least this value, where best score is the lowest E-value of
 %     that gene over its KOs after the minScoreRatioKO step. This removes the
 %     assignment of a gene to KOs with a much higher E-value than its best KO
-%     (default 0.9, lower is less strict).
+%     (default 1, which keeps the best KO of each gene, lower is less strict).
 % maxPhylDist : double
 %     only used when fastaFile is empty and organismID is "eukaryotes" or
 %     "prokaryotes". -1 keeps genes from organisms in the same domain
@@ -118,7 +118,7 @@ function model=getKEGGModelForOrganism(organismID,varargin)
 p=parseRAVENargs(varargin, {'fastaFile',[]; 'dataDir',[]; 'outDir',[]; ...
     'keepSpontaneous',true; 'keepUndefinedStoich',true; ...
     'keepIncomplete',true; 'keepGeneral',false; 'cutOff',10^-30; ...
-    'minScoreRatioKO',0.3; 'minScoreRatioG',0.9; 'maxPhylDist',inf; ...
+    'minScoreRatioKO',0.3; 'minScoreRatioG',1; 'maxPhylDist',inf; ...
     'globalModel',[]});
 fastaFile=p.fastaFile;
 if isempty(fastaFile)
@@ -166,7 +166,7 @@ if isempty(minScoreRatioKO)
 end
 minScoreRatioG=p.minScoreRatioG;
 if isempty(minScoreRatioG)
-    minScoreRatioG=0.9;
+    minScoreRatioG=1;
 end
 maxPhylDist=p.maxPhylDist;
 if isempty(maxPhylDist)

@@ -23,9 +23,14 @@ function [rxnScores, geneScores, hpaScores, arrayScores] = scoreModel(model,hpaD
 %     - levels : GENESxTISSUES array with the expression level for each gene in
 %       each tissue and cell type. NaN marks a gene that was not measured.
 %     - threshold : a single value or a vector of gene expression thresholds,
-%       above which genes are considered to be "expressed". If omitted, the
-%       mean expression level of each gene across all tissues in arrayData
-%       is used as the threshold.
+%       above which genes are considered to be "expressed" (default 1, for
+%       levels in TPM). This default has changed in RAVEN 3, to follow what
+%       has been the standard for ftINIT: the code of the ftINIT publication
+%       and the Human-GEM guide use 1 TPM. RAVEN 2 used the mean level of
+%       each gene across all tissues in arrayData, so that a model
+%       depended on the other samples in the data. That reference is set with
+%       arrayData.threshold = mean(arrayData.levels,2,'omitnan').
+%       Levels in another unit need another threshold.
 % tissue : char
 %     tissue to score for. Must exist in either hpaData.tissues or
 %     arrayData.tissues (matched without regard to case); otherwise an error
@@ -138,24 +143,17 @@ end
 
 if ~isempty(arrayData)
     arrayData.genes = arrayData.genes(:);
-    if isfield(arrayData,'threshold') && ~isempty(arrayData.threshold)
-        % One threshold per gene, as a column
-        if isscalar(arrayData.threshold)
-            arrayData.threshold = arrayData.threshold*ones(numel(arrayData.genes),1);
-        end
-        arrayData.threshold = arrayData.threshold(:);
-        if numel(arrayData.threshold) ~= numel(arrayData.genes)
-            EM = 'arrayData.threshold must be a single value or have one value per gene in arrayData.genes';
-            error('RAVEN:badInput', '%s', EM);
-        end
-    else
-        % Without a threshold the average over the tissues is used, which
-        % needs more than one tissue or cell type
-        if numel(arrayData.tissues) < 2
-            EM = 'arrayData must contain measurements for at least two celltypes/tissues since the score is calculated based on the expression level compared to the overall average';
-            error('RAVEN:badInput', '%s', EM);
-        end
-        arrayData.threshold = [];
+    if ~isfield(arrayData,'threshold') || isempty(arrayData.threshold)
+        arrayData.threshold = 1; % TPM
+    end
+    % One threshold per gene, as a column
+    if isscalar(arrayData.threshold)
+        arrayData.threshold = arrayData.threshold*ones(numel(arrayData.genes),1);
+    end
+    arrayData.threshold = arrayData.threshold(:);
+    if numel(arrayData.threshold) ~= numel(arrayData.genes)
+        EM = 'arrayData.threshold must be a single value or have one value per gene in arrayData.genes';
+        error('RAVEN:badInput', '%s', EM);
     end
 end
 
@@ -260,7 +258,7 @@ end
 
 % Calculate the scores for the arrayData. These scores are calculated for
 % each genes from its fold change between the tissue/celltype(s) in question
-% and all other celltypes, or the threshold if supplied. This is a lower 
+% and the threshold. This is a lower 
 % quality data than protein abundance, since gene abundance is an indirect 
 % estimate of protein level. These scores are therefore only used for genes
 % for which there is no HPA data available. The fold changes are transformed
@@ -269,26 +267,19 @@ end
 % to have somewhat lower weights than the HPA scores
 tempArrayLevels = arrayData.levels;
 tempArrayLevels(isnan(tempArrayLevels)) = 0;
-if ~isempty(arrayData.threshold)
-    % if provided, the user-supplied expression threshold value(s) will be
-    % used as the "average" expression level to which each gene is compared
-    average = arrayData.threshold;
-else
-    average = sum(tempArrayLevels,2)./sum(~isnan(arrayData.levels),2);
-end
 if strcmpi(multipleCellScoring,'max')
     current = max(tempArrayLevels(:,I),[],2);
 else
     current = sum(tempArrayLevels(:,I),2)./sum(~isnan(arrayData.levels(:,I)),2);
 end
 if ~isempty(current)
-    aScores = 5*log(current./average);
+    aScores = 5*log(current./arrayData.threshold);
 else
     aScores = [];
 end
 aScores(aScores > 0) = min(aScores(aScores > 0),10);
 aScores(aScores < 0) = max(aScores(aScores < 0),-5);
-aScores(isnan(aScores)) = -5;  % NaNs occur when gene expression is zero across all tissues
+aScores(isnan(aScores)) = -5;  % NaNs occur when the level and the threshold are zero, or when the gene was not measured
 
 % Map the HPA levels to scores
 [K, ~, M] = find(hpaData.gene2Level);

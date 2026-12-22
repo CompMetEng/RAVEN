@@ -45,6 +45,8 @@ else
 end
 
 irrevModel=model;
+%GECKO supplies rev as logical, and checkModelStruct requires a number
+irrevModel.rev=double(irrevModel.rev);
 
 %A reaction that can run backwards is split also if model.rev says that it is
 %irreversible, since the bounds decide what a solver does with it

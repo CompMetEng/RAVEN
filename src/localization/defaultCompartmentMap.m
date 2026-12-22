@@ -1,4 +1,4 @@
-function map = defaultCompartmentMap()
+function map = defaultCompartmentMap(source)
 % defaultCompartmentMap  Default map from compartment labels to model compartment ids.
 %
 % Returns a containers.Map from lower-case compartment labels of predictors and databases (as
@@ -17,6 +17,15 @@ function map = defaultCompartmentMap()
 % - Distinct compartments that are collapsed. 'lysosome' maps to 'v' because a yeast model has
 %   no lysosome and the vacuole is its functional equivalent. A model that separates the two
 %   needs a different mapping.
+%
+% COMPARTMENTS scores 'cytoplasm' for every protein inside the cell and outside the nucleus, so a
+% protein of an organelle has its highest score for the cytoplasm and for the organelle. The map
+% for this source has no 'cytoplasm'; 'cytosol' maps to 'c'.
+%
+% Parameters
+% ----------
+% source : char
+%     'default' or 'compartments', the source of the scores (default 'default').
 %
 % Changes to the mapping go into a copy of the map, which leaves this function unedited, for
 % example:
@@ -45,4 +54,13 @@ ids    = {'c','c','n','n','m','m', ...
           'e','e','ce','ce','ce', ...
           'lp','lp'};
 map = containers.Map(labels, ids);
+if nargin > 0 && ~isempty(source)
+    switch lower(char(source))
+        case 'default'
+        case 'compartments'
+            remove(map, 'cytoplasm');
+        otherwise
+            error('RAVEN:badInput', 'source must be ''default'' or ''compartments''.');
+    end
+end
 end

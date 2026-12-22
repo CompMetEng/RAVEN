@@ -21,6 +21,8 @@
 * Change the default of `overwrite` in `addRavenToUserPath` to false; other lines of an existing `startup.m` are kept (was: the file was replaced)
 * Change the solver that is used when none is selected: Gurobi if it works, otherwise HiGHS, for the session only (was: HiGHS, which was stored, so that `checkRaven` kept it although Gurobi worked)
 * Refuse decimal commas and missing weights in the tables of `loadFluxData` and `readLipidConfig`
+* Change the default `minScoreRatioG` of `getKEGGModelForOrganism` to 1, so that a gene keeps its best KO (was: 0.9)
+* Compare expression with 1 TPM in `ftINIT` and `scoreModel` when `threshold` is not given, the standard for ftINIT (was: the mean of each gene over all samples); `getINITModel` keeps the mean
 
 ### Changes
 
@@ -56,6 +58,7 @@
 * Fix `mergeModels` and `copyToComps` for metabolites that share a name and compartment (was: one overwrote the stoichiometry of the other)
 * Fix `contractModel` for duplicates in opposite directions and for duplicates without gene rule or EC code
 * Fix `sortModel` and `reverseRxns`: the bounds, objective and `rxnDeltaG` follow the direction
+* Return `rev` as a number from `convertToIrrev` when the input is logical, as GECKO supplies it
 * Fix `addTransport` to the source compartment, `replaceMets` with repeated metabolites and `addMets` overwriting supplied charges
 * Fix `setParam` with missing reaction ids and `setExchangeBounds` with bounds beyond the present ones
 * Fix the swapped uptake and secretion tables of `modelSummary`
@@ -75,6 +78,7 @@
 * Fix `reporterMetabolites` for P-values of 0, `analyzeSampling` for fluxes that change direction, `traceFluxPath` in cycles and `getAllSubGraphs`
 * Fix `runPhenotypePhasePlane` and `runRobustnessAnalysis` with an objective of several reactions
 * Speed up `findGeneDeletions` (yeast-GEM: 127 s to 4 s), `haveFlux` (Human-GEM: 147 s to 8 s) and `checkProduction` (yeast-GEM: 160 s to 6 s)
+* Fix `runDynamicFBA` without reactions to plot (was: an error after the calculation)
 
 #### INIT, tasks and gap-filling
 
@@ -86,6 +90,11 @@
 * Fix `scoreModel` with a row vector as threshold, and refuse a tissue and cell type that do not occur together
 * Fix `fitTasks` for metabolites that are in neither model and for tasks that change bounds
 * Fix the gap-filling functions: use all templates, ignore the objective of the database, use reactions that run backwards, and return no unused metabolites and genes
+* Fix `fillGaps` with `'reference'` on a growth medium: the bounds are widened to find blocked reactions (was: a reaction with a largest flux below 1 counted as blocked, and the problem was often infeasible)
+* Fix `gapFillFastLP`: a needed reaction with a small flux is added (was: left out below half of `epsilon`)
+* Solve once more without the presolver of Gurobi in `getMinNrFluxes` when it calls a solvable problem infeasible (was: `fillGaps` returned no solution for some models)
+* Fix the time limit of `ftINIT` with `proveAbsGap`: the longest limit of the step applies (was: the limit of its first run, 5 s in the last step)
+* Use a `prodWeight` of 5 in `ftINITInternalAlg` when none is given, as `ftINIT` does (was: 0.5)
 
 #### Files and conversion
 
@@ -111,6 +120,8 @@
 * Fix `simulateConditions` when a hook removes reactions, and `fitParameters` with infeasible steps or measured zeros
 * Compare more than 10 models in `compareMultipleModels` without listing every combination, and compare single EC codes
 * Fix `setLipidComposition` after a condition without a chain, and `chainBalance` for classes with free positions
+* Read the text-mining files of COMPARTMENTS in `parseScores` (was: no scores, because the last column is a web address)
+* Add the input `source` to `defaultCompartmentMap`; the map for `'compartments'` has no "cytoplasm", which ties proteins of organelles with the cytosol
 
 ## 3.0.0b3 (2026-11-22)
 

@@ -60,8 +60,8 @@ function [outModel, geneLocalization, transportStruct, scores,...
 %
 % The score of a model is the sum of the scores of all genes in their assigned
 % compartment minus the cost of all included transport reactions. A gene is assigned
-% to one compartment, which limits the problem size. The problem is solved by simulated
-% annealing.
+% to one compartment, which limits the problem size. The problem is solved by a random
+% search that keeps a move if the score is not lower than the best score so far.
 %
 % Examples
 % --------

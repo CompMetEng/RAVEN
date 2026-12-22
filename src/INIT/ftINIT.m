@@ -36,9 +36,14 @@
 %     - levels : GENESxTISSUES array with the expression level for each gene in
 %       each tissue and cell type. NaN marks a gene that was not measured.
 %     - threshold : a single value or a vector of gene expression thresholds,
-%       above which genes are considered to be "expressed". If omitted, the
-%       mean expression level of each gene across all tissues in transcrData
-%       is used as the threshold.
+%       above which genes are considered to be "expressed" (default 1, for
+%       levels in TPM). This default has changed in RAVEN 3, to follow what
+%       has been the standard for ftINIT: the code of the ftINIT publication
+%       and the Human-GEM guide use 1 TPM. RAVEN 2 used the mean level of
+%       each gene across all tissues in transcrData, so that a model
+%       depended on the other samples in the data. That reference is set with
+%       transcrData.threshold = mean(transcrData.levels,2,'omitnan').
+%       Levels in another unit need another threshold.
 % metabolomicsData : cell
 %     cell array with metabolite names that the model should produce (default
 %     []).
@@ -290,7 +295,9 @@ for initStep = 1:length(INITSteps)
         %the step 1 objective of the escalation ended 4.0 to 12.0 units below the
         %proven optimum (raven-toolbox's prove_abs_gap, raven-gecko-parity#104).
         if ~isempty(stp.MILPParams) && isfield(stp.MILPParams{1}, 'TimeLimit')
-            params = struct('TimeLimit', stp.MILPParams{1}.TimeLimit);
+            %The first run of the last step is a short one, so the longest limit is used
+            limits = cellfun(@(x) x.TimeLimit, stp.MILPParams(cellfun(@(x) isfield(x,'TimeLimit'), stp.MILPParams)));
+            params = struct('TimeLimit', max(limits));
         else
             params = struct('TimeLimit', 5000);
         end

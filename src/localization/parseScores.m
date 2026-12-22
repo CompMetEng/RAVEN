@@ -200,15 +200,20 @@ GSS.scores = i_numericMatrix(T, rest);
 end
 
 function GSS = i_parseCompartments(inputFile, minConfidence)
-% COMPARTMENTS channel TSV (no header): col1 gene, col4 GO term name, last col confidence.
+% COMPARTMENTS channel TSV (no header): col1 gene, col4 GO term name, last numeric col
+% confidence. The text-mining channel has a web address behind the confidence.
 T = readtable(inputFile, 'FileType', 'text', 'Delimiter', '\t', 'ReadVariableNames', false);
 if width(T) < 5
     error('RAVEN:badInput', 'Expected a COMPARTMENTS full TSV (>=5 columns)');
 end
 genes = string(T{:,1});
 comps = string(T{:,4});
-score = T{:,end};
-if ~isnumeric(score); score = str2double(string(score)); end
+score = NaN(height(T),1);
+for k = width(T):-1:5
+    score = T{:,k};
+    if ~isnumeric(score); score = str2double(string(score)); end
+    if any(~isnan(score)); break; end
+end
 keep = ~isnan(score) & score >= minConfidence;
 genes = genes(keep); comps = comps(keep); score = score(keep);
 

@@ -359,6 +359,24 @@ classdef tINIT < RavenTestCase
             testCase.verifyTrue(all(ismember({'R4';'R10'}, m.rxns)));
         end
 
+        function getINITModelComparesWithTheMeanWithoutThreshold(testCase)
+            testCase.assumeMILPSolver();
+            refModel = getTstModel();
+            refModel.unconstrained = false(numel(refModel.mets),1);
+            a.genes   = refModel.genes;
+            a.tissues = {'a';'b'};
+            a.levels  = [getExprForRxnScore(getTstModelRxnScores()) 0.5*ones(numel(refModel.genes),1)];
+            evalc('m = getINITModel(refModel, ''a'', ''arrayData'', a, ''printReport'', false);');
+            b = a; b.threshold = mean(a.levels,2,'omitnan');
+            evalc('withMean = getINITModel(refModel, ''a'', ''arrayData'', b, ''printReport'', false);');
+            testCase.verifyEqual(m.rxns, withMean.rxns);
+            b.threshold = 1;
+            evalc('withOne = getINITModel(refModel, ''a'', ''arrayData'', b, ''printReport'', false);');
+            testCase.verifyNotEqual(m.rxns, withOne.rxns);
+            a.tissues = {'a'}; a.levels = a.levels(:,1);
+            testCase.verifyError(@() getINITModel(refModel, 'a', 'arrayData', a, 'printReport', false), 'RAVEN:badInput');
+        end
+
         function ftINITPipelineRuns(testCase)
             % prepINITModel + ftINIT end-to-end on testModel without tasks.
             testCase.assumeMILPSolver();
@@ -1158,12 +1176,28 @@ classdef tINIT < RavenTestCase
         end
 
         function scoreModelAcceptsSeveralCellTypesOfOneTissue(testCase)
-            % Without a threshold, G4 is compared with its mean of 2.
+            % Relative to the mean over the samples, which is 2 for G4.
             m = scoringTestModel();
-            a = rmfield(scoringArrayData(), 'threshold');
+            a = scoringArrayData();
+            a.threshold = mean(a.levels,2,'omitnan');
             a.tissues = {'t1';'t1'};
             scores = scoreModel(m, [], a, 't1', 'ct1');
             testCase.verifyEqual(scores(strcmp(m.rxns,'R6')), 5*log(3/2), 'AbsTol', 1e-12);
+        end
+
+        function scoreModelComparesWith1TPMWithoutThreshold(testCase)
+            % The other samples have no effect, and one sample is enough.
+            m = scoringTestModel();
+            a = scoringArrayData();
+            expected = scoreModel(m, [], a, 't1');
+            a = rmfield(a, 'threshold');
+            testCase.verifyEqual(scoreModel(m, [], a, 't1'), expected, 'AbsTol', 1e-12);
+            a.levels(:,2) = 50;
+            testCase.verifyEqual(scoreModel(m, [], a, 't1'), expected, 'AbsTol', 1e-12);
+            a.levels = a.levels(:,1); a.tissues = a.tissues(1); a.celltypes = a.celltypes(1);
+            testCase.verifyEqual(scoreModel(m, [], a, 't1'), expected, 'AbsTol', 1e-12);
+            a.threshold = [];
+            testCase.verifyEqual(scoreModel(m, [], a, 't1'), expected, 'AbsTol', 1e-12);
         end
 
         function scoreModelTreatsLevelWithoutScoreAsNoData(testCase)

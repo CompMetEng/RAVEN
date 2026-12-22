@@ -290,6 +290,14 @@ classdef tManipulation < RavenTestCase
             testCase.verifyEqual(full(m2.S(:,rev)), [1;-1]);
         end
 
+        function convertToIrrevReturnsNumericRev(testCase)
+            m = testCase.model;
+            m.rev = m.lb < 0;
+            m2 = convertToIrrev(m);
+            testCase.verifyClass(m2.rev, 'double');
+            checkModelStruct(m2);
+        end
+
         function convertToIrrevReverseCopyInheritsGrRule(testCase)
             % The _REV copy is catalysed by the same genes as the forward one.
             m = tManipulation.twoMetModel();
