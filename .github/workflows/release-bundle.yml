@@ -67,13 +67,6 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Create the draft release if it does not exist
-        run: |
-          set -euo pipefail
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "See CHANGELOG.md"
-          fi
-
       - name: Add the binaries of every platform and the KEGG data
         run: python .github/scripts/assemble_offline_software.py --data
 
@@ -95,7 +88,8 @@ jobs:
         run: |
           set -euo pipefail
           rm "src/reconstruction/kegg/"*.tar.gz "src/reconstruction/kegg/"*.hmm.gz
-          echo "VERSION=$(grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' version.txt)" >> "$GITHUB_ENV"
+          # not VERSION: the start script of MATLAB sets that one to the version of the operating system
+          echo "ADDON_VERSION=$(grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' version.txt)" >> "$GITHUB_ENV"
 
       - name: Set up MATLAB
         if: env.ADDON_IDENTIFIER != ''
@@ -109,7 +103,7 @@ jobs:
         with:
           command: |
             addpath('.github/scripts');
-            package_addon(pwd, getenv('VERSION'), fullfile(pwd, ['RAVEN-' getenv('TAG') '.mltbx']), getenv('ADDON_IDENTIFIER'));
+            package_addon(pwd, getenv('ADDON_VERSION'), fullfile(pwd, ['RAVEN-' getenv('TAG') '.mltbx']), getenv('ADDON_IDENTIFIER'));
 
       - name: Attach the packages to the draft release
         run: |
