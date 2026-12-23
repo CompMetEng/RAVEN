@@ -89,6 +89,7 @@
 * New: `getRavenSolver` returns the solver that RAVEN uses
 * Pass `TimeLimit`, `MIPGap`, `MIPGapAbs`, `Seed` and the tolerances to every solver under its own names; SCIP has the time limit of 1000 s of the other solvers
 * Use the solver of `setRavenSolver(..., 'persist', false)` also on parallel workers
+* Fix `solveLP` returning an objective value of zero as negative zero (was: printed as `-0.0000`)
 * Fix `getAllowedBounds` with a logical mask, `getEssentialRxns` with infinite bounds and `getMinimalMedium` leaving out trace nutrients
 * Fix `runDynamicFBA`: substrates and products follow the biomass formed in the step (was: too large by the growth in the step)
 * Fix `runSimpleOptKnock` reporting products that are only one of several equal outlets
