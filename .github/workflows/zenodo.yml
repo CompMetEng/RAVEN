@@ -1,21 +1,23 @@
 name: Upload to Zenodo
 
-# Uploads RAVEN-<version>-full.zip of a release to Zenodo as a new version of the RAVEN record
-# (https://doi.org/10.5281/zenodo.3689518). Runs when a release is published, except for a
-# pre-release, or by hand for an existing release. A run by hand leaves a draft on Zenodo unless
-# "publish" is ticked. The GitHub integration of Zenodo must be off for this repository, because it
-# archives the source code of each release in a record of its own.
+# Makes a new version of the RAVEN record on Zenodo (https://doi.org/10.5281/zenodo.3689518) with the
+# newest releases of both toolboxes: RAVEN-<version>-full.zip, and all files of the raven-toolbox
+# release. Nothing is uploaded while their major versions differ. Runs when a release of RAVEN is
+# published, except for a pre-release; from the release workflow of raven-toolbox; or by hand. A run
+# by hand leaves a draft on Zenodo unless "publish" is ticked. The GitHub integration of Zenodo must
+# be off for both repositories, because it archives the source code of each release in its own record.
 #
 # The secret ZENODO_TOKEN is a token of the owner of the record, with the scopes deposit:write and
 # deposit:actions (zenodo.org, Settings, Applications).
 on:
   release:
     types: [published]
+  workflow_call:
+    secrets:
+      ZENODO_TOKEN:
+        required: true
   workflow_dispatch:
     inputs:
-      version:
-        description: Version of a published release, for example 3.0.0
-        required: true
       publish:
         description: Publish on Zenodo (otherwise a draft is left to check)
         type: boolean
@@ -24,25 +26,35 @@ on:
 permissions:
   contents: read
 
+concurrency: zenodo   # one new version at a time
+
 jobs:
   upload:
-    name: Upload the full package
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    name: Upload RAVEN and raven-toolbox
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      VERSION: ${{ inputs.version || github.event.release.tag_name }}
-      PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
+      PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          repository: CompMetEng/RAVEN   # also when raven-toolbox calls this workflow
 
-      - name: Download the full package of the release
+      - name: Download the newest releases
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$VERSION" --pattern "RAVEN-$VERSION-full.zip"
+        run: |
+          set -euo pipefail
+          raven=$(gh release view --repo CompMetEng/RAVEN --json tagName --jq .tagName)
+          toolbox=$(gh release view --repo CompMetEng/raven-toolbox --json tagName --jq .tagName)
+          gh release download "$raven" --repo CompMetEng/RAVEN --pattern "RAVEN-$raven-full.zip" --dir files
+          gh release download "$toolbox" --repo CompMetEng/raven-toolbox --dir files
+          echo "RAVEN=$raven" >> "$GITHUB_ENV"
+          echo "TOOLBOX=${toolbox#v}" >> "$GITHUB_ENV"
 
-      - name: Upload it to Zenodo
+      - name: Upload them to Zenodo
         env:
           ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
         run: |
@@ -50,4 +62,4 @@ jobs:
           if [ -z "$ZENODO_TOKEN" ]; then echo "::error::The secret ZENODO_TOKEN is not set."; exit 1; fi
           options=()
           if [ "$PUBLISH" = true ]; then options+=(--publish); fi
-          python3 .github/scripts/upload_to_zenodo.py "$VERSION" "RAVEN-$VERSION-full.zip" "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 .github/scripts/upload_to_zenodo.py "$RAVEN" "$TOOLBOX" files/* "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

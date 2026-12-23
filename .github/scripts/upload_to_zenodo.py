@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Upload the full package of a release to Zenodo, as a new version of the RAVEN record.
+"""Upload the releases of RAVEN and raven-toolbox to Zenodo, as a new version of the RAVEN record.
 
-    upload_to_zenodo.py <version> <ZIP> [--publish]
+    upload_to_zenodo.py <version of RAVEN> <version of raven-toolbox> <file> ... [--publish]
 
 The new version keeps the authors of the previous one. Without --publish it stays a draft, which the
 owner of the record can change and publish on zenodo.org.
@@ -23,7 +23,7 @@ from pathlib import Path
 
 URL = os.environ.get("ZENODO_URL") or "https://zenodo.org"
 RECORD = os.environ.get("ZENODO_RECORD") or "3689518"
-REPOSITORY = "https://github.com/CompMetEng/RAVEN"
+GITHUB = "https://github.com/CompMetEng"
 
 
 def call(method, path, body=None, file=None):
@@ -49,37 +49,49 @@ def call(method, path, body=None, file=None):
     return json.loads(text) if text else {}
 
 
-def metadata_of(previous, version):
-    """The metadata of the new version: that of the previous one, with the fields of this release."""
-    tree = f"{REPOSITORY}/tree/{version}"
+def version_text(raven, toolbox):
+    return raven if raven == toolbox else f"{raven} (MATLAB), {toolbox} (Python)"
+
+
+def metadata_of(previous, raven, toolbox):
+    """The metadata of the new version: that of the previous one, with the fields of these releases."""
+    version = version_text(raven, toolbox)
     return previous | {
-        "title": f"RAVEN Toolbox {version}",
+        "title": f"RAVEN {version}",
         "version": version,
         "publication_date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
         "rights": [{"id": "gpl-3.0-only"}],
         "description": (
-            f"<p>RAVEN (Reconstruction, Analysis and Visualization of Metabolic Networks) {version}, a MATLAB toolbox for "
-            "genome-scale metabolic models. The ZIP file holds the source code, the binaries for Linux, macOS and Windows, "
-            "and the KEGG data with the HMM libraries, so that RAVEN runs without a download.</p>"
-            f'<p>Changes: <a href="{REPOSITORY}/releases/tag/{version}">release {version}</a>. '
-            'Documentation: <a href="https://raven-docs.readthedocs.io">raven-docs.readthedocs.io</a>.</p>'
+            "<p>RAVEN (Reconstruction, Analysis and Visualization of Metabolic Networks) for genome-scale metabolic models, "
+            "as a MATLAB toolbox and as the Python package raven-toolbox.</p><ul>"
+            f'<li>RAVEN-{raven}-full.zip: <a href="{GITHUB}/RAVEN/releases/tag/{raven}">RAVEN {raven}</a> for MATLAB, with the '
+            "binaries for Linux, macOS and Windows and the KEGG data with the HMM libraries. It runs without a download.</li>"
+            f'<li>raven_toolbox-{toolbox}: <a href="{GITHUB}/raven-toolbox/releases/tag/v{toolbox}">raven-toolbox {toolbox}</a> '
+            "for Python, as source archive and wheel.</li></ul>"
+            '<p>Documentation: <a href="https://raven-docs.readthedocs.io">raven-docs.readthedocs.io</a></p>'
         ),
         "related_identifiers": [
             {"identifier": tree, "scheme": "url", "relation_type": {"id": "issupplementto"}, "resource_type": {"id": "software"}}
+            for tree in (f"{GITHUB}/RAVEN/tree/{raven}", f"{GITHUB}/raven-toolbox/tree/v{toolbox}")
         ],
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("version")
-    parser.add_argument("zip", type=Path)
+    parser.add_argument("raven")
+    parser.add_argument("toolbox")
+    parser.add_argument("files", type=Path, nargs="+")
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
 
+    version = version_text(args.raven, args.toolbox)
+    if args.raven.split(".")[0] != args.toolbox.split(".")[0]:
+        print(f"Nothing is uploaded until both have the same major version ({version}).")
+        return
     latest = call("GET", f"{call('GET', RECORD)['id']}/versions/latest")
-    if latest["metadata"].get("version") == args.version:
-        print(f"Zenodo already has version {args.version}: {latest['links']['self_html']}")
+    if latest["metadata"].get("version") == version:
+        print(f"Zenodo already has version {version}: {latest['links']['self_html']}")
         return
     draft = call("POST", f"{latest['id']}/versions")["id"]
     for entry in call("GET", f"{draft}/draft/files")["entries"]:  # of an earlier attempt
@@ -87,18 +99,18 @@ def main():
     call("PUT", f"{draft}/draft", {
         "access": {"record": "public", "files": "public"},
         "files": {"enabled": True},
-        "metadata": metadata_of(latest["metadata"], args.version),
-        "custom_fields": latest.get("custom_fields", {}) | {"code:codeRepository": REPOSITORY},
+        "metadata": metadata_of(latest["metadata"], args.raven, args.toolbox),
+        "custom_fields": latest.get("custom_fields", {}) | {"code:codeRepository": f"{GITHUB}/RAVEN"},
     })
-    name = args.zip.name
-    call("POST", f"{draft}/draft/files", [{"key": name}])
-    with args.zip.open("rb") as file:
-        call("PUT", f"{draft}/draft/files/{name}/content", file=file)
-    uploaded = call("POST", f"{draft}/draft/files/{name}/commit")
-    with args.zip.open("rb") as file:
-        checksum = "md5:" + hashlib.file_digest(file, "md5").hexdigest()
-    if uploaded["checksum"] != checksum:
-        sys.exit(f"The uploaded file has the checksum {uploaded['checksum']}, not {checksum}. The draft is not published.")
+    call("POST", f"{draft}/draft/files", [{"key": path.name} for path in args.files])
+    for path in args.files:
+        with path.open("rb") as file:
+            call("PUT", f"{draft}/draft/files/{path.name}/content", file=file)
+        uploaded = call("POST", f"{draft}/draft/files/{path.name}/commit")
+        with path.open("rb") as file:
+            checksum = "md5:" + hashlib.file_digest(file, "md5").hexdigest()
+        if uploaded["checksum"] != checksum:
+            sys.exit(f"{path.name} arrived with the checksum {uploaded['checksum']}, not {checksum}. The draft is not published.")
     if args.publish:
         record = call("POST", f"{draft}/draft/actions/publish")
         print(f"Published {record['links']['self_html']}, DOI {record['pids']['doi']['identifier']}")
