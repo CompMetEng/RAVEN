@@ -78,9 +78,9 @@ model=sortIdentifiers(model);
 
 %Get versions or commits of toolboxes. GECKO is only relevant for
 %enzyme-constrained models (those with an "ec" field).
-RAVENver = getToolboxVersion('RAVEN','ravenCobraWrapper.m',mainBranchFlag);
+RAVENver = getToolboxVersion('RAVEN',findRAVENroot(),mainBranchFlag);
 if isfield(model,'ec')
-    GECKOver = getToolboxVersion('GECKO','GECKOInstaller.m',mainBranchFlag);
+    GECKOver = getToolboxVersion('GECKO',fileparts(which('GECKOInstaller.m')),mainBranchFlag);
 else
     GECKOver = [];
 end
@@ -202,31 +202,25 @@ for digits = 1:17
 end
 end
 
-function version = getToolboxVersion(toolbox,fileID,mainBranchFlag)
+function version = getToolboxVersion(toolbox,toolboxPath,mainBranchFlag)
 % getToolboxVersion  Return the version of RAVEN or GECKO.
 %
-% Returns the version of the toolbox as stated in its version.txt, or
-% 'unknown' if that file cannot be found.
+% Returns the version of the toolbox as stated in its version.txt, 'develop' if
+% the toolbox has no such file, which only a release has, or 'unknown' if the
+% toolbox cannot be found.
 %
 % toolbox        name of the toolbox (e.g. 'RAVEN' or 'GECKO').
-% fileID         a file only found in that toolbox, used to locate its root
-%                (e.g. 'ravenCobraWrapper.m' or 'GECKOInstaller.m').
+% toolboxPath    root folder of the toolbox, empty if it cannot be found.
 % mainBranchFlag if true, error if the toolbox is not on the main branch.
 
-%The root is the first folder with a version.txt, from the folder of the file upwards
-toolboxPath = fileparts(which(fileID));
-while ~isempty(toolboxPath) && ~isfile(fullfile(toolboxPath,'version.txt'))
-    parentPath = fileparts(toolboxPath);
-    if strcmp(parentPath,toolboxPath)
-        parentPath = '';
-    end
-    toolboxPath = parentPath;
-end
+versionFile = fullfile(toolboxPath,'version.txt');
 if isempty(toolboxPath)
     disp([toolbox ' toolbox cannot be found'])
     version = 'unknown';
+elseif isfile(versionFile)
+    version = strtrim(fileread(versionFile));
 else
-    version = regexprep(fileread(fullfile(toolboxPath,'version.txt')),'\s','');
+    version = 'develop';
 end
 if mainBranchFlag
     [~,currentBranch] = system(['git -C "' toolboxPath '" rev-parse --abbrev-ref HEAD']);

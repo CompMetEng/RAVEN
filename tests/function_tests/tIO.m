@@ -766,21 +766,21 @@ classdef tIO < RavenTestCase
             testCase.verifyNumElements(lines, 5);
         end
 
-        function exportForGitFindsVersionWithoutGitFolder(testCase)
-            % A RAVEN folder without .git, inside a repository that has its own
-            % version.txt: the version is that of RAVEN.
-            d = tempname; mkdir(fullfile(d, '.git'));
+        function exportForGitTakesTheVersionFromTheToolboxFolder(testCase)
+            % The folder above GECKO has its own version.txt, which must not be used.
+            d = tempname; mkdir(fullfile(d, 'GECKO'));
             c = onCleanup(@() rmdir(d, 's'));
-            conversionDir = fullfile(d, 'RAVEN', 'src', 'conversion');
-            mkdir(conversionDir);
-            copyfile(which('ravenCobraWrapper'), conversionDir);
+            fclose(fopen(fullfile(d, 'GECKO', 'GECKOInstaller.m'), 'w'));
             fid = fopen(fullfile(d, 'version.txt'), 'w'); fprintf(fid, '9.9.9'); fclose(fid);
-            fid = fopen(fullfile(d, 'RAVEN', 'version.txt'), 'w'); fprintf(fid, '1.2.3\n'); fclose(fid);
-            oldPath = addpath(conversionDir);
+            oldPath = addpath(fullfile(d, 'GECKO'));
             c2 = onCleanup(@() path(oldPath));
             m = ioSmallModel();
+            m.ec = struct();
             evalc("exportForGit(m,'path',d,'formats',{'txt'},'subDirs',false)");
-            testCase.verifySubstring(fileread(fullfile(d, 'dependencies.txt')), sprintf('RAVEN_toolbox\t1.2.3'));
+            testCase.verifySubstring(fileread(fullfile(d, 'dependencies.txt')), sprintf('GECKO_toolbox\tdevelop'));
+            fid = fopen(fullfile(d, 'GECKO', 'version.txt'), 'w'); fprintf(fid, '1.2.3\n'); fclose(fid);
+            evalc("exportForGit(m,'path',d,'formats',{'txt'},'subDirs',false)");
+            testCase.verifySubstring(fileread(fullfile(d, 'dependencies.txt')), sprintf('GECKO_toolbox\t1.2.3'));
         end
 
         function exportModelKeepsFormulaOfMetaboliteWithInchi(testCase)
