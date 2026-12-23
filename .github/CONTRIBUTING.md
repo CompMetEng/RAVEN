@@ -61,4 +61,4 @@ Ensure that the documentation is also updated (in `develop`) before creating a P
     * `git stage version.txt`
     * `git commite --amend --no-edit`
     * `git push`
-* Initiate a new release, with name and tag "v2.9.3" (replace 2.9.3 with the version of the next release)
+* Initiate a new release, with name and tag "2.9.3" (replace 2.9.3 with the version of the next release)

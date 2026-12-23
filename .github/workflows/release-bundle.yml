@@ -45,6 +45,14 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
+      - name: Check that version.txt equals the tag
+        run: |
+          VERSION=$(tr -d '[:space:]' < version.txt)
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::version.txt states $VERSION and the tag is $TAG. Correct version.txt and move the tag."
+            exit 1
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
