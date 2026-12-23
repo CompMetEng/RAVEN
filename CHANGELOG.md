@@ -63,7 +63,7 @@
 * Change `checkFunctionUniqueness`: the error for several RAVEN versions names their folders and versions and has the identifier `RAVEN:multipleVersions`
 * Add the argument `folder` to `removeRavenFromPath`: it removes only that installation from the path
 * Change `removeRavenFromPath`: it prints what it removes, warns when the path cannot be saved, and without `folder` stops only if the running version is an Add-On (was: any RAVEN Add-On)
-* Change `findRAVENroot`: it uses its own location, and the preference `ravenPath` only if that has no `version.txt` (was: the preference first, which RAVEN 2 also sets)
+* Change `findRAVENroot`: it uses its own location, and the preference `ravenPath` only if that is not in a RAVEN folder (was: the preference first, which RAVEN 2 also sets)
 
 #### Models and gene rules
 
@@ -124,6 +124,7 @@
 * Fix gene rules, EC codes, several identifiers per entry, `b`, `csense` and `osenseStr` in `ravenCobraWrapper`
 * Fix `editMiriam`, `loadDeltaG`, `exportForGit`, `addRavenToUserPath`, `removeRavenFromPath` and `checkFunctionUniqueness`, and accept paths that start with `~/`
 * Speed up `writeYAMLmodel` (Human-GEM: 22 s to 3 s) and `ravenCobraWrapper` (both directions: 40 s to 2 s)
+* Write `develop` as the version of RAVEN or GECKO without `version.txt` to `dependencies.txt` in `exportForGit` (was: `unknown`, or the version of a folder above the toolbox)
 
 #### Reconstruction, curation and biomass
 

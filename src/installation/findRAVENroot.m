@@ -1,13 +1,13 @@
 function [ravenPath, prevDir] = findRAVENroot()
 % findRAVENroot
 %   Finds the root of the RAVEN directory by searching for the path to
-%   version.txt. Can also record the current directory, for functions that use
+%   checkRaven.m. Can also record the current directory, for functions that use
 %   the ravenPath to navigate to a precise folder and return to the previous
 %   directory afterwards. See, for example, optimizeProb calling glpk.
 %
 %   The search starts at the location of this function file and moves up the
 %   directory tree. The RAVEN.ravenPath preference is used only if no
-%   version.txt is found there, because RAVEN 2 stores its own location in the
+%   checkRaven.m is found there, because RAVEN 2 stores its own location in the
 %   same preference.
 %
 %   The resolved path is cached for the rest of the MATLAB session, because
@@ -22,7 +22,7 @@ if ~isempty(cachedPath)
 end
 
 ravenPath = fileparts(mfilename('fullpath'));
-while ~isfile(fullfile(ravenPath,'version.txt'))
+while ~isfile(fullfile(ravenPath,'checkRaven.m'))
     parent = fileparts(ravenPath);
     if strcmp(parent,ravenPath)
         ravenPath = '';
@@ -32,12 +32,12 @@ while ~isfile(fullfile(ravenPath,'version.txt'))
 end
 if isempty(ravenPath) && ispref('RAVEN','ravenPath')
     prefPath = getpref('RAVEN','ravenPath');
-    if isfile(fullfile(prefPath,'version.txt'))
+    if isfile(fullfile(prefPath,'checkRaven.m'))
         ravenPath = prefPath;
     end
 end
 if isempty(ravenPath)
-    error('Cannot find the RAVEN root directory. Make sure you have not removed the version.txt file from your RAVEN installation.')
+    error('Cannot find the RAVEN root directory. Make sure you have not removed the checkRaven.m file from your RAVEN installation.')
 end
 cachedPath = ravenPath;
 end
