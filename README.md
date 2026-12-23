@@ -20,7 +20,7 @@ RAVEN 3 is developed in this repository. It is a breaking release for users of R
 
 ## Get started
 
-1. Install RAVEN as described in [RAVEN (MATLAB)](https://raven-docs.readthedocs.io/en/latest/installation/raven.html). In MATLAB, the Add-Ons manager installs the RAVEN Toolbox; the source archive, a git clone and an offline package are the other methods. `checkRaven` verifies the installation and the solver.
+1. Install RAVEN as described in [RAVEN (MATLAB)](https://raven-docs.readthedocs.io/en/latest/installation/raven.html). The methods are the source archive, a git clone and an offline package. `checkRaven` verifies the installation and the solver.
 2. Read [What is a genome-scale model?](https://raven-docs.readthedocs.io/en/latest/guide/genome-scale-models.html) if these models are new to you.
 3. Follow [Getting started](https://raven-docs.readthedocs.io/en/latest/guide/getting-started.html) in the guide, which has MATLAB and Python examples side by side, or open a script in the [`tutorials`](https://github.com/CompMetEng/RAVEN/tree/develop/tutorials) folder. The tutorials come from the original RAVEN paper.
 4. [Reconstruct a model for a new organism](https://raven-docs.readthedocs.io/en/latest/guide/reconstruction.html) goes from two proteomes to a small model that grows. The [published reconstruction](https://raven-docs.readthedocs.io/en/latest/protocol/index.html) of *Hansenula polymorpha* is the same work at full scale.
