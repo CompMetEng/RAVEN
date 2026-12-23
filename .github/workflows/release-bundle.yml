@@ -76,8 +76,9 @@ jobs:
           set -euo pipefail
           NAME="RAVEN-${TAG}-full"
           rsync -a --exclude '.git' ./ "${RUNNER_TEMP}/${NAME}/"
-          ( cd "${RUNNER_TEMP}" && zip -r -y -q "${GITHUB_WORKSPACE}/${NAME}.zip" "${NAME}" )
-          echo "name=${NAME}.zip" >> "$GITHUB_OUTPUT"
+          # outside the checkout, which becomes the Add-On
+          ( cd "${RUNNER_TEMP}" && zip -r -y -q "${NAME}.zip" "${NAME}" )
+          echo "path=${RUNNER_TEMP}/${NAME}.zip" >> "$GITHUB_OUTPUT"
 
       - name: Note that the Add-On is skipped
         if: env.ADDON_IDENTIFIER == ''
@@ -108,6 +109,6 @@ jobs:
       - name: Attach the packages to the draft release
         run: |
           set -euo pipefail
-          files=("${{ steps.zip.outputs.name }}")
+          files=("${{ steps.zip.outputs.path }}")
           if [ -f "RAVEN-${TAG}.mltbx" ]; then files+=("RAVEN-${TAG}.mltbx"); fi
           gh release upload "$TAG" "${files[@]}" --clobber
