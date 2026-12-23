@@ -321,10 +321,10 @@ classdef tMetaNetX < RavenTestCase
             model = testCase.smallModel();
             model.metFormulas{9} = '';
             [~, report] = testCase.assign(model);
+            testCase.verifyEqual(report.mets.status(9), "new");
+            [~, report] = testCase.assign(model, 'directions', false);
             testCase.verifyEqual(report.mets.status(9), "open");
             testCase.verifyEqual(report.mets.candidates(9), "MNXM108");
-            [~, report] = testCase.assign(model, 'directions', true);
-            testCase.verifyEqual(report.mets.status(9), "new");
         end
 
         function nameOfAnotherEntryNeedsDecision(testCase)

@@ -31,7 +31,7 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 % directions : logical
 %     also choose an entry for a metabolite if its name and two other
 %     directions of evidence agree on it (identifiers, structure, reactions,
-%     enzymes or pathways) and none points to another entry (default false).
+%     enzymes or pathways) and none points to another entry (default true).
 %     If false, these entries are only proposed.
 % decisionFile : char
 %     file with earlier decisions, as saved by the review page (default '').
@@ -89,7 +89,7 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 % --------
 % loadMNXref, mapIDsViaMNXref, editMiriam
 
-p=parseRAVENargs(varargin, {'write',false; 'update',false; 'directions',false; 'decisionFile',''; ...
+p=parseRAVENargs(varargin, {'write',false; 'update',false; 'directions',true; 'decisionFile',''; ...
     'reviewFile',''; 'reportFile',''; 'mnxref','4.5'});
 if p.update && ~p.write
     error('RAVEN:assignMetaNetXIDs:options','The option ''update'' has an effect only together with ''write''.')
