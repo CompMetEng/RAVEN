@@ -82,7 +82,7 @@ classdef tMetaNetX < RavenTestCase
             model.metFormulas = repmat({''}, numel(ids), 1);
             model.metComps = ones(numel(ids), 1);
             model.comps = {'s'};
-            model.compNames = {'System'};
+            model.compNames = {''};
             model.rxns = {'R00299'; 'R90001'; 'R90002'; 'R90003'};
             model.rxnNames = model.rxns;
             model.S = sparse(numel(ids), 4);
@@ -102,6 +102,35 @@ classdef tMetaNetX < RavenTestCase
     end
 
     methods
+        function keggModel = keggInTwoCompartments(testCase, inner, outer)
+            % Hexokinase in both compartments, and transport of glucose and pyruvate
+            if nargin < 2
+                [inner, outer] = deal('y', 'x');
+            end
+            keggModel = testCase.keggModel();
+            keggModel.comps = {inner; outer};
+            keggModel.compNames = {'Cytosol'; 'Extracellular'};
+            n = numel(keggModel.mets);
+            keggModel.mets = [keggModel.mets; strcat(keggModel.mets, '_x')];
+            for field = {'metNames', 'metFormulas'}
+                keggModel.(field{1}) = repmat(keggModel.(field{1}), 2, 1);
+            end
+            keggModel.metComps = repelem([1; 2], n, 1);
+            keggModel.b = zeros(2*n, 1);
+            S = keggModel.S;
+            keggModel.S = sparse(2*n, 4);
+            keggModel.S(1:n, 1) = S(:, 1);
+            keggModel.S(n+1:2*n, 2) = S(:, 1);
+            keggModel.S([3 n+3], 3) = [1 -1];
+            keggModel.S([5 n+5], 4) = [1 -1];
+            keggModel.rxns = {'R00299'; 'R00299_x'; 'R90010'; 'R90011'};
+            keggModel.rxnNames = keggModel.rxns;
+        end
+
+        function report = quietMap(~, varargin) %#ok<STOUT,INUSD>
+            evalc('[~, report] = mapKEGGToModel(varargin{:});');
+        end
+
         function [model, report] = assign(testCase, model, varargin) %#ok<INUSD>
             evalc('[model, report] = assignMetaNetXIDs(model, ''mnxref'', testCase.ref, varargin{:});');
         end
@@ -366,6 +395,8 @@ classdef tMetaNetX < RavenTestCase
             evalc(['[mapped, report] = mapKEGGToModel(testCase.smallModel(), ''keggModel'', testCase.keggModel(), ' ...
                 '''mnxref'', testCase.ref, ''comp'', ''e'', ''removeDuplicates'', ''comp'');']);
             testCase.verifyEqual(report.rxns.detail(1), "same equation in another compartment");
+            testCase.verifyEqual(report.rxns.status(1), "mapped");
+            testCase.verifyFalse(report.rxns.isRemoved(1));
             atp = find(report.mets.keggId == "C00002");
             testCase.verifyTrue(report.mets.isAdded(atp));
             i = strcmp(mapped.mets, char(report.mets.modelMet(atp)));
@@ -373,6 +404,85 @@ classdef tMetaNetX < RavenTestCase
             testCase.verifyMatches(char(report.mets.modelMet(atp)), '^s_00(19|2\d)$');
             % Glucose is in this compartment already
             testCase.verifyEqual(report.mets.modelMet(report.mets.keggId == "C00031"), "s_0018");
+        end
+
+        function keggCompartmentsAreKept(testCase)
+            % The names of the compartments agree, their ids do not
+            keggModel = testCase.keggInTwoCompartments();
+            evalc('[mapped, report] = mapKEGGToModel(testCase.smallModel(), ''keggModel'', keggModel, ''mnxref'', testCase.ref);');
+            row = @(id) find(report.rxns.id == id);
+            testCase.verifyTrue(all(report.rxns.hasCompartment));
+            testCase.verifyEqual(report.rxns.status(row("R00299")), "duplicate");
+            % The model has this reaction in the cytosol only
+            testCase.verifyEqual(report.rxns.status(row("R00299_x")), "mapped");
+            testCase.verifyEqual(report.rxns.detail(row("R00299_x")), "same equation in another compartment");
+            testCase.verifyEqual(report.rxns.matches(row("R00299_x")), "HEX");
+            testCase.verifyFalse(report.rxns.isRemoved(row("R00299_x")));
+            used = mapped.S(:, strcmp(mapped.rxns, 'R00299_x')) ~= 0;
+            testCase.verifyEqual(unique(mapped.metComps(used)), 2);
+            % Transport of glucose is in the model, that of pyruvate is not
+            testCase.verifyEqual(report.rxns.matches(row("R90010")), "GLCt");
+            testCase.verifyEqual(report.rxns.status(row("R90011")), "mapped");
+            testCase.verifyEqual(report.rxns.matches(row("R90011")), "");
+            testCase.verifyEqual(report.rxns.balance(row("R90011")), "balanced");
+        end
+
+        function keggDuplicatesInAnyCompartmentCanBeRemoved(testCase)
+            keggModel = testCase.keggInTwoCompartments();
+            evalc(['[~, report] = mapKEGGToModel(testCase.smallModel(), ''keggModel'', keggModel, ' ...
+                '''mnxref'', testCase.ref, ''removeDuplicates'', ''model'');']);
+            testCase.verifyTrue(all(report.rxns.isRemoved(startsWith(report.rxns.id, "R00299"))));
+        end
+
+        function keggCompartmentsCanBeNamed(testCase)
+            keggModel = testCase.keggInTwoCompartments();
+            keggModel.compNames = {'Cyto'; 'Outside'};
+            model = testCase.smallModel();
+            testCase.verifyError(@() mapKEGGToModel(model, 'keggModel', keggModel, 'mnxref', testCase.ref), ...
+                'RAVEN:mapKEGGToModel:compartment');
+            comp = {'Cyto', 'c'; 'x', 'e'};
+            evalc('[~, report] = mapKEGGToModel(model, ''keggModel'', keggModel, ''mnxref'', testCase.ref, ''comp'', comp);');
+            testCase.verifyTrue(all(report.rxns.hasCompartment));
+            testCase.verifyEqual(unique(report.mets.compartment), ["c"; "e"]);
+            % One compartment for all is accepted too, and is no information
+            evalc('[~, report] = mapKEGGToModel(model, ''keggModel'', keggModel, ''mnxref'', testCase.ref, ''comp'', ''c'');');
+            testCase.verifyFalse(any(report.rxns.hasCompartment));
+        end
+
+        function keggModelsWithMixedInformation(testCase)
+            % One compartment is that of the model, the other is the placeholder of KEGG models
+            keggModel = testCase.keggInTwoCompartments();
+            keggModel.comps{1} = 's';
+            keggModel.compNames{1} = '';
+            evalc('[~, report] = mapKEGGToModel(testCase.smallModel(), ''keggModel'', keggModel, ''mnxref'', testCase.ref);');
+            testCase.verifyFalse(report.rxns.hasCompartment(report.rxns.id == "R00299"));
+            testCase.verifyTrue(report.rxns.hasCompartment(report.rxns.id == "R00299_x"));
+            testCase.verifyFalse(report.rxns.isRemoved(report.rxns.id == "R00299_x"));
+        end
+
+        function keggReactionsInTheModelKeepTheirCompartment(testCase)
+            % The KEGG reactions were merged into the model before
+            model = mergeModels({testCase.smallModel(), testCase.keggInTwoCompartments('c', 'e')}, ...
+                'metParam', 'mets', 'supressWarnings', true);
+            evalc('[mapped, report] = mapKEGGToModel(model, ''mnxref'', testCase.ref);');
+            testCase.verifyTrue(all(report.rxns.hasCompartment));
+            testCase.verifyFalse(report.rxns.isRemoved(report.rxns.id == "R00299_x"));
+            testCase.verifyTrue(report.rxns.isRemoved(report.rxns.id == "R00299"));
+            testCase.verifyEqual(mapped.comps, {'c'; 'e'});
+        end
+
+        function keggModelCanBeAddedTwice(testCase)
+            % C09999 is not in the model and gets one metabolite per compartment
+            keggModel = testCase.keggModel();
+            evalc('first = mapKEGGToModel(testCase.smallModel(), ''keggModel'', keggModel, ''mnxref'', testCase.ref, ''comp'', ''c'');');
+            evalc('second = mapKEGGToModel(first, ''keggModel'', keggModel, ''mnxref'', testCase.ref, ''comp'', ''e'', ''removeDuplicates'', ''comp'');');
+            testCase.verifyEqual(sort(second.metComps(startsWith(second.mets, 'C09999'))), [1; 2]);
+        end
+
+        function unusedCompartmentIsReported(testCase)
+            keggModel = testCase.keggInTwoCompartments();
+            testCase.verifyWarning(@() testCase.quietMap(testCase.smallModel(), 'keggModel', keggModel, ...
+                'mnxref', testCase.ref, 'comp', 'c'), 'RAVEN:mapKEGGToModel:compartment');
         end
 
         function keggPairsCanBeDecided(testCase)

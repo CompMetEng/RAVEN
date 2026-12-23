@@ -8,7 +8,8 @@
 * Add the option `reviewFile` to `assignMetaNetXIDs`: it writes an HTML page on which the open cases are decided and saved to a file
 * Add the option `decisionFile` to `assignMetaNetXIDs`: it applies the saved decisions, as long as the formula or equation is the same as at the time of the decision
 * New: `mapKEGGToModel` rewrites reactions with KEGG ids, for example from `getKEGGModelForOrganism`, with the metabolites of a model, and removes the reactions that the model has already
-* Add the option `removeDuplicates` to `mapKEGGToModel`: `'model'` removes a KEGG reaction that the model has in any compartment, `'comp'` only in the same compartment, `'none'` removes none
+* Add the option `comp` to `mapKEGGToModel`: KEGG reactions keep their compartments if these match those of the model by id or name; `comp` pairs compartments that differ, or gives the compartment for reactions without compartment information
+* Add the option `removeDuplicates` to `mapKEGGToModel`: `'auto'` compares a KEGG reaction with compartment information within its compartment, and one without in all compartments; `'comp'` and `'model'` apply one of the two to all reactions, and `'none'` removes none
 * New: `mapIDsViaMNXref` translates identifiers between databases with MNXref
 * New: `loadMNXref` downloads the tables of one MNXref release (4.5 by default) from metanetx.org on first use and stores them as one file
 
