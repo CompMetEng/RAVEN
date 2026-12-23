@@ -15,7 +15,8 @@ function model=importModel(varargin)
 %     The prefix of a type is removed only if all identifiers of that type
 %     contain it (default true).
 % supressWarnings : logical
-%     true to suppress warnings about the model structure (default false).
+%     true to suppress warnings about the model structure and about
+%     prefixes that are removed (default false).
 %
 % Returns
 % -------
@@ -77,6 +78,9 @@ function model=importModel(varargin)
 % checkModelStruct checks the consistency of the imported model and raises
 % warnings about problems in the model structure. supressWarnings skips this
 % check.
+%
+% RAVEN maximises the objective. The coefficients of an SBML objective of the
+% type minimize are imported with the opposite sign.
 
 p=parseRAVENargs(varargin, {'fileName',[]; 'removeExcMets',[]; 'removePrefix',[]; 'supressWarnings',false});
 fileName=p.fileName; removeExcMets=p.removeExcMets; removePrefix=p.removePrefix; supressWarnings=p.supressWarnings;
@@ -148,8 +152,11 @@ model.metMiriams={};
 model.metCharges=[];
 model.unconstrained=[];
 
-%Load the model using libSBML
-[modelSBML,errorMsg] = TranslateSBML_RAVEN(fileName,0,0,[1 1]);
+%Load the model using libSBML, which is downloaded if it is not present
+if isempty(which('raven_sbml.TranslateSBML'))
+    downloadRavenBinaries('libsbml','errorOnFailure',true);
+end
+[modelSBML,errorMsg] = raven_sbml.TranslateSBML(fileName,0,0,[1 1]);
 if exist('tempFile','var')
     delete(tempFile)
 end
@@ -211,15 +218,16 @@ if all(cellfun(@isempty,compartmentNames))
 end
 
 %Retrieve info on metabolites
-metaboliteNames={};
-metaboliteIDs={};
-metaboliteCompartments={};
-metaboliteUnconstrained=[];
-metaboliteFormula={};
-metaboliteInChI={};
-metaboliteMiriams={};
-metaboliteCharges=[];
-metaboliteDeltaG=[];
+nSpecies=numel(modelSBML.species);
+metaboliteNames=cell(nSpecies,1);
+metaboliteIDs=cell(nSpecies,1);
+metaboliteCompartments=cell(nSpecies,1);
+metaboliteUnconstrained=zeros(nSpecies,1);
+metaboliteFormula=cell(nSpecies,1);
+metaboliteInChI=cell(nSpecies,1);
+metaboliteMiriams=cell(nSpecies,1);
+metaboliteCharges=NaN(nSpecies,1);
+metaboliteDeltaG=NaN(nSpecies,1);
 
 %Gene information is collected from fbc_geneProduct further below
 geneMiriams={};
@@ -228,16 +236,16 @@ proteins={};
 
 %In FBC v2 all species are metabolites; genes are stored as fbc_geneProduct
 %and are handled separately below.
-metSBOs = [];
+metSBOs = zeros(nSpecies,1);
 %Regex of compartment names, later to be used to remove from metabolite
 %names if present as suffix.
 escapedCompNames = regexptranslate('escape',{modelSBML.compartment.name});
 regexCompNames = ['\s?\[((' strjoin(escapedCompNames,')|(') '))\]$'];
 for i=1:numel(modelSBML.species)
-    metaboliteNames{numel(metaboliteNames)+1,1}=modelSBML.species(i).name;
-    metaboliteIDs{numel(metaboliteIDs)+1,1}=modelSBML.species(i).id;
-    metaboliteCompartments{numel(metaboliteCompartments)+1,1}=modelSBML.species(i).compartment;
-    metaboliteUnconstrained(numel(metaboliteUnconstrained)+1,1)=modelSBML.species(i).boundaryCondition;
+    metaboliteNames{i,1}=modelSBML.species(i).name;
+    metaboliteIDs{i,1}=modelSBML.species(i).id;
+    metaboliteCompartments{i,1}=modelSBML.species(i).compartment;
+    metaboliteUnconstrained(i,1)=modelSBML.species(i).boundaryCondition;
 
     %For each metabolite retrieve the formula and the InChI code if
     %available First add the InChI code and the formula from the
@@ -254,10 +262,11 @@ for i=1:numel(modelSBML.species)
         end
         formStart=strfind(modelSBML.species(i).annotation,startString);
         if ~isempty(formStart)
+            formStart=formStart(1);
             formEnd=strfind(modelSBML.species(i).annotation,endString);
             formEndIndex=find(formEnd>formStart, 1 );
             formula=modelSBML.species(i).annotation(formStart+numel(startString):formEnd(formEndIndex)-1);
-            metaboliteInChI{numel(metaboliteInChI)+1,1}=formula;
+            metaboliteInChI{i,1}=formula;
 
             %The composition is most often present between the
             %first and second "/" in the model. In some simple
@@ -265,72 +274,72 @@ for i=1:numel(modelSBML.species)
             %formula is then assumed to be to the end of the string
             compositionIndexes=strfind(formula,'/');
             if numel(compositionIndexes)>1
-                metaboliteFormula{numel(metaboliteFormula)+1,1}=...
+                metaboliteFormula{i,1}=...
                     formula(compositionIndexes(1)+1:compositionIndexes(2)-1);
             else
                 if isscalar(compositionIndexes)
                     %Probably a simple molecule which can have only
                     %one conformation
-                    metaboliteFormula{numel(metaboliteFormula)+1,1}=...
+                    metaboliteFormula{i,1}=...
                         formula(compositionIndexes(1)+1:numel(formula));
                 else
-                    metaboliteFormula{numel(metaboliteFormula)+1,1}='';
+                    metaboliteFormula{i,1}='';
                 end
             end
         elseif isfield(modelSBML.species(i),'fbc_chemicalFormula')
-            metaboliteInChI{numel(metaboliteInChI)+1,1}='';
+            metaboliteInChI{i,1}='';
             if ~isempty(modelSBML.species(i).fbc_chemicalFormula)
                 %Cannot extract InChi from formula, so remains
                 %empty
-                metaboliteFormula{numel(metaboliteFormula)+1,1}=modelSBML.species(i).fbc_chemicalFormula;
+                metaboliteFormula{i,1}=modelSBML.species(i).fbc_chemicalFormula;
             else
-                metaboliteFormula{numel(metaboliteFormula)+1,1}='';
+                metaboliteFormula{i,1}='';
             end
         else
-            metaboliteInChI{numel(metaboliteInChI)+1,1}='';
-            metaboliteFormula{numel(metaboliteFormula)+1,1}='';
+            metaboliteInChI{i,1}='';
+            metaboliteFormula{i,1}='';
         end
 
         %Get Miriam info
         metMiriam=parseMiriam(modelSBML.species(i).annotation);
-        metaboliteMiriams{numel(metaboliteMiriams)+1,1}=metMiriam;
+        metaboliteMiriams{i,1}=metMiriam;
     else
-        metaboliteInChI{numel(metaboliteInChI)+1,1}='';
-        metaboliteFormula{numel(metaboliteFormula)+1,1}='';
-        metaboliteMiriams{numel(metaboliteMiriams)+1,1}=[];
+        metaboliteInChI{i,1}='';
+        metaboliteFormula{i,1}='';
+        metaboliteMiriams{i,1}=[];
     end
     %Get SBO term. One entry per species, always, so metSBOs stays aligned
     %with metaboliteNames below even when some species have no SBO term;
     %-1 (SBML's own "unset" value) marks those.
     if isfield(modelSBML.species(i),'sboTerm') && ~(modelSBML.species(i).sboTerm==-1)
-        metSBOs(end+1,1) = modelSBML.species(i).sboTerm;
+        metSBOs(i,1) = modelSBML.species(i).sboTerm;
     else
-        metSBOs(end+1,1) = -1;
+        metSBOs(i,1) = -1;
     end
 
     %Remove trailing [compartment] from metabolite name if present
-    metaboliteNames{end,1}=regexprep(metaboliteNames{end,1},regexCompNames,'');
+    metaboliteNames{i,1}=regexprep(metaboliteNames{i,1},regexCompNames,'');
     if isfield(modelSBML.species(i),'fbc_charge')
         if ~isempty(modelSBML.species(i).fbc_charge) && modelSBML.species(i).isSetfbc_charge
-            metaboliteCharges(numel(metaboliteCharges)+1,1)=double(modelSBML.species(i).fbc_charge);
+            metaboliteCharges(i,1)=double(modelSBML.species(i).fbc_charge);
         else
-            metaboliteCharges(numel(metaboliteCharges)+1,1)=NaN;
+            metaboliteCharges(i,1)=NaN;
         end
     else
-        metaboliteCharges(numel(metaboliteCharges)+1,1)=NaN;
+        metaboliteCharges(i,1)=NaN;
     end
     %deltaG: same <p>deltaG: VALUE</p> notes convention exportModel writes
     %and raven-toolbox reads/writes -- see RAVEN#724.
     %str2double('')==NaN, matching metaboliteDeltaG's own NaN default.
     if isfield(modelSBML.species(i),'notes')
-        metaboliteDeltaG(numel(metaboliteDeltaG)+1,1)=str2double(parseNote(modelSBML.species(i).notes,'deltaG'));
+        metaboliteDeltaG(i,1)=str2double(parseNote(modelSBML.species(i).notes,'deltaG'));
     else
-        metaboliteDeltaG(numel(metaboliteDeltaG)+1,1)=NaN;
+        metaboliteDeltaG(i,1)=NaN;
     end
     %Additional information from FBC format Chemical formula
     if isfield(modelSBML.species(i),'fbc_chemicalFormula')
         if ~isempty(modelSBML.species(i).fbc_chemicalFormula)
-            metaboliteFormula{numel(metaboliteFormula),1}=modelSBML.species(i).fbc_chemicalFormula;
+            metaboliteFormula{i,1}=modelSBML.species(i).fbc_chemicalFormula;
         end
     end
 end
@@ -372,17 +381,23 @@ reactionObjective=zeros(numel(modelSBML.reaction),1);
 %dense (mets x rxns) matrix, which for a genome-scale model can be
 %hundreds of MB even though S is typically >95% sparse.
 nStoichEntries=sum(arrayfun(@(r) numel(r.reactant)+numel(r.product),modelSBML.reaction));
-sRow=zeros(nStoichEntries,1);
+sMet=cell(nStoichEntries,1);
 sCol=zeros(nStoichEntries,1);
 sVal=zeros(nStoichEntries,1);
 sN=0;
 
 counter=0;
-%If FBC, then bounds have parameter ids defined for the whole model
-if isfield(modelSBML,'parameter')
-    parameter.name=cell(numel(modelSBML.parameter),1);
-    parameter.name={modelSBML.parameter(:).id}';
-    parameter.value={modelSBML.parameter(:).value}';
+%The bounds are ids of parameters that are defined for the whole model
+hasBounds=~isempty(modelSBML.reaction) && isfield(modelSBML.reaction,'fbc_lowerFluxBound');
+if hasBounds
+    parameterValue={modelSBML.parameter(:).value}';
+    boundIDs=[{modelSBML.reaction.fbc_lowerFluxBound};{modelSBML.reaction.fbc_upperFluxBound}];
+    boundIDs(cellfun(@isempty,boundIDs))={''};
+    [isParameter,boundIndex]=ismember(boundIDs,{modelSBML.parameter(:).id});
+    if any(~isParameter(:))
+        EM='The flux bounds of the following reactions are not defined as parameters of the model:';
+        error('RAVEN:badInput','%s',ravenList(EM,{modelSBML.reaction(any(~isParameter,1)).id}));
+    end
 end
 
 if isfield(modelSBML.reaction,'sboTerm') && isscalar(unique([modelSBML.reaction.sboTerm]))
@@ -399,15 +414,9 @@ for i=1:numel(modelSBML.reaction)
     reactionIDs{counter}=modelSBML.reaction(i).id;
     reactionReversibility(counter)=modelSBML.reaction(i).reversible;
 
-    %If model is FBC, first get parameter of bound and then replace it with
-    %the correct value. Probably faster with replace(), but this was only
-    %introduced in Matlab R2016b
-    if isfield(modelSBML.reaction(i),'fbc_lowerFluxBound')
-        lb=modelSBML.reaction(i).fbc_lowerFluxBound;
-        ub=modelSBML.reaction(i).fbc_upperFluxBound;
-        [~,fluxBoundIdx] = ismember({lb,ub},parameter.name);
-        reactionLB(counter) = parameter.value{fluxBoundIdx(1)};
-        reactionUB(counter) = parameter.value{fluxBoundIdx(2)};
+    if hasBounds
+        reactionLB(counter)=parameterValue{boundIndex(1,i)};
+        reactionUB(counter)=parameterValue{boundIndex(2,i)};
     else
         if reactionReversibility(counter)==true
             reactionLB(counter)=-inf;
@@ -481,32 +490,27 @@ for i=1:numel(modelSBML.reaction)
 
     %Add all reactants
     for j=1:numel(modelSBML.reaction(i).reactant)
-        %Get the index of the metabolite in metaboliteIDs. External
-        %metabolites will be removed at a later stage
-        metIndex=find(strcmp(modelSBML.reaction(i).reactant(j).species,metaboliteIDs),1);
-        if isempty(metIndex)
-            EM=['Could not find metabolite ' modelSBML.reaction(i).reactant(j).species ' in reaction ' reactionIDs{counter}];
-            error('RAVEN:badInput', '%s', EM);
-        end
+        %External metabolites will be removed at a later stage
         sN=sN+1;
-        sRow(sN)=metIndex;
+        sMet{sN}=modelSBML.reaction(i).reactant(j).species;
         sCol(sN)=counter;
         sVal(sN)=modelSBML.reaction(i).reactant(j).stoichiometry*-1;
     end
 
     %Add all products
     for j=1:numel(modelSBML.reaction(i).product)
-        %Get the index of the metabolite in metaboliteIDs.
-        metIndex=find(strcmp(modelSBML.reaction(i).product(j).species,metaboliteIDs),1);
-        if isempty(metIndex)
-            EM=['Could not find metabolite ' modelSBML.reaction(i).product(j).species ' in reaction ' reactionIDs{counter}];
-            error('RAVEN:badInput', '%s', EM);
-        end
         sN=sN+1;
-        sRow(sN)=metIndex;
+        sMet{sN}=modelSBML.reaction(i).product(j).species;
         sCol(sN)=counter;
         sVal(sN)=modelSBML.reaction(i).product(j).stoichiometry;
     end
+end
+
+[isSpecies,sRow]=ismember(sMet,metaboliteIDs);
+if ~all(isSpecies)
+    j=find(~isSpecies,1);
+    EM=['Could not find metabolite ' sMet{j} ' in reaction ' reactionIDs{sCol(j)}];
+    error('RAVEN:badInput', '%s', EM);
 end
 
 %if FBC, objective function is separately defined. Multiple objective
@@ -520,27 +524,34 @@ if isfield(modelSBML, 'fbc_activeObjective')
                 %a combination of more than one reaction; indexing it
                 %directly would silently keep only the first
                 fluxObjective=modelSBML.fbc_objective(i).fbc_fluxObjective;
+                if strncmpi(modelSBML.fbc_objective(i).fbc_type,'min',3)
+                    direction=-1;
+                else
+                    direction=1;
+                end
                 for k=1:numel(fluxObjective)
                     idx=ismember(reactionIDs,fluxObjective(k).fbc_reaction);
-                    reactionObjective(idx)=fluxObjective(k).fbc_coefficient;
+                    reactionObjective(idx)=direction*fluxObjective(k).fbc_coefficient;
                 end
             end
         end
     end
 end
 
-%subSystems can be stored as groups instead of in annotations
+%subSystems can be stored as groups instead of, or as well as, in annotations
 if isfield(modelSBML,'groups_group')
     for i=1:numel(modelSBML.groups_group)
         groupreactions={modelSBML.groups_group(i).groups_member(:).groups_idRef};
         [~, idx] = ismember(groupreactions, reactionIDs);
-        if any(idx)
-            for j=1:numel(idx)
-                if isempty(subsystems{idx(j)}) % First subsystem
-                    subsystems{idx(j)} = {modelSBML.groups_group(i).groups_name};
-                else % Consecutive subsystems: concatenate
-                    subsystems{idx(j)} = horzcat(subsystems{idx(j)}, modelSBML.groups_group(i).groups_name);
-                end
+        groupName = modelSBML.groups_group(i).groups_name;
+        if isempty(groupName)
+            continue
+        end
+        for j=reshape(idx(idx>0),1,[]) % Members that are not reactions are skipped
+            if isempty(subsystems{j}) % First subsystem
+                subsystems{j} = {groupName};
+            elseif ~any(strcmp(subsystems{j},groupName))
+                subsystems{j} = [subsystems{j}, {groupName}];
             end
         end
     end
@@ -586,46 +597,39 @@ if isfield(modelSBML,'annotation')
     I=strfind(modelSBML.annotation,endString);
     J=strfind(modelSBML.annotation,'<vCard:Family>');
     if any(J)
-        model.annotation.familyName=modelSBML.annotation(J(1)+14:I(find(I>J(1),1))-1);
+        model.annotation.familyName=xmlUnescape(modelSBML.annotation(J(1)+14:I(find(I>J(1),1))-1));
     end
     J=strfind(modelSBML.annotation,'<vCard:Given>');
     if any(J)
-        model.annotation.givenName=modelSBML.annotation(J(1)+13:I(find(I>J(1),1))-1);
+        model.annotation.givenName=xmlUnescape(modelSBML.annotation(J(1)+13:I(find(I>J(1),1))-1));
     end
     J=strfind(modelSBML.annotation,'<vCard:EMAIL>');
     if any(J)
-        model.annotation.email=modelSBML.annotation(J(1)+13:I(find(I>J(1),1))-1);
+        model.annotation.email=xmlUnescape(modelSBML.annotation(J(1)+13:I(find(I>J(1),1))-1));
     end
     J=strfind(modelSBML.annotation,'<vCard:Orgname>');
     if any(J)
-        model.annotation.organization=modelSBML.annotation(J(1)+15:I(find(I>J(1),1))-1);
+        model.annotation.organization=xmlUnescape(modelSBML.annotation(J(1)+15:I(find(I>J(1),1))-1));
     end
-    endString='"/>';
-    I=strfind(modelSBML.annotation,endString);
-    %Finding whether the taxonomy is written in the old or the new way
-    J=strfind(modelSBML.annotation,'"http://identifiers.org/');
-    if any(J)
-        I = I(find(I>J,1))-1;
-        J = J(find(J<I,1))+24;
-        model.annotation.taxonomy=modelSBML.annotation(J:I);
-    else
-        J=strfind(modelSBML.annotation,'"https://identifiers.org/');
-        if any(J)
-            I = I(find(I>J,1))-1;
-            J = J(find(J<I,1))+25;
-            model.annotation.taxonomy=modelSBML.annotation(J:I);
-        end
+    %The annotation can also link to other databases
+    taxonomy=regexp(modelSBML.annotation,'"https?://identifiers\.org/taxonomy[/:](\w+)"','tokens','once');
+    if ~isempty(taxonomy)
+        model.annotation.taxonomy=['taxonomy/' taxonomy{1}];
     end
 end
 if isfield(modelSBML,'notes')
     startString=strfind(modelSBML.notes,'xhtml">');
     endString=strfind(modelSBML.notes,'</body>');
     if any(startString) && any(endString)
-        model.annotation.note=modelSBML.notes(startString(1)+7:endString-1);
-        model.annotation.note=regexprep(model.annotation.note,'<p.*?>|</p.*?>','');
-        model.annotation.note=strtrim(model.annotation.note);
-        if regexp(model.annotation.note,'This file was generated using the exportModel function in RAVEN Toolbox \d\.\d and OutputSBML in libSBML')
-            model.annotation=rmfield(model.annotation,'note'); % Default note added when running exportModel
+        note=modelSBML.notes(startString(1)+7:endString-1);
+        note=strtrim(regexprep(note,'<p.*?>|</p.*?>',''));
+        %A note with other tags stays XHTML
+        if isempty(regexp(note,'</\w+>|/>','once'))
+            note=xmlUnescape(note);
+        end
+        %exportModel writes this note if the model has no annotation
+        if ~startsWith(note,'This file was generated using the exportModel function in RAVEN Toolbox')
+            model.annotation.note=note;
         end
     end
 end
@@ -679,8 +683,13 @@ if all(cellfun(@isempty,geneShortNames))
         %when grRules is non-empty, but fbc_geneProduct can be present
         %(even as an empty list) regardless of that.
         for i=1:numel(modelSBML.fbc_geneProduct)
-            if ~isempty(modelSBML.fbc_geneProduct(i).fbc_label)
-                geneShortNames{i,1}=modelSBML.fbc_geneProduct(i).fbc_label;
+            geneID=modelSBML.fbc_geneProduct(i).fbc_id;
+            label=modelSBML.fbc_geneProduct(i).fbc_label;
+            if any(strcmp(label,{geneID,regexprep(geneID,'^G_','')}))
+                %The label is mandatory: that of a gene without short name is its id
+                geneShortNames{i,1}='';
+            elseif ~isempty(label)
+                geneShortNames{i,1}=label;
             elseif ~isempty(modelSBML.fbc_geneProduct(i).fbc_name)
                 geneShortNames{i,1}=modelSBML.fbc_geneProduct(i).fbc_name;
             else
@@ -774,9 +783,11 @@ model.id=regexprep(model.id,'__([0-9]+)__','${char(str2num($1))}');
 
 if removePrefix
     [model, hasChanged]=removeIdentifierPrefix(model);
-    warning('RAVEN:warning', '%s', ravenList(['The following fields have prefixes removed from all entries. '...
-    'If this is undesired, run importModel with removePrefix as false. Example: '...
-    'importModel(''filename.xml'',[],false);'],hasChanged))
+    if ~isempty(hasChanged) && supressWarnings==false
+        warning('RAVEN:warning', '%s', ravenList(['The following fields have prefixes removed from all entries. '...
+            'If this is undesired, run importModel with removePrefix as false. Example: '...
+            'importModel(''filename.xml'',[],false);'],hasChanged))
+    end
 end
 
 %Remove unused fields
@@ -887,7 +898,7 @@ if strfind(searchString,fieldName)
     targetString=regexprep(targetString,'<p>|</p>','');
     targetString=regexprep(targetString,[fieldName, ':'],'');
     for i=1:numel(targetString)
-        fieldContent=[fieldContent ';' strtrim(targetString{1,i})];
+        fieldContent=[fieldContent ';' xmlUnescape(strtrim(targetString{1,i}))]; %#ok<AGROW>
     end
     fieldContent=regexprep(fieldContent,'^;|;$','');
 else
@@ -917,37 +928,38 @@ end
 function miriamStruct=parseMiriam(searchString)
 %Generates miriam structure from annotation field
 
-%Finding whether miriams are written in the old or the new way
-if strfind(searchString,'http://identifiers.org/')
-    startString='http://identifiers.org/';
-elseif strfind(searchString,'https://identifiers.org/')
-    startString='https://identifiers.org/';
-else
-    miriamStruct=[];
-    return;
+miriamStruct=[];
+if ~contains(searchString,'://identifiers.org/')
+    return
 end
 
-miriamStruct=[];
+links=regexp(searchString,'<rdf:li rdf:resource="([^"]*)"\s*/>','tokens');
+if isempty(links)
+    return
+end
+links=[links{:}];
+%The InChI and the EC numbers have their own fields
+links=regexprep(links(:),'^https?://identifiers\.org/','');
+links=links(cellfun(@isempty,regexp(links,'^(inchi|ec-code)[/:]','once')));
+if isempty(links)
+    return
+end
 
-searchString=regexprep(searchString,'" />','"/>');
-[~,targetString] = regexp(searchString,'<rdf:li rdf:resource=".*?"/>','tokens','match');
-targetString=regexprep(targetString,'<rdf:li rdf:resource="|"/>','');
-targetString=regexprep(targetString,startString,'');
-
-fwdslash  = contains(targetString,'/');
-midString = cell(numel(targetString),1);
-midString(fwdslash) = {'/'};
-midString(~fwdslash) = {':'};
-
-counter=0;
-for i=1:numel(targetString)
-    if isempty(regexp(targetString{1,i},'inchi|ec-code', 'once'))
-        counter=counter+1;
-        miriamStruct.name{counter,1} = regexprep(targetString{1,i},[midString{i} '.+'],'','once');
-        miriamStruct.value{counter,1} = regexprep(targetString{1,i},[miriamStruct.name{counter,1} midString{i}],'','once');
-        miriamStruct.name{counter,1} = regexprep(miriamStruct.name{counter,1},'^obo\.','');
+names=links;
+values=links;
+for i=1:numel(links)
+    %Namespace and identifier are separated by the first slash, or else by the first colon
+    splitAt=find(links{i}=='/',1);
+    if isempty(splitAt)
+        splitAt=find(links{i}==':',1);
+    end
+    if ~isempty(splitAt)
+        names{i}=links{i}(1:splitAt-1);
+        values{i}=xmlUnescape(links{i}(splitAt+1:end));
     end
 end
+miriamStruct.name=regexprep(names,'^obo\.','');
+miriamStruct.value=values;
 end
 
 function miriam = addSBOtoMiriam(miriam,sboTerm)

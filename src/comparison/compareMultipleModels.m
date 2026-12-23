@@ -39,7 +39,12 @@ function compStruct = compareMultipleModels(models,varargin)
 %     - rxns, mets, genes, eccodes, metNames, equ, uEqu : the overlap for
 %       each field, each with sub-fields comparison (binary matrix where each
 %       row indicates which models are included in the comparison) and
-%       nElements (vector with the number of elements for each comparison).
+%       nElements (vector with the number of elements that occur in exactly
+%       these models). If at most 10 models have the field, comparison lists
+%       all combinations of these models; if more models have it, only the
+%       combinations that at least one element has. Empty entries are not
+%       counted, and an eccodes entry with several EC numbers separated by
+%       semicolons counts as several elements.
 %       "equ" are the reaction equations after sorting and "uEqu" are the
 %       equations without compartments. The fields rxns, mets and genes
 %       compare identifiers; eccodes, metNames, equ and uEqu compare EC
@@ -131,8 +136,7 @@ overlapLabels={'reaction IDs','metabolite IDs','gene IDs','ec-numbers', ...
     'metabolite names','equations with compartment','equations without compartment'};
 for i=1:numel(overlapFields)
     field=overlapFields{i};
-    compStruct.(field).comparison=getToCheck(models,field);
-    compStruct.(field).nElements=checkStuff(getElements(models,field),compStruct.(field).comparison);
+    [compStruct.(field).comparison,compStruct.(field).nElements]=compareOverlap(models,field);
     if printResults==true
         fprintf(['*** Comparison of ' overlapLabels{i} ':\n']);
         printList(models,compStruct.(field).comparison,compStruct.(field).nElements);
@@ -238,10 +242,14 @@ end
 % MDS) projection. Both require the Statistics and Machine Learning Toolbox;
 % if neither is available the projection is skipped and structCompMap is left
 % empty.
-rng(42) % For consistency
 fprintf('\n Comparing model reaction structures \n')
 proj_coords = [];
 axis_labels = {};
+if exist('tsne','file') > 0 || exist('mdscale','file') > 0
+    rngState = rng;
+    restoreRng = onCleanup(@() rng(rngState));
+    rng(42) % For consistency
+end
 if exist('tsne','file') > 0
     proj_coords = tsne(double(binary_matrix'),'Distance','hamming','NumDimensions',3); % 3D
     axis_labels = {'tSNE 1';'tSNE 2';'tSNE 3'};
@@ -341,40 +349,44 @@ function [id,compMat] = compareModelField(models,field)
     end
 end
 
-function A=getElements(models,field)
-%Gathers the raw field content (e.g. rxns, eccodes, equ) for each model that
-%has that field, for use as the universe of elements in checkStuff.
-A={};
-for i=1:numel(models)
-    if isfield(models{i},field)
-        A=[A;{models{i}.(field)}];
-    end
-end
-end
-
-function toCheck=getToCheck(models,field)
-%Get all the combinations that should be checked for overlap (including the
-%single ones)
-toCheckA=[];
-I=find(cellfun(@checkField,models));
-nI=numel(I);
-for i=nI:-1:1
-    combs=nchoosek(1:nI,i);
-    toAdd=false(size(combs,1),nI);
-    for j=1:size(combs,1)
-        toAdd(j,combs(j,:))=true;
-    end
-    toCheckA=[toCheckA;toAdd];
+function [comparison,nElements]=compareOverlap(models,field)
+%Counts the elements of a field by the set of models that they occur in. Each
+%element is counted once, for the exact set of models that have it.
+nModels=numel(models);
+hasField=find(cellfun(@(m) isfield(m,field),models));
+if isempty(hasField)
+    comparison=false(0,nModels);
+    nElements=zeros(0,1);
+    return
 end
 
-%If not all of the models have the required field
-toCheck=false(size(toCheckA,1),numel(models));
-toCheck(:,I)=toCheckA;
-
-%Ugly thing to get around parameters
-    function I=checkField(A)
-        I=isfield(A,field);
+elements=repmat({cell(0,1)},nModels,1);
+for i=hasField(:)'
+    ids=models{i}.(field)(:);
+    if strcmp(field,'eccodes')
+        %A reaction can have several EC numbers, separated by semicolons
+        ids=strtrim(strsplit(strjoin(ids',';'),';'))';
     end
+    elements{i}=unique(ids(~cellfun(@isempty,ids)));
+end
+[universe,~,element]=unique(vertcat(elements{:}));
+inModel=false(numel(universe),nModels);
+inModel(sub2ind(size(inModel),element(:),repelem((1:nModels)',cellfun(@numel,elements))))=true;
+
+if numel(hasField)<=10
+    comparison=false(2^numel(hasField)-1,nModels);
+    comparison(:,hasField)=dec2bin(1:2^numel(hasField)-1,numel(hasField))=='1';
+else
+    comparison=unique(inModel,'rows');
+end
+%Combinations of most models first, then in the order of the models
+[~,order]=sortrows([sum(comparison,2) comparison],'descend');
+comparison=comparison(order,:);
+nElements=zeros(size(comparison,1),1);
+[~,row]=ismember(inModel,comparison,'rows');
+for i=row(:)'
+    nElements(i)=nElements(i)+1;
+end
 end
 
 function printList(models,toCheck,nElements)
@@ -391,23 +403,6 @@ for i=1:size(toCheck,1)
     end
     nSpaces=firstLen-numel(label);
     fprintf([label(1:end-1) '  ' repmat(sprintf(' '),1,nSpaces) num2str(nElements(i)) '\n']);
-end
-end
-
-function nElements=checkStuff(A,toCheck)
-%Now loop through the toCheck matrix, starting with the combination with
-%the most models. Only elements that were not in iteration n are considered
-%in iteration n+1.
-nElements=zeros(size(toCheck,1),1);
-alreadyChecked=[];
-for i=1:size(toCheck,1)
-    I=find(toCheck(i,:));
-    inCommon=setdiff(A{I(1)},alreadyChecked);
-    for j=2:numel(I)
-        inCommon=intersect(inCommon,A{I(j)});
-    end
-    alreadyChecked=union(alreadyChecked,inCommon);
-    nElements(i)=numel(inCommon);
 end
 end
 

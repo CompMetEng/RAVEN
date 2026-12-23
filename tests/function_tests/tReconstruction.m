@@ -395,6 +395,196 @@ classdef tReconstruction < RavenTestCase
             testCase.verifyError(@() getPhylDist(), 'getPhylDist:noData');
         end
 
+
+        function guessCompositionIgnoresExchangeReactions(testCase)
+            % An exchange reaction gives no information: B gets its formula from
+            % A -> B, and C, which has only an exchange reaction, stays without.
+            model = formulaModel({'A';'B';'C'}, [-1 0 0; 1 -1 0; 0 0 -1], {'CH4';'';''});
+            evalc('[m2, guessedFor, couldNotGuess] = guessComposition(model);');
+            testCase.verifyEqual(m2.metFormulas, {'CH4';'CH4';''});
+            testCase.verifyEqual(guessedFor, {'B'});
+            testCase.verifyEqual(couldNotGuess, {'C'});
+        end
+
+        function guessCompositionKeepsExistingFormulas(testCase)
+            % The copy without formula gets the formula of the other copy, also when
+            % an unbalanced reaction would give another composition.
+            model = formulaModel({'glucose';'glucose';'X';'Y'}, ...
+                [-1 0; 0 -1; -1 -1; 1 1], {'C6H12O6';'';'CH2';'C7H15O6'});
+            evalc('m2 = guessComposition(model);');
+            testCase.verifyEqual(m2.metFormulas(1:2), {'C6H12O6';'C6H12O6'});
+        end
+
+        function guessCompositionRefusesNegativeAtomCounts(testCase)
+            % X + C6H12O6 -> C3H6O3 needs a negative composition for X.
+            model = formulaModel({'X';'glc';'lac'}, [-1; -1; 1], {'';'C6H12O6';'C3H6O3'});
+            evalc('[m2, ~, couldNotGuess] = guessComposition(model);');
+            testCase.verifyEmpty(m2.metFormulas{1});
+            testCase.verifyEqual(couldNotGuess, {'X'});
+        end
+
+        function guessCompositionAcceptsFractionalAtomsInLaterPasses(testCase)
+            % 3 X -> A gives X a third of A. Y is reached through X and through W,
+            % and both ways give the same composition.
+            model = formulaModel({'A';'X';'W';'Y'}, ...
+                [1 0 -1 0; -3 -1 0 0; 0 0 1 1; 0 1 0 -3], {'CH4';'';'';''});
+            evalc('[~, ~, couldNotGuess] = guessComposition(model);');
+            testCase.verifyEmpty(couldNotGuess);
+        end
+
+        function guessCompositionIgnoresUnusedCopies(testCase)
+            % The second copy of B is in no reaction, and gets the formula of the first.
+            model = formulaModel({'A';'B';'B'}, [-1; 1; 0], {'CH4';'';''});
+            evalc('m2 = guessComposition(model);');
+            testCase.verifyEqual(m2.metFormulas, {'CH4';'CH4';'CH4'});
+        end
+
+        function getModelFromHomologyPreferredOrderKeepsGenesForLaterModels(testCase)
+            % X loses its mappings because N1 is taken by T1, so N2 is not used by T2
+            % and gives the reaction of T3.
+            t1 = tReconstruction.homologyTemplate('T1', {'R_T1'}, {'Y'});
+            t2 = tReconstruction.homologyTemplate('T2', {'R_T2'}, {'X'});
+            t3 = tReconstruction.homologyTemplate('T3', {'R_T3'}, {'Z'});
+            pairs = {{'Y', 'N1'}, {'X', 'N1'; 'X', 'N2'}, {'Z', 'N2'}};
+            draft = tReconstruction.homologyDraft({t1, t2, t3}, pairs, 'flag', {'T1', 'T2', 'T3'});
+            testCase.verifyEqual(sort(draft.rxns), {'R_T1'; 'R_T3'});
+        end
+
+        function getModelFromHomologyUsesTheOrderOfTheModelsByDefault(testCase)
+            % Both templates map N1, so the first one gives the reaction.
+            t1 = tReconstruction.homologyTemplate('T1', {'R_T1'}, {'Y'});
+            t2 = tReconstruction.homologyTemplate('T2', {'R_T2'}, {'X'});
+            py = {'Y', 'N1'}; px = {'X', 'N1'};
+            draft = tReconstruction.homologyDraft({t1, t2}, {py, px}, 'flag', {});
+            testCase.verifyEqual(draft.rxns, {'R_T1'});
+            draft = tReconstruction.homologyDraft({t2, t1}, {px, py}, 'flag', {});
+            testCase.verifyEqual(draft.rxns, {'R_T2'});
+            draft = tReconstruction.homologyDraft({t1, t2}, {py, px}, 'flag', 'all');
+            testCase.verifyEqual(sort(draft.rxns), {'R_T1'; 'R_T2'});
+        end
+
+        function getModelFromHomologyOnlyGenesInModelsUsesTheTemplateOfTheHit(testCase)
+            % Two templates of one species: g2 is only in the second model, so the first
+            % model does not take its ortholog.
+            t1 = tReconstruction.homologyTemplate('T1', {'R_T1'}, {'g1'});
+            t2 = tReconstruction.homologyTemplate('T2', {'R_T2'}, {'g2'});
+            pairs = [{'g1', 'N1'; 'g2', 'N2'}; [compose('pad%d', (1:8)'), compose('npad%d', (1:8)')]];
+            bs = [makeFakeBlastStructure(pairs, 'T1', 'N'), makeFakeBlastStructure(pairs, 'T2', 'N')];
+            evalc(['draft = getModelFromHomology({t1, t2}, bs, ''N'', ''preferredOrder'', ' ...
+                '{''T1'', ''T2''}, ''onlyGenesInModels'', true);']);
+            testCase.verifyEqual(sort(draft.rxns), {'R_T1'; 'R_T2'});
+        end
+
+        function getModelFromHomologyTemplateIdWithSpace(testCase)
+            % The flagged subunit is one gene id, also if the template id has a space.
+            t = tReconstruction.homologyTemplate('Yeast GEM', {'R1'}, {'a and b'});
+            draft = tReconstruction.homologyDraft({t}, {{'b', 'nb'}}, 'flag', {});
+            testCase.verifyEqual(draft.grRules, {'OLD_Yeast_GEM_a and nb'});
+            testCase.verifyEqual(sort(draft.genes), {'OLD_Yeast_GEM_a'; 'nb'});
+        end
+
+        function getModelFromHomologyChecksTheIdsOfTemplates(testCase)
+            % A template that preferredOrder leaves out is an error; ids in the
+            % blastStructure may differ from the model id in case.
+            t1 = tReconstruction.homologyTemplate('T1', {'R_T1'}, {'Y'});
+            t2 = tReconstruction.homologyTemplate('T2', {'R_T2'}, {'X'});
+            pairs = {{'Y', 'N1'}, {'X', 'N2'}};
+            testCase.verifyError(@() tReconstruction.homologyDraft({t1, t2}, pairs, 'flag', {'T1'}), 'RAVEN:badInput');
+            list = [{'Y', 'N1'}; [compose('pad%d', (1:9)'), compose('npad%d', (1:9)')]];
+            bs = makeFakeBlastStructure(list, 't1', 'n');
+            evalc('draft = getModelFromHomology({t1}, bs, ''N'');');
+            testCase.verifyEqual(draft.rxns, {'R_T1'});
+        end
+
+        function getDiamondKeepsLargeGeneFamilies(testCase)
+            % A template protein with 40 homologs has 40 hits, and a protein without
+            % homolog gives an empty structure. No database stays in the temporary folder.
+            rng(1); aa = 'ACDEFGHIKLMNPQRSTVWY'; s = aa(randi(20, 1, 300));
+            family = tempname; one = tempname; other = tempname;
+            testCase.addTeardown(@() delete(family, one, other));
+            fid = fopen(family, 'w');
+            for i = 1:40
+                t = s; t(randperm(300, 15)) = aa(randi(20, 1, 15));
+                fprintf(fid, '>n%d\n%s\n', i, t);
+            end
+            fclose(fid);
+            fid = fopen(one, 'w'); fprintf(fid, '>tmpl1\n%s\n', s); fclose(fid);
+            fid = fopen(other, 'w'); fprintf(fid, '>x1\n%s\n', repmat('MKWVTFISLL', 1, 6)); fclose(fid);
+            before = numel(dir(fullfile(tempdir, '*.dmnd')));
+            try
+                evalc('bs = getDiamond(''new'', family, {''tmpl''}, {one});');
+            catch ME
+                testCase.assumeFail(['DIAMOND not functional in this environment: ' ME.message]);
+            end
+            testCase.verifyEqual(numel(unique(bs(1).toGenes)), 40);
+            testCase.verifyEqual(numel(dir(fullfile(tempdir, '*.dmnd'))), before);
+            evalc('bs = getDiamond(''new'', one, {''tmpl''}, {other});');
+            testCase.verifyEqual(size(bs), [1 2]);
+            testCase.verifyEmpty(bs(1).fromGenes);
+        end
+
+        function getKEGGModelForOrganismFetchesTheLibraryOfTheDomain(testCase)
+            % dataDir names the prokaryote library, which is not on disk yet.
+            d = tempname; mkdir(d);
+            fid = fopen(fullfile(d, 'fetchToolboxAsset.m'), 'w');
+            fprintf(fid, 'function p=fetchToolboxAsset(d,t,a)\np='''';\nerror(''RAVENtest:asset'',''%%s'',a);\nend\n');
+            fclose(fid);
+            fasta = fullfile(d, 'q.fa'); fid = fopen(fasta, 'w'); fprintf(fid, '>p1\nMA\n'); fclose(fid);
+            addpath(d, '-begin'); rehash;
+            testCase.addTeardown(@() rmdir(d, 's'));
+            testCase.addTeardown(@() rmpath(d));
+            dataDir = fullfile(d, 'data', [keggVersionForTest() '_prokaryotes']); %#ok<NASGU>
+            message = '';
+            try
+                evalc('getKEGGModelForOrganism(''new'', ''fastaFile'', fasta, ''dataDir'', dataDir, ''globalModel'', keggGlobalModel({{''K00001''}}));');
+            catch ME
+                message = ME.message;
+            end
+            testCase.verifySubstring(message, '_prokaryotes.hmm.gz');
+        end
+
+        function getKEGGModelForOrganismReadsHmmHits(testCase)
+            % An E-value of 0 is the best one, so p1 keeps K00001 beside K00002. The KO
+            % without a hit is removed from the annotation of R1, whatever their order.
+            % p2 has a second, weaker hit for K00004, and its E-value for K00005 is above
+            % the cutoff.
+            globalModel = keggGlobalModel({{'K00003','K00001'}, {'K00002'}, {'K00004'}, {'K00005'}});
+            [fasta, dataDir] = keggStubFolder(testCase, { ...
+                'p1 - K00001 - 0 1100.0 0.1'; 'p1 - K00002 - 1e-290 960.0 0.1'; ...
+                'p2 - K00004 - 1e-80 300.0 0.1'; 'p2 - K00004 - 1e-40 150.0 0.1'; ...
+                'p3 - K00004 - 1e-90 350.0 0.1'; 'p2 - K00005 - 1e-10 40.0 0.1'}); %#ok<ASGLU>
+            evalc('m = getKEGGModelForOrganism(''new'', ''fastaFile'', fasta, ''dataDir'', dataDir, ''keepSpontaneous'', false, ''globalModel'', globalModel);');
+            testCase.verifyEqual(m.rxns, {'R1'; 'R2'; 'R3'});
+            testCase.verifyEqual(m.genes, {'p1'; 'p2'; 'p3'});
+            testCase.verifyEqual(m.grRules, {'p1'; 'p1'; 'p2 or p3'});
+            testCase.verifyEqual(full(m.rxnGeneMat), [1 0 0; 1 0 0; 0 1 1]);
+            testCase.verifyEqual(m.rxnMiriams{1}.value, {'K00001'});
+        end
+
+        function getKEGGModelForOrganismWithoutHmmHits(testCase)
+            globalModel = keggGlobalModel({{'K00001'}}); %#ok<NASGU>
+            [fasta, dataDir] = keggStubFolder(testCase, {'# no hits'}); %#ok<ASGLU>
+            evalc('m = getKEGGModelForOrganism(''new'', ''fastaFile'', fasta, ''dataDir'', dataDir, ''keepSpontaneous'', false, ''globalModel'', globalModel);');
+            testCase.verifyEmpty(m.rxns);
+            testCase.verifyEmpty(m.genes);
+        end
+
+        function getKEGGModelForOrganismAnnotatesGenesOfADomain(testCase)
+            % geneMiriams holds organism:gene, also in a model for all eukaryotes.
+            globalModel = keggGlobalModel({{'K00001'}}); %#ok<NASGU>
+            evalc('m = getKEGGModelForOrganism(''eukaryotes'', ''keepSpontaneous'', false, ''globalModel'', globalModel);');
+            testCase.verifyEqual(m.genes, {'101'});
+            testCase.verifyEqual(m.geneMiriams{1}.value, {'hsa:101'});
+        end
+
+        function getKEGGModelForOrganismUsesSpontaneousReactionsOfGlobalModel(testCase)
+            % R2 has no human gene; it is kept because globalModel lists it as spontaneous.
+            globalModel = keggGlobalModel({{'K00001'}, {}, {}});
+            globalModel.model.rxnGeneMat(2:3, :) = 0;
+            globalModel.isSpontaneous = {'R2'};
+            evalc('m = getKEGGModelForOrganism(''hsa'', ''globalModel'', globalModel);');
+            testCase.verifyEqual(m.rxns, {'R1'; 'R2'});
+        end
     end
 
     methods (Static)
@@ -496,4 +686,72 @@ classdef tReconstruction < RavenTestCase
             model.b           = zeros(2, 1);
         end
     end
+end
+
+function [fasta, dataDir] = keggStubFolder(testCase, hits)
+% A temporary RAVEN root whose hmmsearch returns the given hits. A findRAVENroot
+% in the same folder points getKEGGModelForOrganism to it during the test.
+testCase.assumeFalse(ispc, 'The hmmsearch stub is a shell script');
+root = tempname;
+keggDir = fullfile(root, 'src', 'reconstruction', 'kegg'); mkdir(keggDir);
+hmmerDir = fullfile(root, 'src', 'external', 'hmmer'); mkdir(hmmerDir);
+shadow = fullfile(root, 'shadow'); mkdir(shadow);
+copyfile(fullfile(testCase.ravenRoot, 'src', 'reconstruction', 'kegg', 'KEGG_VERSION.md'), keggDir);
+hitsFile = fullfile(root, 'hits.tbl');
+writeText(hitsFile, sprintf('%s\n', hits{:}));
+stub = fullfile(hmmerDir, ['hmmsearch' stubEnding()]);
+writeText(stub, sprintf('#!/bin/sh\ncp "%s" "$4"\n', hitsFile)); fileattrib(stub, '+x');
+fasta = fullfile(root, 'q.fa'); writeText(fasta, sprintf('>p1\nMA\n'));
+dataDir = fullfile(root, [keggVersionForTest() '_eukaryotes']); writeText([dataDir '.hmm'], 'x');
+writeText(fullfile(shadow, 'findRAVENroot.m'), ...
+    sprintf('function [r,p]=findRAVENroot()\nr=''%s'';\np=pwd;\nend\n', root));
+addpath(shadow, '-begin'); rehash;
+testCase.addTeardown(@() rmdir(root, 's'));
+testCase.addTeardown(@() rmpath(shadow));
+end
+
+function ending = stubEnding()
+ending = '';
+if ismac
+    ending = '.mac';
+end
+end
+
+function writeText(file, text)
+fid = fopen(file, 'w'); fwrite(fid, text); fclose(fid);
+end
+
+function version = keggVersionForTest()
+version = strtok(fileread(fullfile(findRAVENroot(), 'src', 'reconstruction', 'kegg', 'KEGG_VERSION.md')));
+end
+
+function globalModel = keggGlobalModel(kos)
+% Global KEGG model with one reaction per element of kos, which lists its KOs.
+% Every reaction has one human gene.
+n = numel(kos);
+m.id = 'KEGG'; m.name = 'KEGG'; m.mets = {'C1'; 'C2'}; m.metNames = {'a'; 'b'};
+m.comps = {'s'}; m.compNames = {'System'}; m.metComps = [1; 1];
+m.rxns = compose('R%d', (1:n)'); m.rxnNames = m.rxns;
+m.S = sparse(repmat([-1; 1], 1, n)); m.lb = zeros(n, 1); m.ub = 1000*ones(n, 1);
+m.rev = zeros(n, 1); m.c = zeros(n, 1); m.b = [0; 0];
+m.genes = compose('hsa:%d', (101:100+n)'); m.rxnGeneMat = speye(n);
+m.rxnMiriams = cell(n, 1);
+for i = 1:n
+    m.rxnMiriams{i}.name = repmat({'kegg.orthology'}, numel(kos{i}), 1);
+    m.rxnMiriams{i}.value = reshape(kos{i}, [], 1);
+end
+globalModel.model = m;
+globalModel.KOModel = struct('id', 'KOModel', 'rxns', {unique(reshape([kos{:}], [], 1))});
+end
+
+function model = formulaModel(names, S, formulas)
+    % One-compartment model with the given metabolites, reactions and formulas.
+    n = size(S, 2);
+    model = struct();
+    model.mets = compose('m%d', (1:numel(names))'); model.metNames = names;
+    model.metComps = ones(numel(names), 1); model.comps = {'c'}; model.compNames = {'cytosol'};
+    model.metFormulas = formulas; model.S = sparse(S);
+    model.rxns = compose('R%d', (1:n)'); model.rxnNames = model.rxns;
+    model.lb = zeros(n, 1); model.ub = 1000*ones(n, 1); model.rev = zeros(n, 1); model.c = zeros(n, 1);
+    model.b = zeros(numel(names), 1);
 end

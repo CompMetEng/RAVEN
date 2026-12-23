@@ -126,16 +126,13 @@ if iscell(objects)
             indexes{i}=find(strcmp(objects(i),searchIn));
         end
     else
-        % Build a hash map once (O(m)) for O(1) per-object lookup instead of
-        % O(m) strcmp per object.
-        searchMap = containers.Map(searchIn, 1:numel(searchIn));
-        for i=1:numel(objects)
-            if isKey(searchMap, objects{i})
-                indexes(i) = searchMap(objects{i});
-            else
-                error(['Could not find object ''' objects{i} ''' in the model']);
-            end
+        % For an id that occurs more than once, ismember returns the first
+        % position in the reversed list, which is the last one in the model.
+        [found, position]=ismember(objects(:),flip(searchIn(:)));
+        if ~all(found)
+            error(['Could not find object ''' objects{find(~found,1)} ''' in the model']);
         end
+        indexes=numel(searchIn)+1-position;
     end
 else
     %Now it's either a logical mask or an array with indexes. We want indexes.

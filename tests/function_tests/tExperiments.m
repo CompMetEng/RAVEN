@@ -312,6 +312,83 @@ classdef tExperiments < RavenTestCase
             testCase.verifyEqual(sims(1).growth, tExperiments.enzymeCap, 'AbsTol', 1e-6);
         end
 
+        %% datasetMetrics
+
+        function datasetMetricsGrowthR2AndFoldError(testCase)
+            % Measured 0.4 0.2 0.1 0.3 against simulated 0.4 0.3 0.4 0.3: ratios 1, 1.5, 4, 1
+            fd = tExperiments.simpleFluxData({'a';'b';'c';'d'}, [0.4;0.2;0.1;0.3], ...
+                zeros(4,1), {'EX_glc'});
+            sims = tExperiments.simsWith([0.4;0.3;0.4;0.3], zeros(4,1));
+            m = datasetMetrics(fd, sims, false);
+            testCase.verifyEqual(m.growth.n, 4);
+            testCase.verifyEqual(m.growth.R2, -1, 'AbsTol', 1e-12);
+            testCase.verifyEqual(m.growth.meanRelativeError, 0.875, 'AbsTol', 1e-12);
+            testCase.verifyEqual(m.growth.medianFoldError, sqrt(1.5), 'AbsTol', 1e-12);
+            testCase.verifyEqual(m.growth.meanFoldError, 6^(1/4), 'AbsTol', 1e-12);
+            testCase.verifyEqual(m.growth.withinTwoFold, 0.75);
+            testCase.verifyEqual(m.growth.unpredicted, 0);
+            testCase.verifyEqual(m.growth.ids, {'a';'b';'c';'d'});
+            testCase.verifyEqual(m.fluxes.n, 0);
+            testCase.verifyTrue(isnan(m.fluxes.R2));
+        end
+
+        function datasetMetricsPerfectPredictionHasR2One(testCase)
+            fd = tExperiments.simpleFluxData({'a';'b'}, [0.2;0.4], [-5;-10], {'EX_glc'});
+            sims = tExperiments.simsWith([0.2;0.4], [-5;-10]);
+            m = datasetMetrics(fd, sims, true);
+            testCase.verifyEqual(m.growth.R2, 1);
+            testCase.verifyEqual(m.fluxes.R2, 1);
+            testCase.verifyEqual(m.fluxes.medianFoldError, 1);
+            testCase.verifyEqual(m.fluxes.withinTwoFold, 1);
+        end
+
+        function datasetMetricsCountsZeroAndOppositeFluxesAsUnpredicted(testCase)
+            % Measured -10 -5 -2 -8; simulated -10 -5 0 8: the last two have no ratio
+            fd = tExperiments.simpleFluxData({'a';'b';'c';'d'}, [0.1;0.1;0.1;0.1], ...
+                [-10;-5;-2;-8], {'EX_glc'});
+            sims = tExperiments.simsWith([0.1;0.1;0.1;0.1], [-10;-5;0;8]);
+            m = datasetMetrics(fd, sims, true);
+            testCase.verifyEqual(m.fluxes.n, 4);
+            testCase.verifyEqual(m.fluxes.unpredicted, 2);
+            testCase.verifyEqual(m.fluxes.medianFoldError, 1);
+            testCase.verifyEqual(m.fluxes.ids{3}, 'EX_glc c');
+        end
+
+        function datasetMetricsLeavesOutWeightZeroAndCountsUnsolvedConditions(testCase)
+            fd = tExperiments.simpleFluxData({'a';'b';'c'}, [0.2;0.4;0.3], zeros(3,1), {'EX_glc'});
+            fd.weight = [1; 0; 1];
+            sims = tExperiments.simsWith([0.2;0.4;NaN], zeros(3,1));
+            sims(3).feasible = false;
+            m = datasetMetrics(fd, sims, false);
+            testCase.verifyEqual(m.growth.ids, {'a'});
+            testCase.verifyEqual(m.nInfeasible, 1);
+        end
+
+        function datasetMetricsCarbonWeightsApplyToFluxesOnly(testCase)
+            fd = tExperiments.simpleFluxData({'a';'b'}, [0.2;0.4], [-5;-10], {'EX_glc'});
+            sims = tExperiments.simsWith([0.2;0.4], [-6;-10]);
+            w = containers.Map({'EX_glc'}, 6);
+            m = datasetMetrics(fd, sims, true, 'carbonWeights', w);
+            testCase.verifyEqual(m.fluxes.measured, [-30; -60]);
+            testCase.verifyEqual(m.fluxes.simulated, [-36; -60]);
+            testCase.verifyEqual(m.growth.measured, [0.2; 0.4]);
+        end
+
+        function datasetMetricsWrongSimCount(testCase)
+            fd = tExperiments.simpleFluxData({'a';'b'}, [0.2;0.4], [-5;-10], {'EX_glc'});
+            testCase.verifyError(@() datasetMetrics(fd, tExperiments.simsWith(0.2, -5), true), ...
+                'datasetMetrics:wrongSimCount');
+        end
+
+        function experimentDistanceReportsTheMetricsOfEachDataSet(testCase)
+            fd = tExperiments.simpleFluxData({'a';'b'}, [0.2;0.4], [-5;-10], {'EX_glc'});
+            sims = tExperiments.simsWith([0.2;0.4], [-5;-10]);
+            experimentData = struct('fluxData', fd, 'maxGrowth', [], 'zeroFlux', {{}});
+            [~, ~, metrics] = experimentDistance(experimentData, sims, [], containers.Map());
+            testCase.verifyEqual(metrics.fluxData.growth.R2, 1);
+            testCase.verifyFalse(isfield(metrics, 'maxGrowth'));
+        end
+
         %% datasetRmse
 
         function datasetRmseOnlyTheByproductDeviates(testCase)
@@ -607,6 +684,78 @@ classdef tExperiments < RavenTestCase
             testCase.verifyEqual(m2.lb(strcmp(m.rxns, 'EX_glc')), -8);
         end
 
+
+        function loadFluxDataRefusesDecimalComma(testCase)
+            f = tExperiments.writeRows(testCase, {
+                {'condition','Ptot','grRate','glc (EX_glc)'}, {'c1','0.5','0,41','-10.0'}});
+            testCase.verifyError(@() loadFluxData(f), 'RAVEN:badInput');
+        end
+
+        function loadFluxDataRefusesMissingWeight(testCase)
+            f = tExperiments.writeRows(testCase, {
+                {'condition','Ptot','grRate','glc (EX_glc)','weight'}, ...
+                {'c1','0.5','0.4','-10.0','1'}, {'c2','0.5','0.4','-10.0',''}});
+            testCase.verifyError(@() loadFluxData(f), 'RAVEN:badInput');
+        end
+
+        function experimentDistanceKeepsADatasetWithAnUnmeasuredGrowthRate(testCase)
+            % The first condition has a growth error of 0.1, the second no measured growth.
+            fd = tExperiments.simpleFluxData({'a';'b'}, [0.4;NaN], [-10;-5], {'EX_glc'});
+            sims = tExperiments.simsWith([0.5;0.2], [-10;-5]);
+            ed = struct('fluxData', fd, 'maxGrowth', [], 'zeroFlux', {{}});
+            [rmse, detail] = experimentDistance(ed, sims, [], containers.Map());
+            expected = [sqrt(mean([0.1*tExperiments.biomassCarbon 0].^2)); 0];
+            testCase.verifyEqual(detail.fluxData, expected, 'AbsTol', 1e-9);
+            testCase.verifyEqual(rmse, mean(expected), 'AbsTol', 1e-9);
+        end
+
+        function unconstrainedFluxesAreNotCompared(testCase)
+            fd = tExperiments.simpleFluxData({'a';'b'}, [0.4;0.2], [-1000;-5], {'EX_glc'});
+            sims = tExperiments.simsWith([0.4;0.2], [-12;-5]);
+            testCase.verifyEqual(datasetRmse(fd, sims, true, containers.Map()), 0, 'AbsTol', 1e-9);
+            m = datasetMetrics(fd, sims, true);
+            testCase.verifyEqual(m.fluxes.ids, {'EX_glc b'});
+        end
+
+        function datasetRmseIgnoresSolverNoiseInZeroFluxReactions(testCase)
+            fd = tExperiments.simpleFluxData({'a'}, 0.4, -10, {'EX_glc'});
+            sims = tExperiments.simsWith(0.5, -10);
+            expected = datasetRmse(fd, sims, true, containers.Map());
+            sims.blockRxnIDs = {'Z1';'Z2';'Z3'};
+            sims.blockFluxes = [1e-12; -1e-12; 1e-13];
+            testCase.verifyEqual(datasetRmse(fd, sims, true, containers.Map()), expected, 'AbsTol', 1e-9);
+        end
+
+        function simulateConditionsFindsGrowthAfterAHookRemovesReactions(testCase)
+            model = tExperiments.toyModel();
+            fd = tExperiments.fluxDataToy(20);
+            fd.exchMets = [fd.exchMets, {'oxygen'}];
+            fd.exchRxnIDs = [fd.exchRxnIDs, {'EX_o2'}];
+            fd.exchFluxes = [fd.exchFluxes, [NaN; 0]];
+            sims = simulateConditions(model, fd, true, {}, 'biomass', ...
+                'makeAnaerobic', @(m) removeReactions(m, {'TR_glc'}));
+            testCase.verifyEqual(sims(2).growth, 20, 'AbsTol', 1e-6);
+        end
+
+        function simulateConditionsWarnsWhenTheOxygenColumnHasAnotherName(testCase)
+            model = tExperiments.toyModel();
+            fd = tExperiments.fluxDataToy(20);
+            fd.exchMets = [fd.exchMets, {'O2'}];
+            fd.exchRxnIDs = [fd.exchRxnIDs, {'EX_o2'}];
+            fd.exchFluxes = [fd.exchFluxes, [0; 0]];
+            anaerobic = @(m) tExperiments.capReaction(m, 'R', 10);
+            testCase.verifyWarning(@() simulateConditions(model, fd, true, {}, 'biomass', ...
+                'makeAnaerobic', anaerobic), 'simulateConditions:oxygenName');
+        end
+
+        function applyFluxDataConstraintsKeepsUnmeasuredGrowth(testCase)
+            m = tExperiments.simpleModel();
+            fd = tExperiments.simpleFluxData({'c1'}, NaN, -5, {'EX_glc'});
+            for mode = {'max', 'min'}
+                m2 = applyFluxDataConstraints(m, fd, 'biomass', 'maxMinGrowth', mode{1});
+                testCase.verifyEqual(tExperiments.bounds(m2, 'biomass'), tExperiments.bounds(m, 'biomass'));
+            end
+        end
     end
 
     methods (Static, Access = private)
@@ -788,6 +937,19 @@ classdef tExperiments < RavenTestCase
             m.b = zeros(4, 1);
             m.genes = {}; m.grRules = repmat({''}, 4, 1);
             m.rxnGeneMat = sparse(4, 0);
+        end
+
+        function sims = simsWith(growth, glcFlux)
+            % Simulation results of feasible conditions with the given growth rates and glucose
+            % fluxes (NaN growth for a condition that is set to infeasible by the test).
+            n = numel(growth);
+            sims = repmat(struct('feasible', true, 'skipped', false, 'growth', 0, ...
+                'exchRxnIDs', {{'EX_glc'}}, 'exchFluxes', 0, 'blockRxnIDs', {{}}, ...
+                'blockFluxes', zeros(0,1)), n, 1);
+            for i = 1:n
+                sims(i).growth = growth(i);
+                sims(i).exchFluxes = glcFlux(i);
+            end
         end
 
         function fd = simpleFluxData(conds, grRate, fluxes, rxnIds)

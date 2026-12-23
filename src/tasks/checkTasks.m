@@ -126,7 +126,9 @@ parfor (i=1:nTasks, nW)
         %Check that all metabolites are either real metabolites or
         %ALLMETS/ALLMETSIN
         if ~all(I|K|L)
-            fprintf(['ERROR: Could not find all inputs in "[' taskStructure(i).id '] ' taskStructure(i).description '"\n']);
+            if printOutput==true
+                fprintf('%s\n',['ERROR: Could not find all inputs in "[' taskStructure(i).id '] ' taskStructure(i).description '"']);
+            end
             ok(i)=false;
             continue;
         end
@@ -186,7 +188,9 @@ parfor (i=1:nTasks, nW)
         %Check that all metabolites are either real metabolites or
         %ALLMETS/ALLMETSIN
         if ~all(I|K|L)
-            fprintf(['ERROR: Could not find all outputs in "[' taskStructure(i).id '] ' taskStructure(i).description '"\n']);
+            if printOutput==true
+                fprintf('%s\n',['ERROR: Could not find all outputs in "[' taskStructure(i).id '] ' taskStructure(i).description '"']);
+            end
             ok(i)=false;
             continue;
         end
@@ -260,11 +264,17 @@ parfor (i=1:nTasks, nW)
     end
     %Add changed bounds
     if ~isempty(taskStructure(i).changed)
-        %NaN bounds mean "leave unchanged"
-        lbSet=~isnan(taskStructure(i).LBrxn);
-        ubSet=~isnan(taskStructure(i).UBrxn);
-        tModel=setParam(tModel,'lb',taskStructure(i).changed(lbSet),taskStructure(i).LBrxn(lbSet));
-        tModel=setParam(tModel,'ub',taskStructure(i).changed(ubSet),taskStructure(i).UBrxn(ubSet));
+        [inModel, J]=ismember(taskStructure(i).changed(:),tModel.rxns);
+        if ~all(inModel)
+            EM=ravenList(['Reactions with changed bounds in "[' taskStructure(i).id '] ' taskStructure(i).description '" are not in the model and are ignored:'],taskStructure(i).changed(~inModel));
+            warning('RAVEN:warning', '%s', EM);
+        end
+        %NaN bounds mean "leave unchanged". Both bounds are written before any
+        %check, since a lower bound can be above the old upper bound
+        lbSet=inModel & ~isnan(taskStructure(i).LBrxn(:));
+        ubSet=inModel & ~isnan(taskStructure(i).UBrxn(:));
+        tModel.lb(J(lbSet))=taskStructure(i).LBrxn(lbSet);
+        tModel.ub(J(ubSet))=taskStructure(i).UBrxn(ubSet);
     end
     
     %Solve and print
@@ -276,7 +286,7 @@ parfor (i=1:nTasks, nW)
         if ~taskStructure(i).shouldFail
             ok(i)=true;
             if printOnlyFailed==false && printOutput==true
-                fprintf(['PASS: [' taskStructure(i).id '] ' taskStructure(i).description '\n']);
+                fprintf('%s\n',['PASS: [' taskStructure(i).id '] ' taskStructure(i).description]);
             end
             %Calculate the essential reactions
             if getEssential==true
@@ -293,19 +303,19 @@ parfor (i=1:nTasks, nW)
         else
             ok(i)=false;
             if printOutput==true
-                fprintf(['PASS (should fail): [' taskStructure(i).id '] ' taskStructure(i).description '\n']);
+                fprintf('%s\n',['PASS (should fail): [' taskStructure(i).id '] ' taskStructure(i).description]);
             end
         end
     else
         if ~taskStructure(i).shouldFail
             ok(i)=false;
             if printOutput==true
-                fprintf(['FAIL: [' taskStructure(i).id '] ' taskStructure(i).description '\n']);
+                fprintf('%s\n',['FAIL: [' taskStructure(i).id '] ' taskStructure(i).description]);
             end
         else
             ok(i)=true;
             if printOnlyFailed==false && printOutput==true
-                fprintf(['FAIL (should fail): [' taskStructure(i).id '] ' taskStructure(i).description '\n']);
+                fprintf('%s\n',['FAIL (should fail): [' taskStructure(i).id '] ' taskStructure(i).description]);
             end
         end
     end

@@ -1,4 +1,4 @@
-function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed, fixedWidthTol)
+function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed, fixedWidthTol, runParallel)
 % sampleCHRR  Coordinate Hit-and-Run with Rounding flux sampling.
 %
 % Draws nSamples flux vectors approximately uniformly from the flux polytope
@@ -28,6 +28,8 @@ function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed
 %     stoichiometrically fixed and added to the equality system at the middle
 %     of its range, which keeps the reduced polytope full-dimensional
 %     (default 1e-7).
+% runParallel : logical
+%     run the flux variability analysis in parallel (default true).
 %
 % Returns
 % -------
@@ -47,6 +49,7 @@ if nargin < 3 || isempty(thinning);      thinning = 100;      end
 if nargin < 4 || isempty(nBurnin);       nBurnin = 1000;      end
 if nargin < 5;                           seed = [];           end
 if nargin < 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-7; end
+if nargin < 7 || isempty(runParallel);   runParallel = true;  end
 if ~isempty(seed)
     rng(seed);
 end
@@ -60,7 +63,7 @@ ub = model.ub(:);
 % A reaction with ~zero flux range is determined by stoichiometry; keeping it as
 % a box constraint would make the reduced polytope lower-dimensional and the MVE
 % solve singular. Fix it at its (unique) value instead.
-[minF, maxF] = getAllowedBounds(model);
+[minF, maxF] = getAllowedBounds(model, [], runParallel);
 minF = minF(:); maxF = maxF(:);
 width = maxF - minF;
 fixed = width < fixedWidthTol;

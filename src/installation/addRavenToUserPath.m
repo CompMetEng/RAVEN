@@ -9,36 +9,38 @@ function addRavenToUserPath(varargin)
 %
 % Name-Value Arguments
 % --------------------
-%   overwrite       logical, true if startup.m in the userpath is
-%                   overwritten and false if the RAVEN paths are appended
-%                   (default true)
+%   overwrite       logical, true to replace the whole startup.m in the
+%                   userpath. With false, the other lines of an existing
+%                   startup.m are kept, and only the RAVEN paths of an
+%                   earlier call are replaced (default false)
 
-p=parseRAVENargs(varargin, {'overwrite',true});
+p=parseRAVENargs(varargin, {'overwrite',false});
 overwrite=p.overwrite;
 
 % Get current RAVEN directory
 ravenDir=findRAVENroot();
 
-% Lists all subdirectories
-subpath=regexp(genpath(ravenDir),pathsep,'split');
-% Remove .git and doc folders
-pathsToKeep=cellfun(@(x) isempty(strfind(x,'.git')),subpath) & cellfun(@(x) isempty(strfind(x,'doc')),subpath);
-% Only keep useful paths
-subpath = subpath(pathsToKeep);
-subpath = subpath(1:end-1); % Remove last entry, is empty field
+% All subdirectories, except .git and doc folders inside the RAVEN folder
+subpath=strsplit(genpath(ravenDir),pathsep);
+subpath=subpath(~cellfun(@isempty,subpath));
+relativePath=cellfun(@(x) x(numel(ravenDir)+1:end),subpath,'UniformOutput',false);
+subpath=subpath(~contains(relativePath,{'.git','doc'}));
 
 % Write startup.m file
-if overwrite
-    fid=fopen(fullfile(userpath,'startup.m'),'w');
-    fprintf(fid,'%sn','%%% RAVEN path');
-else
-    fid=fopen(fullfile(userpath,'startup.m'),'a');
-    fprintf(fid,'n%sn','%%% RAVEN path');
+if isempty(userpath)
+    error('RAVEN:badInput','MATLAB has no userpath folder. Set one with userpath(folder).');
 end
-fprintf(fid,'%sn',strcat('addpath(''',subpath{1},''',...'));
-for i=2(length(subpath)-1)
-    fprintf(fid,'t%sn',strcat('''',subpath{i},''',...'));
+startupFile=fullfile(userpath,'startup.m');
+otherLines='';
+if ~overwrite && isfile(startupFile)
+    otherLines=regexprep(fileread(startupFile),'\r?\n% RAVEN path\r?\naddpath\(.*?\);\r?\n','');
 end
-fprintf(fid,'t%s',strcat('''',subpath{length(subpath)},''');'));
+fid=fopen(startupFile,'w');
+if fid==-1
+    error('RAVEN:badInput','Cannot write to %s.',startupFile);
+end
+%One folder per line, with any quote in a folder name doubled
+folders=strcat({''''},strrep(subpath,'''',''''''),{''''});
+fprintf(fid,'%s\n%% RAVEN path\naddpath(%s);\n',otherLines,strjoin(folders,[', ...' newline]));
 fclose(fid);
 end

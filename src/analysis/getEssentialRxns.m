@@ -58,7 +58,10 @@ while 1
     else
         sol=solveLP(setParam(model,'obj',rxnsToCheck,1));
     end
-    rxnsToCheck=intersect(rxnsToCheck,model.rxns(abs(sol.x)>10^-8));
+    %Without a solution there is nothing to conclude about the reactions
+    if ~isempty(sol.x)
+        rxnsToCheck=intersect(rxnsToCheck,model.rxns(abs(sol.x)>10^-8));
+    end
     if numel(rxnsToCheck)>=nToCheck
         if minimize==true
             minimize=false;

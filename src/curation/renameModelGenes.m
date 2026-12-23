@@ -14,7 +14,7 @@ function model = renameModelGenes(model, geneTable, fromCol, toCol)
 %     Gene-mapping table, either
 %       (a) a MATLAB table variable, or
 %       (b) the path to a tab-delimited .tsv file, which is read with
-%           readtable.
+%           every column as text.
 % fromCol : char
 %     Name of the column in geneTable whose values match the identifiers
 %     in model.genes (for example 'locus_tag').
@@ -47,6 +47,8 @@ function model = renameModelGenes(model, geneTable, fromCol, toCol)
 % * If a fromCol value occurs in several rows, the first row with a
 %   non-empty toCol value is used. Values are trimmed of surrounding
 %   whitespace.
+% * Genes that get the same new identifier are merged into one gene, which
+%   keeps the annotation of the first, and a warning lists them.
 % * An identifier is replaced only where it is delimited by whitespace,
 %   parentheses or the start or end of the rule, so 'gene1' is not
 %   replaced inside 'gene10'.
@@ -85,11 +87,11 @@ function model = renameModelGenes(model, geneTable, fromCol, toCol)
             error('renameModelGenes:fileNotFound', ...
                   'Table file not found: %s', tableFile);
         end
-        geneTable = readtable(tableFile, 'Delimiter', '\t', 'FileType', 'text', ...
-                              'TextType', 'char');
+        geneTable = readGeneTable(tableFile);
         fprintf('Loaded gene table from file: %s  (%d rows)\n', ...
                 tableFile, height(geneTable));
     end
+    geneTable = readGeneTable(geneTable);
 
     % Validate column names
     if ~ismember(fromCol, geneTable.Properties.VariableNames)
@@ -110,10 +112,6 @@ function model = renameModelGenes(model, geneTable, fromCol, toCol)
 
     fromVals = geneTable.(fromCol);
     toVals   = geneTable.(toCol);
-
-    % Convert to char cell if needed
-    if ~iscell(fromVals), fromVals = cellstr(fromVals); end
-    if ~iscell(toVals),   toVals   = cellstr(toVals);   end
 
     % Build map (first occurrence wins for duplicates). Only genes with a
     % non-empty toCol value are mapped; the rest are left unchanged.
@@ -157,31 +155,36 @@ function model = renameModelGenes(model, geneTable, fromCol, toCol)
             numel(notFound), fromCol, strjoin(unique(notFound), ', '));
     end
 
-    % Rename genes inside grRules Sort keys longest-first to avoid partial substitutions
-    % (e.g. replace 'gene10' before 'gene1').
-    allKeys    = keys(nameMap);
-    allVals    = values(nameMap);
-    [~, order] = sort(cellfun(@numel, allKeys), 'descend');
-    allKeys    = allKeys(order);
-    allVals    = allVals(order);
-    
-    nRxns = numel(model.grRules);
-    for i = 1:nRxns
-        rule = model.grRules{i};
-        if isempty(rule)
+    % Genes that get the same identifier become one gene
+    [~, firstGene, geneGroup] = unique(model.genes, 'stable');
+    isMerged = numel(firstGene) < nGenes;
+    if isMerged
+        mergedIds = model.genes(firstGene(accumarray(geneGroup(:), 1) > 1));
+        warning('renameModelGenes:mergedGenes', ...
+            'Several genes have the same new identifier and are merged: %s', strjoin(mergedIds, ', '));
+        model = permuteModel(model, firstGene, 'genes');
+    end
+
+    % Rename genes inside grRules. Each word of a rule is looked up once, so a
+    % new identifier that equals another old one is not renamed again
+    [uniqueRules, ~, ruleIndex] = unique(model.grRules);
+    canSimplify = ~ismember((1:numel(uniqueRules))', ruleIndex(indexes2check));
+    for i = 1:numel(uniqueRules)
+        [words, between] = regexp(uniqueRules{i}, '[^\s()]+', 'match', 'split');
+        if isempty(words)
             continue
         end
-        for j = 1:numel(allKeys)
-            oldG = allKeys{j};
-            newG = allVals{j};
-            % Use word-boundary replacement: only match oldG when surrounded
-            % by non-word characters (spaces, parentheses, start/end of string)
-            % to avoid replacing 'gene1' inside 'gene10'.
-            rule = regexprep(rule, ['(?<![^\s()])' regexptranslate('escape', oldG) ...
-                                    '(?![^\s()])'], newG);
+        toRename = isKey(nameMap, words);
+        if any(toRename)
+            words(toRename) = values(nameMap, words(toRename));
         end
-        model.grRules{i} = rule;
+        parts = [between; [words, {''}]];
+        uniqueRules{i} = [parts{:}];
+        if isMerged && canSimplify(i)
+            uniqueRules{i} = dropRepeatedGenes(uniqueRules{i});
+        end
     end
+    model.grRules = uniqueRules(ruleIndex);
 
     % Rebuild rxnGeneMat to match the updated gene list
     fprintf('Rebuilding rxnGeneMat ...\n');
@@ -193,6 +196,17 @@ end
 
 %--------------------------------------------------------------------------
 %  Helper functions
+
+function rule = dropRepeatedGenes(rule)
+% Remove repeated genes in a complex and repeated complexes from a rule in
+% disjunctive normal form.
+    geneSets = cellfun(@(x) unique(x, 'stable'), grRuleToDNF(rule), 'UniformOutput', false);
+    [~, keep] = unique(cellfun(@(x) strjoin(sort(x), ' '), geneSets, 'UniformOutput', false), 'stable');
+    geneSets = cellfun(@(x) strjoin(x, ' and '), geneSets(keep), 'UniformOutput', false);
+    if ~isempty(geneSets)
+        rule = ['(' strjoin(geneSets, ') or (') ')'];
+    end
+end
 
 function grRules = removeUnnecessaryParentheses(grRules)
 % Remove unnecessary outer parentheses from grRules.

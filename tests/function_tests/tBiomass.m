@@ -13,6 +13,91 @@ classdef tBiomass < RavenTestCase
             testCase.verifyTrue(isfield(fractions, 'total'));
         end
 
+        function getBiomassFractionsCountsRGroupsAsZeroMassByDefault(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            erg = 28*12.01 + 44*1.008 + 15.999;
+            head = 10*12.01 + 18*1.008 + 14.007 + 8*15.999 + 30.974;
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, (0.05*erg + 0.02*head)/1000, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsUsesMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', {760});
+            erg = 28*12.01 + 44*1.008 + 15.999;
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, (0.05*erg + 0.02*760)/1000, 'AbsTol', 1e-12);
+            % A cell array of structs is the same
+            cfg.metabolite_mass = {struct('id', 'pc_c', 'mass', 760)};
+            f2 = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f2.lipid, f.lipid, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsKeepsTheStrategyOffsetOfMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.components{1}.mass_strategy = 'mw_minus_water';
+            cfg.metabolite_mass = struct('id', {'pc_c', 'erg_c'}, 'mass', {760, 400});
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, ...
+                (0.05*(400 - 18.015) + 0.02*(760 - 18.015))/1000, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsConvertsMillimolesAmongGrams(testCase)
+            % pc_c is in g/gDW. erg_c is in mmol/gDW because it has a molar mass.
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.components{1}.mass_strategy = 'grams';
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, 0.07, 'AbsTol', 1e-12);
+            cfg.metabolite_mass = struct('id', {'erg_c'}, 'mass', {400});
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, 0.02 + 0.05*0.4, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsLeavesOutTheBalancingProton(testCase)
+            % The protons that balance the charge add no mass, so the fraction
+            % follows the monomers and a target is reached exactly.
+            [m, cfg] = tBiomass.lipidToyModel();
+            m.metFormulas = {'C10H12N5O7P';'C9H12N3O8P';'';'H'};
+            m.metCharges = [-2;-2;0;1];
+            cfg.components{1}.mass_strategy = 'mw_minus_water';
+            before = getBiomassFractions(m, cfg);
+            m.S(4) = -0.14;
+            after = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(after.lipid, before.lipid, 'AbsTol', 1e-12);
+            m.S(4) = 0;
+            scaled = scaleBiomassFraction(m, cfg, 'lipid', 0.05);
+            testCase.verifyLessThan(scaled.S(4), 0);
+            fractions = getBiomassFractions(scaled, cfg);
+            testCase.verifyEqual(fractions.lipid, 0.05, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsGivesAMassForAnEmptyFormula(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            m.metFormulas{1} = '';
+            testCase.verifyError(@() getBiomassFractions(m, cfg), ...
+                'getBiomassFractions:emptyFormula');
+            cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', {760});
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyGreaterThan(f.lipid, 0);
+        end
+
+        function getBiomassFractionsRefusesInvalidMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            for bad = {0, -1, NaN, Inf}
+                cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', bad);
+                testCase.verifyError(@() getBiomassFractions(m, cfg), ...
+                    'getBiomassFractions:invalidMetaboliteMass');
+            end
+        end
+
+        function scaleBiomassFractionUsesMetaboliteMass(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            cfg.metabolite_mass = struct('id', {'pc_c'}, 'mass', {760});
+            out = scaleBiomassFraction(m, cfg, 'lipid', 0.2);
+            f = getBiomassFractions(out, cfg);
+            testCase.verifyEqual(f.lipid, 0.2, 'AbsTol', 1e-9);
+        end
+
         function setGAMReturnsModel(testCase)
             biomassRxn = testCase.model.rxns{find(testCase.model.c == 1, 1)};
             evalc(['m2 = setGAM(testCase.model, 50, biomassRxn, ' ...
@@ -74,6 +159,48 @@ classdef tBiomass < RavenTestCase
             % x_c: -0.5 * charge -2 = +1, so H+ must come in at -1
             testCase.verifyEqual(full(out.S(strcmp(out.mets,'x_c'), 1)), -0.5, 'AbsTol', 1e-9);
             testCase.verifyEqual(full(out.S(strcmp(out.mets,'h_c'), 1)), -1, 'AbsTol', 1e-9);
+        end
+
+        function scaleBiomassPseudoreactionUsesTheMetaboliteName(testCase)
+            % A component name with an underscore and a product name with a space
+            [m, cfg] = tBiomass.protonToyModel();
+            m.metNames{3} = 'big protein';
+            cfg.components{1}.name = 'big_protein';
+            cfg.components{1}.metabolite_name = 'big protein';
+            out = scaleBiomassPseudoreaction(m, cfg, 'big_protein', 0.5);
+            testCase.verifyEqual(full(out.S(strcmp(out.mets,'prot_c'), 1)), 1);
+            testCase.verifyEqual(full(out.S(strcmp(out.mets,'x_c'), 1)), -0.5, 'AbsTol', 1e-9);
+        end
+
+        function scaleBiomassPseudoreactionScalesLinkedPseudoreactions(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            out = scaleBiomassPseudoreaction(m, cfg, 'backbone', 3);
+            % Substrates times 3, products unchanged; y_c has charge -1, so
+            % H+ becomes -6 in the linked pseudoreaction to keep it neutral.
+            testCase.verifyEqual(full(out.S(:,1)), [-3; 0; 1; 0; 0], 'AbsTol', 1e-9);
+            testCase.verifyEqual(full(out.S(:,2)), [0; -6; 0; -6; 1], 'AbsTol', 1e-9);
+            testCase.verifyEqual(full(sum(out.S .* out.metCharges)), [0 0], 'AbsTol', 1e-9);
+        end
+
+        function getBiomassFractionsIgnoresLinkedPseudoreactions(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.backbone, 1);
+            testCase.verifyEqual(f.total, 1);
+        end
+
+        function scaleBiomassPseudoreactionLinkedAcceptsAStructArray(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            cfg.components{1}.scale_with = [cfg.components{1}.scale_with{:}];
+            out = scaleBiomassPseudoreaction(m, cfg, 'backbone', 3);
+            testCase.verifyEqual(full(out.S(2,2)), -6, 'AbsTol', 1e-9);
+        end
+
+        function scaleBiomassPseudoreactionLinkedMissingPseudoreaction(testCase)
+            [m, cfg] = tBiomass.linkedToyModel();
+            cfg.components{1}.scale_with{1}.pseudoreaction_name = 'no such reaction';
+            testCase.verifyError(@() scaleBiomassPseudoreaction(m, cfg, 'backbone', 3), ...
+                'scaleBiomassPseudoreaction:missingPseudoreaction');
         end
 
         function scaleBiomassPseudoreactionRefusesMissingProton(testCase)
@@ -209,6 +336,61 @@ classdef tBiomass < RavenTestCase
             testCase.verifyNotEmpty(p);
         end
 
+
+        function getBiomassFractionsReadsDecimalCounts(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            m.metFormulas{2} = 'C4.8H7.7N1.4O1.5S0.9';
+            erg = 4.8*12.01 + 7.7*1.008 + 1.4*14.007 + 1.5*15.999 + 0.9*32.06;
+            head = 10*12.01 + 18*1.008 + 14.007 + 8*15.999 + 30.974;
+            f = getBiomassFractions(m, cfg);
+            testCase.verifyEqual(f.lipid, (0.05*erg + 0.02*head)/1000, 'AbsTol', 1e-12);
+        end
+
+        function getBiomassFractionsRefusesUnreadableFormula(testCase)
+            [m, cfg] = tBiomass.lipidToyModel();
+            for bad = {'(C6H10O5)4', 'C2Xx'}
+                m.metFormulas{2} = bad{1};
+                testCase.verifyError(@() getBiomassFractions(m, cfg), ...
+                    'getBiomassFractions:unknownElement');
+            end
+        end
+
+        function scaleBiomassPseudoreactionRefusesUnknownProduct(testCase)
+            % Scaling the product with the substrates would leave the composition as it is.
+            [m, cfg] = tBiomass.protonToyModel();
+            m.metNames{3} = 'Protein';
+            testCase.verifyError(@() scaleBiomassPseudoreaction(m, cfg, 'protein', 0.5), ...
+                'RAVEN:badInput');
+        end
+
+        function setGAMWarnsAboutCofactorsThatAreNotInTheReaction(testCase)
+            m = tBiomass.gamToyModel(30);
+            m.metNames{6} = 'Phosphate';
+            testCase.verifyWarning(@() setGAM(m, 45, 'BIO', tBiomass.gamCofactors()), ...
+                'setGAM:missingCofactor');
+            m.metNames{6} = 'phosphate';
+            testCase.verifyWarningFree(@() setGAM(m, 45, 'BIO', tBiomass.gamCofactors()));
+        end
+
+        function fitParametersPassesInfeasibleValues(testCase)
+            % Glucose uptake is half the ATP cost and at most 10, so the search from 10
+            % towards 19 passes values above 20.
+            [m, pos] = atpCostModel();
+            m.ub(1) = 10;
+            p = fitParameters(m, {'GROWTH'}, 1, {'EX_glc'}, 9.5, pos, 'initialGuess', 10);
+            testCase.verifyEqual(p, 19, 'AbsTol', 0.01);
+            testCase.verifyError(@() fitParameters(m, {'GROWTH'}, 1, {'EX_glc'}, 9.5, pos, ...
+                'initialGuess', 30), 'RAVEN:badInput');
+        end
+
+        function fitParametersUsesZeroAndMissingMeasurements(testCase)
+            % No ethanol is measured at growth 1 and its flux is unknown at growth 2.
+            [m, pos] = atpCostModel();
+            [p, score] = fitParameters(m, {'GROWTH'}, [1;2], {'EX_glc';'EX_etoh'}, ...
+                [2 0; 4 NaN], pos);
+            testCase.verifyEqual(p, 4, 'AbsTol', 0.01);
+            testCase.verifyEqual(score, 0, 'AbsTol', 1e-4);
+        end
     end
 
     methods (Static, Access = private)
@@ -260,6 +442,59 @@ classdef tBiomass < RavenTestCase
                 'pseudoreaction_name','DNA pseudoreaction','mass_strategy','grams')};
         end
 
+        function [m, cfg] = lipidToyModel()
+            % A lipid class with R groups in its formula (pc_c), ergosterol
+            % (erg_c) and a proton, in one pseudoreaction in mmol.
+            m = struct();
+            m.id        = 'toy';
+            m.rxns      = {'R1'};
+            m.rxnNames  = {'lipid pseudoreaction'};
+            m.mets      = {'pc_c';'erg_c';'lipid_c';'h_c'};
+            m.metNames  = {'phosphatidylcholine';'ergosterol';'lipid';'H+'};
+            m.metFormulas = {'C10H18NO8PR2';'C28H44O';'';''};
+            m.metComps  = ones(4,1);
+            m.metCharges= [0;0;0;1];
+            m.comps     = {'c'};
+            m.compNames = {'cytosol'};
+            m.S         = sparse([-0.02; -0.05; 1; 0]);
+            m.lb = 0; m.ub = 1000; m.rev = 0; m.c = 0; m.b = zeros(4,1);
+            m.grRules = {''}; m.genes = {}; m.rxnGeneMat = sparse(1,0);
+
+            cfg = struct();
+            cfg.biomass_rxn = 'R1';
+            cfg.proton_met  = 'h_c';
+            cfg.components  = {struct('name','lipid', ...
+                'pseudoreaction_name','lipid pseudoreaction','mass_strategy','mw')};
+        end
+
+        function [m, cfg] = linkedToyModel()
+            % Component 'backbone' (R1: x_c -> lipid backbone, 1 g/gDW) with a linked
+            % pseudoreaction R2: 2 y_c + 2 h_c -> lipid chain. y_c has charge -1.
+            m = struct();
+            m.id        = 'toy';
+            m.rxns      = {'R1';'R2'};
+            m.rxnNames  = {'backbone pseudoreaction';'chain pseudoreaction'};
+            m.mets      = {'x_c';'y_c';'bb_c';'h_c';'ch_c'};
+            m.metNames  = {'x';'y';'lipid backbone';'H+';'lipid chain'};
+            m.metComps  = ones(5,1);
+            m.metCharges= [0;-1;0;1;0];
+            m.comps     = {'c'};
+            m.compNames = {'cytosol'};
+            m.S         = sparse([-1 0; 0 -2; 1 0; 0 -2; 0 1]);
+            m.lb = [0;0]; m.ub = [1000;1000]; m.rev = [0;0]; m.c = [1;0]; m.b = zeros(5,1);
+            m.grRules = {'';''}; m.genes = {}; m.rxnGeneMat = sparse(2,0);
+
+            cfg = struct();
+            cfg.biomass_rxn = 'R1';
+            cfg.proton_met  = 'h_c';
+            cfg.components  = {struct('name','backbone', ...
+                'pseudoreaction_name','backbone pseudoreaction', ...
+                'mass_strategy','grams', ...
+                'metabolite_name','lipid backbone', ...
+                'scale_with',{{struct('pseudoreaction_name','chain pseudoreaction', ...
+                                      'metabolite_name','lipid chain')}})};
+        end
+
         function [m, cfg] = protonToyModel()
             % One pseudoreaction: x_c -> protein, with h_c available to carry
             % the charge balance.
@@ -295,4 +530,20 @@ classdef tBiomass < RavenTestCase
                 'pseudoreaction_name','no_such_pseudoreaction','mass_strategy','mw')};
         end
     end
+end
+
+function [m, pos] = atpCostModel()
+% Growth costs ATP (the parameter at pos), glucose gives 2 ATP or 2 ethanol, and the
+% glucose uptake is minimised.
+m = struct();
+m.id = 'toy';
+m.rxns = {'EX_glc';'GLYC';'GROWTH';'FERM';'EX_etoh'}; m.rxnNames = m.rxns;
+m.mets = {'glc';'atp';'etoh'}; m.metNames = m.mets; m.metComps = [1;1;1];
+m.comps = {'c'}; m.compNames = {'cytosol'};
+m.S = sparse([1 -1 0 -1 0; 0 2 -10 0 0; 0 0 0 2 -1]);
+m.lb = zeros(5,1); m.ub = 1000*ones(5,1); m.rev = zeros(5,1);
+m.c = [-1;0;0;0;0]; m.b = zeros(3,1);
+m.genes = {}; m.grRules = repmat({''},5,1); m.rxnGeneMat = sparse(5,0);
+pos.position = {sub2ind(size(m.S), 2, 3)};
+pos.isNegative = {true};
 end

@@ -72,19 +72,20 @@ end
 Tex(I)=0;
 
 for i=1:nRxns
-    %Check how the flux has changed. The means are needed because to
-    %differentiate between a positive flux changing to a smaller flux and a
-    %negative flux changing to a more negative flux (which is a larger
-    %flux)
+    %A flux that changes direction is not a change in the same direction as
+    %the expression, whatever the direction of the expression change. The
+    %means are also needed to differentiate between a positive flux changing
+    %to a smaller flux and a negative flux changing to a more negative flux
+    %(which is a larger flux)
     I=mB(i)/mA(i);
     if I<0
         pM(i)=erf(abs(Zf(i)));
         pH(i)=(1-pM(i))*(2*tcdf(abs(Tex(i)),df)-1);
         pR(i)=0;
-    else
-        if mB(i)<0
-            Zf(i)=Zf(i)*-1;
-        end
+        continue
+    end
+    if mB(i)<0
+        Zf(i)=Zf(i)*-1;
     end
 
     I=Zf(i)/Tex(i);
@@ -106,21 +107,21 @@ if printResults==true
     %The top 10 hits in the first category
     [I, J]=sort(pR,'descend');
     fprintf('Reactions which change both in flux and expression in the same direction\nReaction\tProbability\n');
-    for i=1:10
+    for i=1:min(10,nRxns)
         fprintf([num2str(J(i)) '\t' num2str(I(i)) '\n']);
     end
 
     %The top 10 hits in the first category
     [I, J]=sort(pH,'descend');
     fprintf('\nReactions which change in expression but not in flux\nReaction\tProbability\n');
-    for i=1:10
+    for i=1:min(10,nRxns)
         fprintf([num2str(J(i)) '\t' num2str(I(i)) '\n']);
     end
 
     %The top 10 hits in the first category
     [I, J]=sort(pM,'descend');
     fprintf('\nReactions which change in flux but not in expression, or in opposed directions in flux and expression\nReaction\tProbability\n');
-    for i=1:10
+    for i=1:min(10,nRxns)
         fprintf([num2str(J(i)) '\t' num2str(I(i)) '\n']);
     end
 end

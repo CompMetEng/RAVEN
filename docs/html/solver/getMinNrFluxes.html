@@ -42,7 +42,8 @@
  toMinimize : cell or logical or double
      a cell array of reaction IDs, a logical vector with the same number
      of elements as reactions in the model, or a vector of indexes for the
-     reactions that should be minimised (default model.rxns).
+     reactions that should be minimised (default model.rxns). An empty cell
+     array or mask selects none.
  params : struct
      solver parameters passed to optimizeProb. With formulation
      'reversible', intTol (10^-9), TimeLimit (300) and Seed (26) are set
@@ -61,7 +62,7 @@
      - 'irrev' : convert the model to irreversible format and use one
        binary per irreversible reaction, so a reversible reaction that is
        minimised needs two binaries. The magnitude of the fluxes is
-       estimated with an LP first, which also provides a start solution.
+       estimated with an LP first.
      - 'reversible' : keep the model reversible and use one binary per
        reaction, with a larger constraint matrix. The formulation has
        fewer binaries but needs a solver that handles MILPs well. No LP
@@ -114,7 +115,7 @@
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>	checkSolution  Check if a solver result is feasible and optimal.</li><li><a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>	optimizeProb  Optimise an LP or MILP formulated in COBRA terms.</li><li><a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>	solveLP  Solve a linear programming problem.</li></ul>
+<li><a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>	checkSolution  Check if a solver result is feasible and optimal.</li><li><a href="getRavenSolver.html" class="code" title="function solver=getRavenSolver()">getRavenSolver</a>	getRavenSolver  The solver that RAVEN uses.</li><li><a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>	optimizeProb  Optimise an LP or MILP formulated in COBRA terms.</li><li><a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>	solveLP  Solve a linear programming problem.</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
 <li><a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>	solveLP  Solve a linear programming problem.</li></ul>
@@ -141,258 +142,258 @@ This function is called by:
 0014 <span class="comment">% toMinimize : cell or logical or double</span>
 0015 <span class="comment">%     a cell array of reaction IDs, a logical vector with the same number</span>
 0016 <span class="comment">%     of elements as reactions in the model, or a vector of indexes for the</span>
-0017 <span class="comment">%     reactions that should be minimised (default model.rxns).</span>
-0018 <span class="comment">% params : struct</span>
-0019 <span class="comment">%     solver parameters passed to optimizeProb. With formulation</span>
-0020 <span class="comment">%     'reversible', intTol (10^-9), TimeLimit (300) and Seed (26) are set</span>
-0021 <span class="comment">%     when absent (default empty struct).</span>
-0022 <span class="comment">% scores : double</span>
-0023 <span class="comment">%     vector of weights for the reactions. A reaction with a negative</span>
-0024 <span class="comment">%     score adds the negated score to the minimised objective when it</span>
-0025 <span class="comment">%     carries flux. Scores of 0 or above are not supported and are</span>
-0026 <span class="comment">%     changed to max(scores(scores&lt;0)), or to 0 if scores has no negative</span>
-0027 <span class="comment">%     entry at all. Must have the same dimension as toMinimize</span>
-0028 <span class="comment">%     (find(toMinimize) if it is a logical vector) (default -1 for all</span>
-0029 <span class="comment">%     reactions).</span>
-0030 <span class="comment">% formulation : char</span>
-0031 <span class="comment">%     which MILP formulation to build (default 'irrev'):</span>
-0032 <span class="comment">%</span>
-0033 <span class="comment">%     - 'irrev' : convert the model to irreversible format and use one</span>
-0034 <span class="comment">%       binary per irreversible reaction, so a reversible reaction that is</span>
-0035 <span class="comment">%       minimised needs two binaries. The magnitude of the fluxes is</span>
-0036 <span class="comment">%       estimated with an LP first, which also provides a start solution.</span>
-0037 <span class="comment">%     - 'reversible' : keep the model reversible and use one binary per</span>
-0038 <span class="comment">%       reaction, with a larger constraint matrix. The formulation has</span>
-0039 <span class="comment">%       fewer binaries but needs a solver that handles MILPs well. No LP</span>
-0040 <span class="comment">%       estimate of the flux magnitudes is made, and a fixed flux of 1000 is</span>
-0041 <span class="comment">%       assumed.</span>
-0042 <span class="comment">% verbose : logical</span>
-0043 <span class="comment">%     if true, the MILP progression will be shown (default false).</span>
-0044 <span class="comment">% resolveTies : logical</span>
-0045 <span class="comment">%     if true, select one optimum among the degenerate optima of the MILP</span>
-0046 <span class="comment">%     instead of relying on Seed: the primary (scores) objective is held</span>
-0047 <span class="comment">%     at its optimum, the count of &quot;on&quot; reactions is minimised, and among</span>
-0048 <span class="comment">%     the sparsest solutions the summed reaction-id rank is minimised</span>
-0049 <span class="comment">%     (lowest ids preferred). This takes two extra MILP solves. A phase</span>
-0050 <span class="comment">%     that is not proven optimal within TimeLimit gives a warning, and the</span>
-0051 <span class="comment">%     solution of the last phase is used when it is feasible. Only</span>
-0052 <span class="comment">%     implemented for formulation='reversible'; combined with 'irrev' it</span>
-0053 <span class="comment">%     gives an error. Matches resolve_ties in raven-toolbox</span>
-0054 <span class="comment">%     (raven-gecko-parity#104) (default false).</span>
-0055 <span class="comment">%</span>
-0056 <span class="comment">% Returns</span>
-0057 <span class="comment">% -------</span>
-0058 <span class="comment">% x : double</span>
-0059 <span class="comment">%     the corresponding fluxes for the full model.</span>
-0060 <span class="comment">% I : double</span>
-0061 <span class="comment">%     the indexes of the reactions in toMinimize that were used in the</span>
-0062 <span class="comment">%     solution.</span>
-0063 <span class="comment">% exitFlag : double</span>
-0064 <span class="comment">%     exit status:</span>
-0065 <span class="comment">%</span>
-0066 <span class="comment">%     - 1 : optimal solution found</span>
-0067 <span class="comment">%     - -1 : no solution found, either because the problem is infeasible or</span>
-0068 <span class="comment">%       because the solver reached its time limit before finding one</span>
-0069 <span class="comment">%     - -2 : a solution was found but is not proven optimal, because the</span>
-0070 <span class="comment">%       solver stopped before reaching optimality. It is returned and may</span>
-0071 <span class="comment">%       use more fluxes than the minimum</span>
-0072 <span class="comment">%</span>
-0073 <span class="comment">% Examples</span>
-0074 <span class="comment">% --------</span>
-0075 <span class="comment">%     [x, I, exitFlag] = getMinNrFluxes(model, toMinimize, params, scores);</span>
-0076 <span class="comment">%</span>
-0077 <span class="comment">% Notes</span>
-0078 <span class="comment">% -----</span>
-0079 <span class="comment">% The binary of a reaction is linked to its flux through a large flux</span>
-0080 <span class="comment">% value. With formulation 'irrev' the value is the larger of 1000 and 5</span>
-0081 <span class="comment">% times the largest flux of an LP solution; with 'reversible' it is 1000</span>
-0082 <span class="comment">% (mmol/gDW/h). A flux above this value is cut off by the binary constraint</span>
-0083 <span class="comment">% of the reaction, so the MILP can become infeasible.</span>
-0084 
-0085 p=parseRAVENargs(varargin, {<span class="string">'toMinimize'</span>,[]; <span class="string">'params'</span>,[]; <span class="string">'scores'</span>,[]; <span class="keyword">...</span>
-0086     <span class="string">'formulation'</span>,<span class="string">'irrev'</span>; <span class="string">'verbose'</span>,false; <span class="string">'resolveTies'</span>,false});
-0087 toMinimize=p.toMinimize;
-0088 params=p.params;
-0089 scores=p.scores;
-0090 formulation=p.formulation;
-0091 verbose=p.verbose;
-0092 resolveTies=p.resolveTies;
-0093 <span class="keyword">if</span> isempty(toMinimize)
-0094     toMinimize=model.rxns;
-0095 <span class="keyword">elseif</span> ~islogical(toMinimize) &amp;&amp; ~isnumeric(toMinimize)
-0096     toMinimize=convertCharArray(toMinimize);
-0097 <span class="keyword">else</span>
-0098     toMinimize=model.rxns(toMinimize);
-0099 <span class="keyword">end</span>
-0100 
-0101 <span class="keyword">if</span> isempty(formulation)
-0102     formulation=<span class="string">'irrev'</span>;
+0017 <span class="comment">%     reactions that should be minimised (default model.rxns). An empty cell</span>
+0018 <span class="comment">%     array or mask selects none.</span>
+0019 <span class="comment">% params : struct</span>
+0020 <span class="comment">%     solver parameters passed to optimizeProb. With formulation</span>
+0021 <span class="comment">%     'reversible', intTol (10^-9), TimeLimit (300) and Seed (26) are set</span>
+0022 <span class="comment">%     when absent (default empty struct).</span>
+0023 <span class="comment">% scores : double</span>
+0024 <span class="comment">%     vector of weights for the reactions. A reaction with a negative</span>
+0025 <span class="comment">%     score adds the negated score to the minimised objective when it</span>
+0026 <span class="comment">%     carries flux. Scores of 0 or above are not supported and are</span>
+0027 <span class="comment">%     changed to max(scores(scores&lt;0)), or to 0 if scores has no negative</span>
+0028 <span class="comment">%     entry at all. Must have the same dimension as toMinimize</span>
+0029 <span class="comment">%     (find(toMinimize) if it is a logical vector) (default -1 for all</span>
+0030 <span class="comment">%     reactions).</span>
+0031 <span class="comment">% formulation : char</span>
+0032 <span class="comment">%     which MILP formulation to build (default 'irrev'):</span>
+0033 <span class="comment">%</span>
+0034 <span class="comment">%     - 'irrev' : convert the model to irreversible format and use one</span>
+0035 <span class="comment">%       binary per irreversible reaction, so a reversible reaction that is</span>
+0036 <span class="comment">%       minimised needs two binaries. The magnitude of the fluxes is</span>
+0037 <span class="comment">%       estimated with an LP first.</span>
+0038 <span class="comment">%     - 'reversible' : keep the model reversible and use one binary per</span>
+0039 <span class="comment">%       reaction, with a larger constraint matrix. The formulation has</span>
+0040 <span class="comment">%       fewer binaries but needs a solver that handles MILPs well. No LP</span>
+0041 <span class="comment">%       estimate of the flux magnitudes is made, and a fixed flux of 1000 is</span>
+0042 <span class="comment">%       assumed.</span>
+0043 <span class="comment">% verbose : logical</span>
+0044 <span class="comment">%     if true, the MILP progression will be shown (default false).</span>
+0045 <span class="comment">% resolveTies : logical</span>
+0046 <span class="comment">%     if true, select one optimum among the degenerate optima of the MILP</span>
+0047 <span class="comment">%     instead of relying on Seed: the primary (scores) objective is held</span>
+0048 <span class="comment">%     at its optimum, the count of &quot;on&quot; reactions is minimised, and among</span>
+0049 <span class="comment">%     the sparsest solutions the summed reaction-id rank is minimised</span>
+0050 <span class="comment">%     (lowest ids preferred). This takes two extra MILP solves. A phase</span>
+0051 <span class="comment">%     that is not proven optimal within TimeLimit gives a warning, and the</span>
+0052 <span class="comment">%     solution of the last phase is used when it is feasible. Only</span>
+0053 <span class="comment">%     implemented for formulation='reversible'; combined with 'irrev' it</span>
+0054 <span class="comment">%     gives an error. Matches resolve_ties in raven-toolbox</span>
+0055 <span class="comment">%     (raven-gecko-parity#104) (default false).</span>
+0056 <span class="comment">%</span>
+0057 <span class="comment">% Returns</span>
+0058 <span class="comment">% -------</span>
+0059 <span class="comment">% x : double</span>
+0060 <span class="comment">%     the corresponding fluxes for the full model.</span>
+0061 <span class="comment">% I : double</span>
+0062 <span class="comment">%     the indexes of the reactions in toMinimize that were used in the</span>
+0063 <span class="comment">%     solution.</span>
+0064 <span class="comment">% exitFlag : double</span>
+0065 <span class="comment">%     exit status:</span>
+0066 <span class="comment">%</span>
+0067 <span class="comment">%     - 1 : optimal solution found</span>
+0068 <span class="comment">%     - -1 : no solution found, either because the problem is infeasible or</span>
+0069 <span class="comment">%       because the solver reached its time limit before finding one</span>
+0070 <span class="comment">%     - -2 : a solution was found but is not proven optimal, because the</span>
+0071 <span class="comment">%       solver stopped before reaching optimality. It is returned and may</span>
+0072 <span class="comment">%       use more fluxes than the minimum</span>
+0073 <span class="comment">%</span>
+0074 <span class="comment">% Examples</span>
+0075 <span class="comment">% --------</span>
+0076 <span class="comment">%     [x, I, exitFlag] = getMinNrFluxes(model, toMinimize, params, scores);</span>
+0077 <span class="comment">%</span>
+0078 <span class="comment">% Notes</span>
+0079 <span class="comment">% -----</span>
+0080 <span class="comment">% The binary of a reaction is linked to its flux through a large flux</span>
+0081 <span class="comment">% value. With formulation 'irrev' the value is the larger of 1000 and 5</span>
+0082 <span class="comment">% times the largest flux of an LP solution; with 'reversible' it is 1000</span>
+0083 <span class="comment">% (mmol/gDW/h). A flux above this value is cut off by the binary constraint</span>
+0084 <span class="comment">% of the reaction, so the MILP can become infeasible.</span>
+0085 
+0086 p=parseRAVENargs(varargin, {<span class="string">'toMinimize'</span>,[]; <span class="string">'params'</span>,[]; <span class="string">'scores'</span>,[]; <span class="keyword">...</span>
+0087     <span class="string">'formulation'</span>,<span class="string">'irrev'</span>; <span class="string">'verbose'</span>,false; <span class="string">'resolveTies'</span>,false});
+0088 toMinimize=p.toMinimize;
+0089 params=p.params;
+0090 scores=p.scores;
+0091 formulation=p.formulation;
+0092 verbose=p.verbose;
+0093 resolveTies=p.resolveTies;
+0094 <span class="keyword">if</span> isequal(toMinimize,[])
+0095     toMinimize=model.rxns;
+0096 <span class="keyword">elseif</span> ~islogical(toMinimize) &amp;&amp; ~isnumeric(toMinimize)
+0097     toMinimize=convertCharArray(toMinimize);
+0098 <span class="keyword">else</span>
+0099     toMinimize=model.rxns(toMinimize);
+0100 <span class="keyword">end</span>
+0101 <span class="keyword">if</span> isempty(toMinimize)
+0102     toMinimize=cell(0,1);
 0103 <span class="keyword">end</span>
-0104 formulation=lower(char(formulation));
-0105 <span class="keyword">if</span> ~ismember(formulation,{<span class="string">'irrev'</span>,<span class="string">'reversible'</span>})
-0106     EM=<span class="string">'Valid options for formulation are &quot;irrev&quot; or &quot;reversible&quot;'</span>;
-0107     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0108 <span class="keyword">end</span>
-0109 
-0110 <span class="comment">%For passing parameters to the solver</span>
-0111 <span class="keyword">if</span> isempty(params)
-0112     params=struct();
-0113 <span class="keyword">end</span>
-0114 
-0115 <span class="keyword">if</span> isempty(scores)
-0116     <span class="comment">%It says that the default is -1, but that is to fit with other code</span>
-0117     scores=ones(numel(toMinimize),1)*1;
-0118 <span class="keyword">else</span>
-0119     <span class="keyword">if</span> numel(scores)~=numel(toMinimize)
-0120         EM=<span class="string">'The number of scores must be the same as the number of reactions to minimize'</span>;
-0121         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0122     <span class="keyword">end</span>
-0123 
-0124     <span class="comment">%Change positive scores to have a small negative weight. This is a</span>
-0125     <span class="comment">%temporary solution. If no score is negative there is nothing to clamp</span>
-0126     <span class="comment">%to (max([]) errors here rather than filling in a value, since the</span>
-0127     <span class="comment">%right-hand side is a computed empty array, not the literal [] MATLAB</span>
-0128     <span class="comment">%treats as a delete), so clamp to 0 instead: every reaction is then</span>
-0129     <span class="comment">%equally (un)weighted.</span>
-0130     negScores=scores&lt;0;
-0131     <span class="keyword">if</span> any(negScores)
-0132         scores(~negScores)=max(scores(negScores));
-0133     <span class="keyword">else</span>
-0134         scores(~negScores)=0;
-0135     <span class="keyword">end</span>
-0136 
-0137     <span class="comment">%It says that the default is -1, but that is to fit with other code</span>
-0138     scores=scores*-1;
-0139 <span class="keyword">end</span>
+0104 
+0105 <span class="keyword">if</span> isempty(formulation)
+0106     formulation=<span class="string">'irrev'</span>;
+0107 <span class="keyword">end</span>
+0108 formulation=lower(char(formulation));
+0109 <span class="keyword">if</span> ~ismember(formulation,{<span class="string">'irrev'</span>,<span class="string">'reversible'</span>})
+0110     EM=<span class="string">'Valid options for formulation are &quot;irrev&quot; or &quot;reversible&quot;'</span>;
+0111     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0112 <span class="keyword">end</span>
+0113 
+0114 <span class="comment">%For passing parameters to the solver</span>
+0115 <span class="keyword">if</span> isempty(params)
+0116     params=struct();
+0117 <span class="keyword">end</span>
+0118 
+0119 <span class="keyword">if</span> isempty(scores)
+0120     <span class="comment">%It says that the default is -1, but that is to fit with other code</span>
+0121     scores=ones(numel(toMinimize),1)*1;
+0122 <span class="keyword">else</span>
+0123     <span class="keyword">if</span> numel(scores)~=numel(toMinimize)
+0124         EM=<span class="string">'The number of scores must be the same as the number of reactions to minimize'</span>;
+0125         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0126     <span class="keyword">end</span>
+0127 
+0128     <span class="comment">%Change positive scores to have a small negative weight. This is a</span>
+0129     <span class="comment">%temporary solution. If no score is negative there is nothing to clamp</span>
+0130     <span class="comment">%to (max([]) errors here rather than filling in a value, since the</span>
+0131     <span class="comment">%right-hand side is a computed empty array, not the literal [] MATLAB</span>
+0132     <span class="comment">%treats as a delete), so clamp to 0 instead: every reaction is then</span>
+0133     <span class="comment">%equally (un)weighted.</span>
+0134     negScores=scores&lt;0;
+0135     <span class="keyword">if</span> any(negScores)
+0136         scores(~negScores)=max(scores(negScores));
+0137     <span class="keyword">else</span>
+0138         scores(~negScores)=0;
+0139     <span class="keyword">end</span>
 0140 
-0141 <span class="keyword">if</span> strcmp(formulation,<span class="string">'reversible'</span>)
-0142     [x,I,exitFlag]=<a href="#_sub2" class="code" title="subfunction [x,I,exitFlag]=minNrFluxesReversible(model,toMinimize,scores,params,verbose,resolveTies)">minNrFluxesReversible</a>(model,toMinimize,scores,params,verbose,resolveTies);
-0143 <span class="keyword">else</span>
-0144     <span class="keyword">if</span> resolveTies
-0145         EM=<span class="string">'resolveTies is only implemented for formulation=''reversible'''</span>;
-0146         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0147     <span class="keyword">end</span>
-0148     [x,I,exitFlag]=<a href="#_sub1" class="code" title="subfunction [x,I,exitFlag]=minNrFluxesIrrev(model,toMinimize,scores,params,verbose)">minNrFluxesIrrev</a>(model,toMinimize,scores,params,verbose);
-0149 <span class="keyword">end</span>
-0150 <span class="keyword">end</span>
-0151 
-0152 <a name="_sub1" href="#_subfunctions" class="code">function [x,I,exitFlag]=minNrFluxesIrrev(model,toMinimize,scores,params,verbose)</a>
-0153 <span class="comment">%One binary per irreversible reaction. Reversible reactions to minimize are</span>
-0154 <span class="comment">%split by convertToIrrev and therefore carry two binaries each.</span>
-0155 
-0156 exitFlag=1;
-0157 
-0158 <span class="comment">%Check if the model is in irreversible format</span>
-0159 <span class="keyword">if</span> any(model.rev)
-0160     <span class="comment">%Convert the model to irreversible format</span>
-0161     irrevModel=convertToIrrev(model);
+0141     <span class="comment">%It says that the default is -1, but that is to fit with other code</span>
+0142     scores=scores*-1;
+0143 <span class="keyword">end</span>
+0144 
+0145 <span class="comment">%A reaction with a negative lower bound can run backwards, whatever model.rev says</span>
+0146 model.rev=double(model.rev~=0 | model.lb&lt;0);
+0147 
+0148 <span class="keyword">if</span> strcmp(formulation,<span class="string">'reversible'</span>)
+0149     [x,I,exitFlag]=<a href="#_sub2" class="code" title="subfunction [x,I,exitFlag]=minNrFluxesReversible(model,toMinimize,scores,params,verbose,resolveTies)">minNrFluxesReversible</a>(model,toMinimize,scores,params,verbose,resolveTies);
+0150 <span class="keyword">else</span>
+0151     <span class="keyword">if</span> resolveTies
+0152         EM=<span class="string">'resolveTies is only implemented for formulation=''reversible'''</span>;
+0153         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0154     <span class="keyword">end</span>
+0155     [x,I,exitFlag]=<a href="#_sub1" class="code" title="subfunction [x,I,exitFlag]=minNrFluxesIrrev(model,toMinimize,scores,params,verbose)">minNrFluxesIrrev</a>(model,toMinimize,scores,params,verbose);
+0156 <span class="keyword">end</span>
+0157 <span class="keyword">end</span>
+0158 
+0159 <a name="_sub1" href="#_subfunctions" class="code">function [x,I,exitFlag]=minNrFluxesIrrev(model,toMinimize,scores,params,verbose)</a>
+0160 <span class="comment">%One binary per irreversible reaction. Reversible reactions to minimize are</span>
+0161 <span class="comment">%split by convertToIrrev and therefore carry two binaries each.</span>
 0162 
-0163     <span class="comment">%Find the indexes for the reactions in toMinimize</span>
-0164     [indexes, I]=ismember(strrep(irrevModel.rxns,<span class="string">'_REV'</span>,<span class="string">''</span>),toMinimize);
-0165 <span class="keyword">else</span>
-0166     irrevModel=model;
-0167 
-0168     <span class="comment">%Find the indexes for the reactions in toMinimize</span>
-0169     [indexes, I]=ismember(irrevModel.rxns,toMinimize);
-0170 <span class="keyword">end</span>
-0171 
-0172 indexes=find(indexes);
-0173 <span class="comment">%Adjust scores to fit with reversible</span>
-0174 scores=scores(I(indexes));
-0175 
-0176 <span class="comment">%Add binary constraints in the following manner: -  Add one unique</span>
-0177 <span class="comment">%&quot;metabolite&quot; for each integer reaction as a substrate.</span>
-0178 <span class="comment">%   These metabolites can have net production</span>
-0179 <span class="comment">%-  Add reactions for the production of each of those metabolites. The</span>
-0180 <span class="comment">%   amount produced in one reaction unit must be larger than the largest</span>
-0181 <span class="comment">%   possible flux in the model (but not too large to avoid bad scaling)</span>
-0182 
-0183 <span class="comment">%Calculate a solution to the problem without any constraints. This is to</span>
-0184 <span class="comment">%get an estimate about the magnitude of fluxes in the model and to get a</span>
-0185 <span class="comment">%feasible start solution.</span>
-0186 sol=<a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>(irrevModel,1);
-0187 
-0188 <span class="comment">%Return an empty solution if the non-constrained problem could not be solved</span>
-0189 <span class="keyword">if</span> isempty(sol.x)
-0190     x=[];
-0191     I=[];
-0192     exitFlag=-1;
-0193     <span class="keyword">return</span>;
-0194 <span class="keyword">end</span>
-0195 
-0196 <span class="comment">%Take the maximal times 5 to have a safe margin. If it is smaller than 1000,</span>
-0197 <span class="comment">%then use 1000 instead.</span>
-0198 maxFlux=max(max(sol.x)*5,1000);
-0199 
-0200 intArray=speye(numel(irrevModel.rxns))*-1;
-0201 intArray=intArray(indexes,:);
-0202 prob.a=[irrevModel.S;intArray];
-0203 a=[sparse(numel(irrevModel.mets),numel(indexes));speye(numel(indexes))*maxFlux];
-0204 prob.a=[prob.a a];
-0205 prob.ints.sub=numel(irrevModel.rxns)+1:numel(irrevModel.rxns)+numel(indexes);
-0206 
-0207 prob.c=[zeros(numel(irrevModel.rxns),1);scores(:);zeros(size(prob.a,1),1)]; <span class="comment">%Minimize the number of fluxes</span>
-0208 prob.A=[prob.a -speye(size(prob.a,1))];
-0209 prob.blc=[irrevModel.b(:,1);zeros(numel(indexes),1)];
-0210 <span class="keyword">if</span> size(irrevModel.b,2)==2
-0211     prob.buc=[irrevModel.b(:,2);inf(numel(indexes),1)];
-0212 <span class="keyword">else</span>
-0213     prob.buc=[irrevModel.b(:,1);inf(numel(indexes),1)];
-0214 <span class="keyword">end</span>
-0215 prob.blx=[irrevModel.lb;zeros(numel(indexes),1)];
-0216 prob.bux=[irrevModel.ub;ones(numel(indexes),1)];
-0217 prob.lb = [prob.blx; prob.blc];
-0218 prob.ub = [prob.bux; prob.buc];
-0219 prob.osense=1;
-0220 prob.csense=repmat(<span class="string">'E'</span>, 1, size(prob.a,1),1);
-0221 prob.b=zeros(size(prob.a,1), 1);
-0222 
-0223 <span class="comment">%Use the output from the linear solution as starting point. Only the values</span>
-0224 <span class="comment">%for the integer variables will be used, but all are supplied.</span>
-0225 prob.sol.int.xx=zeros(numel(prob.c),1);
-0226 prob.sol.int.xx(prob.ints.sub(sol.x(indexes)&gt;10^-12))=1;
-0227 prob.x0=[];
-0228 prob.vartype=repmat(<span class="string">'C'</span>, size(prob.A,2), 1);
-0229 prob.vartype(prob.ints.sub) = <span class="string">'I'</span>; <span class="comment">% with .lb = 0 and .ub = 1, they are binary</span>
-0230 <span class="comment">% integers (glpk in octave only allows &quot;continuous&quot; or &quot;&quot;, not &quot;binary&quot;)</span>
-0231 prob=rmfield(prob,{<span class="string">'blx'</span>,<span class="string">'bux'</span>,<span class="string">'blc'</span>,<span class="string">'buc'</span>});
-0232 
-0233 <span class="comment">% Optimize the problem</span>
-0234 res = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params,verbose);
-0235 [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
-0236 
-0237 <span class="keyword">if</span> ~isFeasible
-0238     x=[];
-0239     I=[];
-0240     exitFlag=-1;
-0241     <span class="keyword">if</span> res.hitTimeLimit
-0242         <span class="comment">%Nothing is returned either way, but the caller reports -1 as &quot;no</span>
-0243         <span class="comment">%feasible solution exists&quot;, which is not what happened here.</span>
-0244         EM=<span class="string">'Time limit reached before finding a solution. Try increasing the TimeLimit parameter.'</span>;
-0245         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0246     <span class="keyword">end</span>
-0247     <span class="keyword">return</span>;
-0248 <span class="keyword">end</span>
-0249 <span class="keyword">if</span> res.hitTimeLimit || ~isOptimal
-0250     <span class="comment">%A feasible but suboptimal solution, i.e. the solver stopped before</span>
-0251     <span class="comment">%reaching optimality. The solution is still returned, but must not be</span>
-0252     <span class="comment">%reported as optimal: it may use more fluxes than the minimum.</span>
-0253     <span class="comment">%Not every solver reports this in its status, gurobi for one presents a</span>
-0254     <span class="comment">%MILP solution found before the limit as optimal, so res.hitTimeLimit is</span>
-0255     <span class="comment">%consulted as well.</span>
-0256     exitFlag=-2;
-0257 <span class="keyword">end</span>
-0258 
-0259 xx=res.full(1:numel(irrevModel.rxns));
-0260 I=res.full(numel(xx)+1:end);
-0261 
-0262 <span class="comment">%Map back to original model from irrevModel</span>
-0263 x=xx(1:numel(model.rxns));
-0264 <span class="keyword">if</span> numel(irrevModel.rxns)&gt;numel(model.rxns)
-0265     x(model.rev~=0)=x(model.rev~=0)-xx(numel(model.rxns)+1:end);
-0266 <span class="keyword">end</span>
+0163 exitFlag=1;
+0164 
+0165 <span class="comment">%Reactions that can run in both directions are split. The copies are mapped by</span>
+0166 <span class="comment">%index: an irreversible model can have ids that end with _REV of its own</span>
+0167 [irrevModel,~,~,irrev2rev]=convertToIrrev(model);
+0168 
+0169 <span class="comment">%Find the indexes for the reactions in toMinimize</span>
+0170 [isMinimized,scoreIndex]=ismember(model.rxns,toMinimize);
+0171 indexes=find(isMinimized(irrev2rev));
+0172 <span class="comment">%Adjust scores to fit with reversible</span>
+0173 scores=scores(scoreIndex(irrev2rev(indexes)));
+0174 
+0175 <span class="comment">%Add binary constraints in the following manner: -  Add one unique</span>
+0176 <span class="comment">%&quot;metabolite&quot; for each integer reaction as a substrate.</span>
+0177 <span class="comment">%   These metabolites can have net production</span>
+0178 <span class="comment">%-  Add reactions for the production of each of those metabolites. The</span>
+0179 <span class="comment">%   amount produced in one reaction unit must be larger than the largest</span>
+0180 <span class="comment">%   possible flux in the model (but not too large to avoid bad scaling)</span>
+0181 
+0182 <span class="comment">%Calculate a solution to the problem without any constraints. This is to</span>
+0183 <span class="comment">%get an estimate about the magnitude of fluxes in the model.</span>
+0184 sol=<a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>(irrevModel,1);
+0185 
+0186 <span class="comment">%Return an empty solution if the non-constrained problem could not be solved</span>
+0187 <span class="keyword">if</span> isempty(sol.x)
+0188     x=[];
+0189     I=[];
+0190     exitFlag=-1;
+0191     <span class="keyword">return</span>;
+0192 <span class="keyword">end</span>
+0193 
+0194 <span class="comment">%Take the maximal times 5 to have a safe margin. If it is smaller than 1000,</span>
+0195 <span class="comment">%then use 1000 instead.</span>
+0196 maxFlux=max(max(sol.x)*5,1000);
+0197 
+0198 intArray=speye(numel(irrevModel.rxns))*-1;
+0199 intArray=intArray(indexes,:);
+0200 prob.a=[irrevModel.S;intArray];
+0201 a=[sparse(numel(irrevModel.mets),numel(indexes));speye(numel(indexes))*maxFlux];
+0202 prob.a=[prob.a a];
+0203 binaries=numel(irrevModel.rxns)+1:numel(irrevModel.rxns)+numel(indexes);
+0204 
+0205 prob.c=[zeros(numel(irrevModel.rxns),1);scores(:);zeros(size(prob.a,1),1)]; <span class="comment">%Minimize the number of fluxes</span>
+0206 prob.A=[prob.a -speye(size(prob.a,1))];
+0207 prob.blc=[irrevModel.b(:,1);zeros(numel(indexes),1)];
+0208 <span class="keyword">if</span> size(irrevModel.b,2)==2
+0209     prob.buc=[irrevModel.b(:,2);inf(numel(indexes),1)];
+0210 <span class="keyword">else</span>
+0211     prob.buc=[irrevModel.b(:,1);inf(numel(indexes),1)];
+0212 <span class="keyword">end</span>
+0213 prob.blx=[irrevModel.lb;zeros(numel(indexes),1)];
+0214 prob.bux=[irrevModel.ub;ones(numel(indexes),1)];
+0215 prob.lb = [prob.blx; prob.blc];
+0216 prob.ub = [prob.bux; prob.buc];
+0217 prob.osense=1;
+0218 prob.csense=repmat(<span class="string">'E'</span>, 1, size(prob.a,1),1);
+0219 prob.b=zeros(size(prob.a,1), 1);
+0220 
+0221 prob.vartype=repmat(<span class="string">'C'</span>, size(prob.A,2), 1);
+0222 prob.vartype(binaries) = <span class="string">'I'</span>; <span class="comment">% with .lb = 0 and .ub = 1, they are binary</span>
+0223 <span class="comment">% integers (glpk in octave only allows &quot;continuous&quot; or &quot;&quot;, not &quot;binary&quot;)</span>
+0224 prob=rmfield(prob,{<span class="string">'blx'</span>,<span class="string">'bux'</span>,<span class="string">'blc'</span>,<span class="string">'buc'</span>});
+0225 
+0226 <span class="comment">% Optimize the problem</span>
+0227 res = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params,verbose);
+0228 [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
+0229 
+0230 <span class="comment">%The fluxes of sol are a solution, so &quot;infeasible&quot; is an error. The presolver of</span>
+0231 <span class="comment">%Gurobi makes it for some models with the tolerances of optimizeProb</span>
+0232 <span class="keyword">if</span> ~isFeasible &amp;&amp; ~res.hitTimeLimit &amp;&amp; strcmp(<a href="getRavenSolver.html" class="code" title="function solver=getRavenSolver()">getRavenSolver</a>(),<span class="string">'gurobi'</span>)
+0233     params.Presolve=0;
+0234     res = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params,verbose);
+0235     [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
+0236 <span class="keyword">end</span>
+0237 
+0238 <span class="keyword">if</span> ~isFeasible
+0239     x=[];
+0240     I=[];
+0241     exitFlag=-1;
+0242     <span class="keyword">if</span> res.hitTimeLimit
+0243         <span class="comment">%Nothing is returned either way, but the caller reports -1 as &quot;no</span>
+0244         <span class="comment">%feasible solution exists&quot;, which is not what happened here.</span>
+0245         EM=<span class="string">'Time limit reached before finding a solution. Try increasing the TimeLimit parameter.'</span>;
+0246         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0247     <span class="keyword">end</span>
+0248     <span class="keyword">return</span>;
+0249 <span class="keyword">end</span>
+0250 <span class="keyword">if</span> res.hitTimeLimit || ~isOptimal
+0251     <span class="comment">%A feasible but suboptimal solution, i.e. the solver stopped before</span>
+0252     <span class="comment">%reaching optimality. The solution is still returned, but must not be</span>
+0253     <span class="comment">%reported as optimal: it may use more fluxes than the minimum.</span>
+0254     <span class="comment">%Not every solver reports this in its status, gurobi for one presents a</span>
+0255     <span class="comment">%MILP solution found before the limit as optimal, so res.hitTimeLimit is</span>
+0256     <span class="comment">%consulted as well.</span>
+0257     exitFlag=-2;
+0258 <span class="keyword">end</span>
+0259 
+0260 xx=res.full(1:numel(irrevModel.rxns));
+0261 I=res.full(numel(xx)+1:end);
+0262 
+0263 <span class="comment">%Map back to original model from irrevModel</span>
+0264 nRxns=numel(model.rxns);
+0265 x=xx(1:nRxns);
+0266 x(irrev2rev(nRxns+1:end))=x(irrev2rev(nRxns+1:end))-xx(nRxns+1:end);
 0267 
-0268 I=ismember(toMinimize,strrep(irrevModel.rxns(indexes(I&gt;10^-12)),<span class="string">'_REV'</span>,<span class="string">''</span>));
+0268 I=ismember(toMinimize,model.rxns(irrev2rev(indexes(I&gt;10^-12))));
 0269 <span class="keyword">end</span>
 0270 
 0271 <a name="_sub2" href="#_subfunctions" class="code">function [x,I,exitFlag]=minNrFluxesReversible(model,toMinimize,scores,params,verbose,resolveTies)</a>
@@ -526,152 +527,151 @@ This function is called by:
 0399 prob.b=zeros(size(prob.a,1), 1);
 0400 
 0401 intsIndexes = find(prob.c ~= 0);
-0402 prob.x0=[];
-0403 prob.vartype=repmat(<span class="string">'C'</span>, 1, size(prob.A,2));
-0404 prob.vartype(intsIndexes) = <span class="string">'B'</span>;
-0405 prob.csense = repmat(<span class="string">'E'</span>, 1, size(prob.A,1));
-0406 prob.osense=1; <span class="comment">%minimize the objective</span>
-0407 
-0408 <span class="comment">%Defaults that suit this formulation, without discarding what the caller set</span>
-0409 <span class="keyword">if</span> ~isfield(params,<span class="string">'intTol'</span>)
-0410     params.intTol = 10^-9;
-0411 <span class="keyword">end</span>
-0412 <span class="keyword">if</span> ~isfield(params,<span class="string">'TimeLimit'</span>)
-0413     params.TimeLimit = 300;
-0414 <span class="keyword">end</span>
-0415 <span class="keyword">if</span> ~isfield(params,<span class="string">'Seed'</span>)
-0416     <span class="comment">%Although the solver reports &quot;optimal solution found&quot;, different seeds</span>
-0417     <span class="comment">%can return solutions with noticeably different objective values, so a</span>
-0418     <span class="comment">%fixed one is used to keep results reproducible</span>
-0419     params.Seed = 26;
-0420 <span class="keyword">end</span>
-0421 
-0422 <span class="comment">% Optimize the problem</span>
-0423 res = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params,verbose);
-0424 [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
-0425 
-0426 <span class="keyword">if</span> ~isFeasible
-0427     x=[];
-0428     I=[];
-0429     exitFlag=-1;
-0430     <span class="keyword">if</span> res.hitTimeLimit
-0431         <span class="comment">%Nothing is returned either way, but the caller reports -1 as &quot;no</span>
-0432         <span class="comment">%feasible solution exists&quot;, which is not what happened here.</span>
-0433         EM=<span class="string">'Time limit reached before finding a solution. Try increasing the TimeLimit parameter.'</span>;
-0434         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0435     <span class="keyword">end</span>
-0436     <span class="keyword">return</span>;
-0437 <span class="keyword">end</span>
-0438 <span class="keyword">if</span> res.hitTimeLimit || ~isOptimal
-0439     <span class="comment">%A feasible but suboptimal solution, i.e. the solver stopped before</span>
-0440     <span class="comment">%reaching optimality. The solution is still returned, but must not be</span>
-0441     <span class="comment">%reported as optimal: it may use more fluxes than the minimum.</span>
-0442     <span class="comment">%Not every solver reports this in its status, gurobi for one presents a</span>
-0443     <span class="comment">%MILP solution found before the limit as optimal, so res.hitTimeLimit is</span>
-0444     <span class="comment">%consulted as well.</span>
-0445     exitFlag=-2;
-0446 <span class="keyword">end</span>
-0447 
-0448 <span class="keyword">if</span> resolveTies
-0449     <span class="comment">%This MILP is highly degenerate: many reaction subsets reach the same</span>
-0450     <span class="comment">%score optimum, and the solver returns an arbitrary one -- reproducible</span>
-0451     <span class="comment">%for a fixed solver build + Seed, but fragile to a solver version bump</span>
-0452     <span class="comment">%or an unrelated change upstream of the MILP (see raven-gecko-parity#104,</span>
-0453     <span class="comment">%where this was demonstrated on genome-scale Human-GEM: the same Seed,</span>
-0454     <span class="comment">%same problem, but a different MILP construction path flipped a tied</span>
-0455     <span class="comment">%pair of reactions). This runs a lexicographic phase 2, holding the</span>
-0456     <span class="comment">%score objective at its optimum with a floor constraint: first minimise</span>
-0457     <span class="comment">%the count of &quot;on&quot; reactions (the sparsest optimum), then, among the</span>
-0458     <span class="comment">%sparsest, minimise their summed reaction-id rank (prefer lower ids).</span>
-0459     <span class="comment">%Ports raven-toolbox's _resolve_ties_fill (raven-toolbox#114).</span>
-0460     <span class="comment">%</span>
-0461     <span class="comment">%intCols identifies the int/binary variable columns directly from the</span>
-0462     <span class="comment">%block layout (prob.c = [zeros(rxns); zeros(2*revIndexes); scores(:);</span>
-0463     <span class="comment">%zeros(mets+indexes)]) rather than via find(prob.c~=0): a zero-scored</span>
-0464     <span class="comment">%reaction would otherwise silently drop out of the column count and</span>
-0465     <span class="comment">%misalign every later index into &quot;indexes&quot;.</span>
-0466     intCols = numel(model.rxns) + 2*numel(revIndexes) + (1:numel(indexes));
-0467     primaryObj = full(prob.c(intCols)' * res.full(intCols));
-0468     tol = max(abs(primaryObj)*1e-7, 1e-7);
-0469 
-0470     floorRow = sparse(1,size(prob.A,2));
-0471     floorRow(intCols) = prob.c(intCols)';
-0472     tieProb = prob;
-0473     tieProb.A = [prob.A; floorRow];
-0474     tieProb.a = tieProb.A;
-0475     tieProb.b = [prob.b; primaryObj+tol];
-0476     tieProb.csense = [prob.csense <span class="string">'L'</span>];
-0477 
-0478     <span class="comment">%An integer objective needs only a cheap absolute-gap proof, not a tiny</span>
-0479     <span class="comment">%relative one -- RAVEN's own MIPGap default (1e-12) can be slow to prove</span>
-0480     <span class="comment">%on a genome-scale problem where a gap below 1 already proves optimality</span>
-0481     <span class="comment">%exactly (mirrors raven-toolbox's own MIPGap=0/MIPGapAbs=0.4 for the same</span>
-0482     <span class="comment">%two phases).</span>
-0483     tieParams = params;
-0484     tieParams.MIPGap = 0;
-0485     tieParams.MIPGapAbs = 0.4;
-0486 
-0487     unproven = {};
-0488 
-0489     <span class="comment">%Phase 2a: fewest &quot;on&quot; reactions among the score-optimal solutions.</span>
-0490     countObj = zeros(size(prob.c));
-0491     countObj(intCols) = 1;
-0492     tieProb.c = countObj;
-0493     res2a = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(tieProb,tieParams,verbose);
-0494     [isFeasible2a, isOptimal2a] = <a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res2a);
-0495     <span class="keyword">if</span> ~isOptimal2a
-0496         unproven{end+1} = <span class="string">'phase2a-parsimony'</span>;
-0497     <span class="keyword">end</span>
-0498     <span class="keyword">if</span> isFeasible2a
-0499         kmin = full(countObj'*res2a.full);
-0500 
-0501         <span class="comment">%Phase 2b: among the sparsest, prefer lower reaction ids -- a</span>
-0502         <span class="comment">%deterministic tie-break independent of solver/seed.</span>
-0503         countRow = sparse(1,size(tieProb.A,2));
-0504         countRow(intCols) = 1;
-0505         tieProb2b = tieProb;
-0506         tieProb2b.A = [tieProb.A; countRow];
-0507         tieProb2b.a = tieProb2b.A;
-0508         tieProb2b.b = [tieProb.b; kmin+0.5];
-0509         tieProb2b.csense = [tieProb.csense <span class="string">'L'</span>];
-0510 
-0511         [~, sortOrder] = sort(model.rxns(indexes));
-0512         ranks = zeros(numel(indexes),1);
-0513         ranks(sortOrder) = (1:numel(indexes))';
-0514         idObj = zeros(size(prob.c));
-0515         idObj(intCols) = ranks;
-0516         tieProb2b.c = idObj;
-0517         res2b = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(tieProb2b,tieParams,verbose);
-0518         [isFeasible2b, isOptimal2b] = <a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res2b);
-0519         <span class="keyword">if</span> ~isOptimal2b
-0520             unproven{end+1} = <span class="string">'phase2b-idrank'</span>;
-0521         <span class="keyword">end</span>
-0522         <span class="keyword">if</span> isFeasible2b
-0523             <span class="comment">%Adopt the tie-resolved solution; exitFlag still reflects</span>
-0524             <span class="comment">%whether the *primary* (scores) objective was proven optimal,</span>
-0525             <span class="comment">%same as without resolveTies.</span>
-0526             res = res2b;
-0527         <span class="keyword">end</span>
-0528     <span class="keyword">end</span>
-0529     <span class="keyword">if</span> ~isempty(unproven)
-0530         EM = [<span class="string">'getMinNrFluxes tie resolution did not converge ('</span> strjoin(unproven,<span class="string">', '</span>) <span class="string">'): the selection among equally score-optimal solutions is itself an unproven incumbent, so resolveTies has reduced but not removed the run-to-run spread. Raise params.TimeLimit for a proven tie-break.'</span>];
-0531         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0532     <span class="keyword">end</span>
-0533 <span class="keyword">end</span>
-0534 
-0535 x=res.full(1:numel(model.rxns));<span class="comment">%the fluxes</span>
-0536 
-0537 ints = res.full(intsIndexes);
-0538 <span class="comment">%The margin for integers in gurobi is 10^-5; use 10^-3 to have some margin.</span>
-0539 I=ismember(toMinimize, model.rxns(indexes(ints &gt; 10^-3)));
-0540 
-0541 sel = (ints &gt; 10^-12) &amp; (ints &lt; 0.5);
-0542 <span class="keyword">if</span> sum(sel) &gt; 0
-0543     <span class="comment">%This may indicate that there is a problem with the tolerances in the solver</span>
-0544     disp([<span class="string">'getMinNrFluxes: Some variables meant to be boolean in the MILP have intermediate values. Num vars: '</span> num2str(sum(sel))])
-0545 <span class="keyword">end</span>
-0546 
-0547 <span class="keyword">end</span></pre></div>
+0402 prob.vartype=repmat(<span class="string">'C'</span>, 1, size(prob.A,2));
+0403 prob.vartype(intsIndexes) = <span class="string">'B'</span>;
+0404 prob.csense = repmat(<span class="string">'E'</span>, 1, size(prob.A,1));
+0405 prob.osense=1; <span class="comment">%minimize the objective</span>
+0406 
+0407 <span class="comment">%Defaults that suit this formulation, without discarding what the caller set</span>
+0408 <span class="keyword">if</span> ~isfield(params,<span class="string">'intTol'</span>)
+0409     params.intTol = 10^-9;
+0410 <span class="keyword">end</span>
+0411 <span class="keyword">if</span> ~isfield(params,<span class="string">'TimeLimit'</span>)
+0412     params.TimeLimit = 300;
+0413 <span class="keyword">end</span>
+0414 <span class="keyword">if</span> ~isfield(params,<span class="string">'Seed'</span>)
+0415     <span class="comment">%Although the solver reports &quot;optimal solution found&quot;, different seeds</span>
+0416     <span class="comment">%can return solutions with noticeably different objective values, so a</span>
+0417     <span class="comment">%fixed one is used to keep results reproducible</span>
+0418     params.Seed = 26;
+0419 <span class="keyword">end</span>
+0420 
+0421 <span class="comment">% Optimize the problem</span>
+0422 res = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params,verbose);
+0423 [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
+0424 
+0425 <span class="keyword">if</span> ~isFeasible
+0426     x=[];
+0427     I=[];
+0428     exitFlag=-1;
+0429     <span class="keyword">if</span> res.hitTimeLimit
+0430         <span class="comment">%Nothing is returned either way, but the caller reports -1 as &quot;no</span>
+0431         <span class="comment">%feasible solution exists&quot;, which is not what happened here.</span>
+0432         EM=<span class="string">'Time limit reached before finding a solution. Try increasing the TimeLimit parameter.'</span>;
+0433         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0434     <span class="keyword">end</span>
+0435     <span class="keyword">return</span>;
+0436 <span class="keyword">end</span>
+0437 <span class="keyword">if</span> res.hitTimeLimit || ~isOptimal
+0438     <span class="comment">%A feasible but suboptimal solution, i.e. the solver stopped before</span>
+0439     <span class="comment">%reaching optimality. The solution is still returned, but must not be</span>
+0440     <span class="comment">%reported as optimal: it may use more fluxes than the minimum.</span>
+0441     <span class="comment">%Not every solver reports this in its status, gurobi for one presents a</span>
+0442     <span class="comment">%MILP solution found before the limit as optimal, so res.hitTimeLimit is</span>
+0443     <span class="comment">%consulted as well.</span>
+0444     exitFlag=-2;
+0445 <span class="keyword">end</span>
+0446 
+0447 <span class="keyword">if</span> resolveTies
+0448     <span class="comment">%This MILP is highly degenerate: many reaction subsets reach the same</span>
+0449     <span class="comment">%score optimum, and the solver returns an arbitrary one -- reproducible</span>
+0450     <span class="comment">%for a fixed solver build + Seed, but fragile to a solver version bump</span>
+0451     <span class="comment">%or an unrelated change upstream of the MILP (see raven-gecko-parity#104,</span>
+0452     <span class="comment">%where this was demonstrated on genome-scale Human-GEM: the same Seed,</span>
+0453     <span class="comment">%same problem, but a different MILP construction path flipped a tied</span>
+0454     <span class="comment">%pair of reactions). This runs a lexicographic phase 2, holding the</span>
+0455     <span class="comment">%score objective at its optimum with a floor constraint: first minimise</span>
+0456     <span class="comment">%the count of &quot;on&quot; reactions (the sparsest optimum), then, among the</span>
+0457     <span class="comment">%sparsest, minimise their summed reaction-id rank (prefer lower ids).</span>
+0458     <span class="comment">%Ports raven-toolbox's _resolve_ties_fill (raven-toolbox#114).</span>
+0459     <span class="comment">%</span>
+0460     <span class="comment">%intCols identifies the int/binary variable columns directly from the</span>
+0461     <span class="comment">%block layout (prob.c = [zeros(rxns); zeros(2*revIndexes); scores(:);</span>
+0462     <span class="comment">%zeros(mets+indexes)]) rather than via find(prob.c~=0): a zero-scored</span>
+0463     <span class="comment">%reaction would otherwise silently drop out of the column count and</span>
+0464     <span class="comment">%misalign every later index into &quot;indexes&quot;.</span>
+0465     intCols = numel(model.rxns) + 2*numel(revIndexes) + (1:numel(indexes));
+0466     primaryObj = full(prob.c(intCols)' * res.full(intCols));
+0467     tol = max(abs(primaryObj)*1e-7, 1e-7);
+0468 
+0469     floorRow = sparse(1,size(prob.A,2));
+0470     floorRow(intCols) = prob.c(intCols)';
+0471     tieProb = prob;
+0472     tieProb.A = [prob.A; floorRow];
+0473     tieProb.a = tieProb.A;
+0474     tieProb.b = [prob.b; primaryObj+tol];
+0475     tieProb.csense = [prob.csense <span class="string">'L'</span>];
+0476 
+0477     <span class="comment">%An integer objective needs only a cheap absolute-gap proof, not a tiny</span>
+0478     <span class="comment">%relative one -- RAVEN's own MIPGap default (1e-12) can be slow to prove</span>
+0479     <span class="comment">%on a genome-scale problem where a gap below 1 already proves optimality</span>
+0480     <span class="comment">%exactly (mirrors raven-toolbox's own MIPGap=0/MIPGapAbs=0.4 for the same</span>
+0481     <span class="comment">%two phases).</span>
+0482     tieParams = params;
+0483     tieParams.MIPGap = 0;
+0484     tieParams.MIPGapAbs = 0.4;
+0485 
+0486     unproven = {};
+0487 
+0488     <span class="comment">%Phase 2a: fewest &quot;on&quot; reactions among the score-optimal solutions.</span>
+0489     countObj = zeros(size(prob.c));
+0490     countObj(intCols) = 1;
+0491     tieProb.c = countObj;
+0492     res2a = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(tieProb,tieParams,verbose);
+0493     [isFeasible2a, isOptimal2a] = <a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res2a);
+0494     <span class="keyword">if</span> ~isOptimal2a
+0495         unproven{end+1} = <span class="string">'phase2a-parsimony'</span>;
+0496     <span class="keyword">end</span>
+0497     <span class="keyword">if</span> isFeasible2a
+0498         kmin = full(countObj'*res2a.full);
+0499 
+0500         <span class="comment">%Phase 2b: among the sparsest, prefer lower reaction ids -- a</span>
+0501         <span class="comment">%deterministic tie-break independent of solver/seed.</span>
+0502         countRow = sparse(1,size(tieProb.A,2));
+0503         countRow(intCols) = 1;
+0504         tieProb2b = tieProb;
+0505         tieProb2b.A = [tieProb.A; countRow];
+0506         tieProb2b.a = tieProb2b.A;
+0507         tieProb2b.b = [tieProb.b; kmin+0.5];
+0508         tieProb2b.csense = [tieProb.csense <span class="string">'L'</span>];
+0509 
+0510         [~, sortOrder] = sort(model.rxns(indexes));
+0511         ranks = zeros(numel(indexes),1);
+0512         ranks(sortOrder) = (1:numel(indexes))';
+0513         idObj = zeros(size(prob.c));
+0514         idObj(intCols) = ranks;
+0515         tieProb2b.c = idObj;
+0516         res2b = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(tieProb2b,tieParams,verbose);
+0517         [isFeasible2b, isOptimal2b] = <a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res2b);
+0518         <span class="keyword">if</span> ~isOptimal2b
+0519             unproven{end+1} = <span class="string">'phase2b-idrank'</span>;
+0520         <span class="keyword">end</span>
+0521         <span class="keyword">if</span> isFeasible2b
+0522             <span class="comment">%Adopt the tie-resolved solution; exitFlag still reflects</span>
+0523             <span class="comment">%whether the *primary* (scores) objective was proven optimal,</span>
+0524             <span class="comment">%same as without resolveTies.</span>
+0525             res = res2b;
+0526         <span class="keyword">end</span>
+0527     <span class="keyword">end</span>
+0528     <span class="keyword">if</span> ~isempty(unproven)
+0529         EM = [<span class="string">'getMinNrFluxes tie resolution did not converge ('</span> strjoin(unproven,<span class="string">', '</span>) <span class="string">'): the selection among equally score-optimal solutions is itself an unproven incumbent, so resolveTies has reduced but not removed the run-to-run spread. Raise params.TimeLimit for a proven tie-break.'</span>];
+0530         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0531     <span class="keyword">end</span>
+0532 <span class="keyword">end</span>
+0533 
+0534 x=res.full(1:numel(model.rxns));<span class="comment">%the fluxes</span>
+0535 
+0536 ints = res.full(intsIndexes);
+0537 <span class="comment">%The margin for integers in gurobi is 10^-5; use 10^-3 to have some margin.</span>
+0538 I=ismember(toMinimize, model.rxns(indexes(ints &gt; 10^-3)));
+0539 
+0540 sel = (ints &gt; 10^-12) &amp; (ints &lt; 0.5);
+0541 <span class="keyword">if</span> sum(sel) &gt; 0
+0542     <span class="comment">%This may indicate that there is a problem with the tolerances in the solver</span>
+0543     disp([<span class="string">'getMinNrFluxes: Some variables meant to be boolean in the MILP have intermediate values. Num vars: '</span> num2str(sum(sel))])
+0544 <span class="keyword">end</span>
+0545 
+0546 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

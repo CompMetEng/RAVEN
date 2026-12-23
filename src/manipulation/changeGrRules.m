@@ -12,7 +12,8 @@ function model = changeGrRules(model,rxns,grRules,varargin)
 % grRules : char or cell
 %     the replacement or additional gene association. ' and ' indicates subunits, ' or '
 %     indicates isoenzymes, and brackets '()' separate different instances. A single
-%     rule applies to all reactions in rxns.
+%     rule applies to all reactions in rxns. An empty rule ('') removes the gene
+%     association when replace is true, and has no effect otherwise.
 %
 % Name-Value Arguments
 % --------------------
@@ -33,16 +34,25 @@ p=parseRAVENargs(varargin, {'replace',true});
 replace=p.replace;
 
 rxns=convertCharArray(rxns);
-grRules=convertCharArray(grRules);
+if ischar(grRules)
+    grRules={grRules};
+end
+grRules=reshape(convertCharArray(grRules),[],1);
 
-if isscalar(grRules) && ~isscalar(rxns)
-    grRules = repmat(grRules,1,numel(rxns));
+if isscalar(grRules)
+    grRules = repmat(grRules,numel(rxns),1);
 end
 if ~(numel(grRules)==numel(rxns))
-    error('Number of rxns and grRules should be identical')
+    error('RAVEN:badInput','Number of rxns and grRules should be identical')
 end
 
 % Add genes to model
+if ~isfield(model,'genes')
+    model.genes=cell(0,1);
+end
+if ~isfield(model,'grRules')
+    model.grRules=repmat({''},numel(model.rxns),1);
+end
 geneList = getGenesFromGrRules(grRules);
 genesToAdd.genes=setdiff(geneList,model.genes); % Only keep the genes that are not yet part of the model.genes.
 if ~isempty(genesToAdd.genes)
@@ -56,13 +66,13 @@ idx=getIndexes(model,rxns,'rxns');
 if replace==true % Replace old gene associations
     model.grRules(idx)=grRules;
 else % Add gene associations, add new gene rules after 'OR'.
-    % A reaction with no existing grRule yet gets the new rule directly:
-    % wrapping it as '() or (...)' regardless left an empty first clause,
-    % a string neither grRuleToDNF nor isDnfGrRule can parse.
-    existingRules=model.grRules(idx);
-    hasExisting=~cellfun(@isempty,existingRules);
-    combined=grRules;
-    combined(hasExisting)=strcat('(',existingRules(hasExisting),') or (',grRules(hasExisting),')');
+    % Only two non-empty rules are combined: '()' cannot be parsed.
+    combined=reshape(model.grRules(idx),[],1);
+    hasOld=~cellfun(@isempty,combined);
+    hasNew=~cellfun(@isempty,grRules);
+    both=hasOld & hasNew;
+    combined(both)=strcat('(',combined(both),') or (',grRules(both),')');
+    combined(~hasOld)=grRules(~hasOld);
     model.grRules(idx)=combined;
 end
 

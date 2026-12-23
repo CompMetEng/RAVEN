@@ -1,0 +1,99 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of readGeneTable</title>
+  <meta name="keywords" content="readGeneTable">
+  <meta name="description" content="readGeneTable  Gene-mapping table with every column as text.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../../index.html">Home</a> &gt;  <a href="../index.html">curation</a> &gt; <a href="index.html">private</a> &gt; readGeneTable.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../../index.html"><img alt="<" border="0" src="../../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for curation/private&nbsp;<img alt=">" border="0" src="../../right.png"></a></td></tr></table>-->
+
+<h1>readGeneTable
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>readGeneTable  Gene-mapping table with every column as text.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>function geneTable = readGeneTable(geneTable) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> readGeneTable  Gene-mapping table with every column as text.
+
+ Parameters
+ ----------
+ geneTable : table | char
+     a MATLAB table, or the path to a tab-delimited file with a header row.
+
+ Returns
+ -------
+ geneTable : table
+     the table, with every column as a cell array of char. A missing value
+     becomes ''.</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<ul style="list-style-image:url(../../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function values = toText(values)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function geneTable = readGeneTable(geneTable)</a>
+0002 <span class="comment">% readGeneTable  Gene-mapping table with every column as text.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% Parameters</span>
+0005 <span class="comment">% ----------</span>
+0006 <span class="comment">% geneTable : table | char</span>
+0007 <span class="comment">%     a MATLAB table, or the path to a tab-delimited file with a header row.</span>
+0008 <span class="comment">%</span>
+0009 <span class="comment">% Returns</span>
+0010 <span class="comment">% -------</span>
+0011 <span class="comment">% geneTable : table</span>
+0012 <span class="comment">%     the table, with every column as a cell array of char. A missing value</span>
+0013 <span class="comment">%     becomes ''.</span>
+0014 
+0015     <span class="keyword">if</span> ~istable(geneTable)
+0016         opts = detectImportOptions(geneTable, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'Delimiter'</span>, <span class="string">'\t'</span>, <span class="keyword">...</span>
+0017             <span class="string">'ReadVariableNames'</span>, true);
+0018         <span class="comment">% Numeric identifiers, such as GeneID, are read as text</span>
+0019         opts = setvartype(opts, opts.VariableNames, <span class="string">'char'</span>);
+0020         geneTable = readtable(geneTable, opts);
+0021     <span class="keyword">end</span>
+0022     <span class="keyword">for</span> name = geneTable.Properties.VariableNames
+0023         geneTable.(name{1}) = <a href="#_sub1" class="code" title="subfunction values = toText(values)">toText</a>(geneTable.(name{1}));
+0024     <span class="keyword">end</span>
+0025 <span class="keyword">end</span>
+0026 
+0027 <a name="_sub1" href="#_subfunctions" class="code">function values = toText(values)</a>
+0028     <span class="keyword">if</span> iscellstr(values)
+0029         <span class="keyword">return</span>
+0030     <span class="keyword">elseif</span> isnumeric(values)
+0031         isMissing = isnan(values);
+0032         values = compose(<span class="string">'%.15g'</span>, double(values));
+0033         values(isMissing) = {<span class="string">''</span>};
+0034     <span class="keyword">else</span>
+0035         values = string(values);
+0036         values(ismissing(values)) = &quot;&quot;;
+0037         values = cellstr(values);
+0038     <span class="keyword">end</span>
+0039 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

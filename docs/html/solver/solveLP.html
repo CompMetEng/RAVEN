@@ -54,7 +54,7 @@
      than maxRatio is split with auxiliary metabolites before solving,
      which preserves the feasible region (and thus the flux distribution
      of the original reactions). A common value is 1e6. No splitting is done
-     when maxRatio is absent (default struct with relGap=0.4).
+     when maxRatio is absent (default none).
  hsSol : struct
      hot-start solution for the LP solver, as hsSolOut from a previous
      call. It speeds up the solution when many similar optimisation
@@ -65,12 +65,15 @@
  solution : struct
      LP solution with fields:
 
-     - f : objective value
-     - x : primal (flux distribution)
+     - f : objective value. Inf if the objective is unbounded
+     - x : primal (flux distribution). An arbitrary feasible flux
+       distribution if the objective is unbounded
      - stat : exit flag (1 = optimisation terminated successfully, 0 =
        solution is feasible but not necessarily optimal, -1 = no feasible
        solution found, -2 = solution found but flux minimisation failed)
-     - msg : string describing the status of the optimisation
+     - msg : string describing the status of the optimisation. It states
+       if the problem is unbounded (stat is 0) or if the solver stopped at
+       a limit (stat is 0, or -1 if it has no solution)
      - sPrice : shadow price (only reported if minFlux was 0)
      - rCost : reduced cost (only reported if minFlux was 0)
  hsSolOut : struct
@@ -123,7 +126,7 @@ This function is called by:
 0026 <span class="comment">%     than maxRatio is split with auxiliary metabolites before solving,</span>
 0027 <span class="comment">%     which preserves the feasible region (and thus the flux distribution</span>
 0028 <span class="comment">%     of the original reactions). A common value is 1e6. No splitting is done</span>
-0029 <span class="comment">%     when maxRatio is absent (default struct with relGap=0.4).</span>
+0029 <span class="comment">%     when maxRatio is absent (default none).</span>
 0030 <span class="comment">% hsSol : struct</span>
 0031 <span class="comment">%     hot-start solution for the LP solver, as hsSolOut from a previous</span>
 0032 <span class="comment">%     call. It speeds up the solution when many similar optimisation</span>
@@ -134,207 +137,229 @@ This function is called by:
 0037 <span class="comment">% solution : struct</span>
 0038 <span class="comment">%     LP solution with fields:</span>
 0039 <span class="comment">%</span>
-0040 <span class="comment">%     - f : objective value</span>
-0041 <span class="comment">%     - x : primal (flux distribution)</span>
-0042 <span class="comment">%     - stat : exit flag (1 = optimisation terminated successfully, 0 =</span>
-0043 <span class="comment">%       solution is feasible but not necessarily optimal, -1 = no feasible</span>
-0044 <span class="comment">%       solution found, -2 = solution found but flux minimisation failed)</span>
-0045 <span class="comment">%     - msg : string describing the status of the optimisation</span>
-0046 <span class="comment">%     - sPrice : shadow price (only reported if minFlux was 0)</span>
-0047 <span class="comment">%     - rCost : reduced cost (only reported if minFlux was 0)</span>
-0048 <span class="comment">% hsSolOut : struct</span>
-0049 <span class="comment">%     solution to be used as hot-start solution (see the input parameters).</span>
-0050 <span class="comment">%     Set only if minFlux is 0 or 1, and only when the solver returns a</span>
-0051 <span class="comment">%     basis.</span>
-0052 <span class="comment">%</span>
-0053 <span class="comment">% Examples</span>
-0054 <span class="comment">% --------</span>
-0055 <span class="comment">%     [solution, hsSolOut] = solveLP(model, minFlux, params, hsSol);</span>
-0056 
-0057 p=parseRAVENargs(varargin, {<span class="string">'minFlux'</span>,0; <span class="string">'params'</span>,[]; <span class="string">'hsSol'</span>,[]});
-0058 minFlux=p.minFlux;
-0059 params=p.params;
-0060 <span class="keyword">if</span> isempty(params)
-0061     params.relGap=0.4;
-0062 <span class="keyword">end</span>
-0063 hsSol=p.hsSol;
-0064 
-0065 <span class="comment">%Default return values</span>
-0066 hsSolOut=[];
-0067 solution.x=[];
-0068 solution.f=[];
-0069 solution.stat=-1;
-0070 
-0071 <span class="comment">%Check for valid lb and ub</span>
-0072 <span class="keyword">if</span> ~isnumeric([model.lb,model.ub])
-0073     invalidBound = true(numel(model.lb),1);
-0074 <span class="keyword">else</span>
-0075     invalidBound = false(numel(model.lb),1);
-0076 <span class="keyword">end</span>
-0077 invalidBound = invalidBound | model.lb&gt;model.ub;
-0078 invalidBound = invalidBound | logical(sum(isnan([model.lb,model.ub]),2));
-0079 <span class="keyword">if</span> any(invalidBound)
-0080     error([<span class="string">'Invalid set of bounds for reaction(s): '</span>, strjoin(model.rxns(invalidBound),<span class="string">', '</span>), <span class="string">'.'</span>])
-0081 <span class="keyword">end</span>
-0082 <span class="comment">%Check for valid objective</span>
-0083 <span class="keyword">if</span> ~isnumeric(model.c) || any(isnan(model.c))
-0084     error(<span class="string">'Invalid defintion of objective function in model.c.'</span>)
-0085 <span class="keyword">end</span>
-0086 <span class="comment">%Check for valid S-matrix</span>
-0087 <span class="keyword">if</span> ~allfinite(model.S)
-0088     invalidS = ~isfinite(model.S);
-0089     error([<span class="string">'Invalid coefficients defined for reaction(s): '</span>, strjoin(model.rxns(any(invalidS)),<span class="string">', '</span>), <span class="string">'.'</span>])
-0090 <span class="keyword">end</span>
-0091 
-0092 <span class="comment">%Ignore the hot-start if the previous solution was not feasible</span>
-0093 <span class="keyword">if</span> isfield(hsSol,<span class="string">'stat'</span>)
-0094     <span class="keyword">if</span> hsSol.stat&lt;1
-0095         hsSol=[];
-0096     <span class="keyword">end</span>
-0097 <span class="keyword">end</span>
-0098 
-0099 <span class="comment">% Setup the linear problem for glpk</span>
-0100 prob        = [];
-0101 prob.c      = [model.c*-1;zeros(size(model.S,1),1)];
-0102 prob.b      = zeros(size(model.S,1), 1);
-0103 prob.lb     = [model.lb; model.b(:,1)];
-0104 prob.ub     = [model.ub; model.b(:,min(size(model.b,2),2))];
-0105 prob.csense = repmat(<span class="string">'E'</span>, 1, length(prob.b)); <span class="comment">% Equality constraints</span>
-0106 prob.osense = 1; 
-0107 prob.vartype = repmat(<span class="string">'C'</span>, 1, length(prob.c)); <span class="comment">% Fluxes are continuous values</span>
-0108 prob.A = [model.S -speye(size(model.S,1))];
-0109 prob.a = model.S;
-0110 
-0111 <span class="comment">%If hot-start should be used</span>
-0112 <span class="keyword">if</span> ~isempty(hsSol)
-0113     prob.vbasis=hsSol.vbasis;
-0114     prob.cbasis=hsSol.cbasis;
-0115 <span class="keyword">end</span>
-0116 
-0117 <span class="comment">% Parse the problem to the LP solver</span>
-0118 res = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params);
-0119 <span class="comment">% Swap the sign of the obj-value</span>
-0120 res.obj = -res.obj;
-0121 
-0122 <span class="comment">%Check if the problem was feasible and that the solution was optimal</span>
-0123 [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
-0124 
-0125 <span class="comment">%If the problem was infeasible using hot-start it is often possible to</span>
-0126 <span class="comment">%re-solve it without hot-start and get a feasible solution</span>
-0127 <span class="keyword">if</span> ~isFeasible &amp;&amp; ~isempty(hsSol)
-0128     prob=rmfield(prob,{<span class="string">'vbasis'</span>,<span class="string">'cbasis'</span>});
-0129     res=<a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params);
-0130     [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
-0131 <span class="keyword">end</span>
-0132 
-0133 <span class="comment">%Return without solution if the problem was infeasible</span>
-0134 <span class="keyword">if</span> ~isFeasible
-0135     solution.msg=<span class="string">'The problem is infeasible'</span>;
-0136     <span class="keyword">return</span>;
-0137 <span class="keyword">end</span>
-0138 <span class="keyword">if</span> ~isOptimal
-0139     solution.msg=<span class="string">'The problem is feasible, but not necessarily optimal'</span>;
-0140     solution.stat=0;
-0141 <span class="keyword">else</span>
-0142     <span class="comment">%All is well</span>
-0143     solution.stat=1;
-0144     solution.msg=<span class="string">'Optimal solution found'</span>;
-0145 <span class="keyword">end</span>
-0146 
-0147 <span class="comment">%Construct the output structure</span>
-0148 <span class="keyword">if</span> isfield(res,<span class="string">'full'</span>)
-0149     solution.x=res.full;
-0150     <span class="keyword">if</span> minFlux&lt;=1
-0151         <span class="keyword">if</span>(isfield(res,<span class="string">'vbasis'</span>)) <span class="comment">% gurobi uses vbasis and cbasis as hotstart</span>
-0152             hsSolOut.vbasis=res.vbasis;
-0153             hsSolOut.cbasis=res.cbasis;
-0154         <span class="keyword">end</span>
-0155     <span class="keyword">end</span>
-0156     solution.f=res.obj;
-0157 <span class="keyword">if</span> isfield(res,<span class="string">'dual'</span>)
-0158     solution.sPrice=res.dual;
-0159 <span class="keyword">else</span>
-0160     solution.sPrice=[];
-0161 <span class="keyword">end</span>
-0162 <span class="keyword">if</span> isfield(res,<span class="string">'rcost'</span>)
-0163     solution.rCost=res.rcost(1:numel(model.rxns));
-0164 <span class="keyword">else</span>
-0165     solution.rCost=[];
-0166 <span class="keyword">end</span>
-0167 
-0168 <span class="comment">%If either the square, the number, or the sum of fluxes should be minimized</span>
-0169 <span class="comment">%then the objective function value should be fixed before another</span>
-0170 <span class="comment">%optimization. It is not correct to fix the reactions which participate in</span>
-0171 <span class="comment">%the objective function to their values in solution.x, as there can be</span>
-0172 <span class="comment">%multiple solutions with the same objective function value. In addition,</span>
-0173 <span class="comment">%this approach could result in numerical issues when several fluxes are</span>
-0174 <span class="comment">%fixed. Instead a new &quot;fake metabolite&quot; is added to the problem. This</span>
-0175 <span class="comment">%metabolite is produced by each reaction with the stoichiometry that</span>
-0176 <span class="comment">%reaction has in the objective function. The equality constraint of that</span>
-0177 <span class="comment">%&quot;fake metabolite&quot; is then set to be at least as good as the objective</span>
-0178 <span class="comment">%function value.</span>
-0179 <span class="keyword">if</span> minFlux~=0
-0180     model.S=[model.S;model.c'];
-0181     model.mets=[model.mets;<span class="string">'TEMP'</span>];
-0182     
-0183     <span class="comment">%If the constraint on the objective function value is exact there is a</span>
-0184     <span class="comment">%larger risk of numerical errors. However for the quadratic fitting</span>
-0185     <span class="comment">%intervals are not allowed</span>
-0186     <span class="keyword">if</span> minFlux~=2
-0187         <span class="keyword">if</span> size(model.b,2)==1
-0188             model.b=[model.b model.b];
-0189         <span class="keyword">end</span>
-0190         <span class="keyword">if</span> solution.f&gt;0
-0191             model.b=[model.b;[solution.f*0.999999 inf]];
-0192         <span class="keyword">else</span>
-0193             model.b=[model.b;[solution.f*1.000001 inf]];
-0194         <span class="keyword">end</span>
-0195     <span class="keyword">else</span>
-0196         model.b=[model.b;ones(1,size(model.b,2))*solution.f];
-0197     <span class="keyword">end</span>
-0198     
-0199     <span class="keyword">switch</span> minFlux
-0200         <span class="comment">%The sum of fluxes should be minimized</span>
-0201         <span class="keyword">case</span> 1
-0202             <span class="comment">%Convert the model to the irreversible format</span>
-0203             revRxns=find(model.rev);
-0204             <span class="keyword">if</span> ~isempty(revRxns)
-0205                 iModel=convertToIrrev(model);
-0206             <span class="keyword">else</span>
-0207                 iModel=model;
-0208             <span class="keyword">end</span>
-0209             <span class="comment">%Minimize all fluxes</span>
-0210             iModel.c(:)=-1;
-0211             sol=<a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>(iModel,0,params);
-0212             
-0213             <span class="comment">%Map back to reversible fluxes</span>
-0214             <span class="keyword">if</span> sol.stat&gt;=0
-0215                 solution.x=sol.x(1:numel(model.c));
-0216                 solution.x(revRxns)=solution.x(revRxns)-sol.x(numel(model.c)+1:end);
-0217             <span class="keyword">else</span>
-0218                 EM=<span class="string">'Could not solve the problem of minimizing the sum of fluxes. Uses output from original problem'</span>;
-0219                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0220                 solution.stat=-2;
-0221             <span class="keyword">end</span>
-0222             
-0223         <span class="keyword">case</span> 2
-0224             error(<span class="string">'%Minimization of square of fluxes is deprecated'</span>)
-0225             
-0226             <span class="comment">%The number of fluxes should be minimized</span>
-0227         <span class="keyword">case</span> 3
-0228             [qx,I]=<a href="getMinNrFluxes.html" class="code" title="function [x,I,exitFlag]=getMinNrFluxes(model, varargin)">getMinNrFluxes</a>(model,model.rxns,params);
-0229             qx(~I)=0;
-0230             <span class="keyword">if</span> any(I)
-0231                 solution.x=qx;
-0232             <span class="keyword">else</span>
-0233                 EM=<span class="string">'Could not solve the problem of minimizing the number of fluxes. Uses output from linear program'</span>;
-0234                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0235                 solution.stat=-2;
-0236             <span class="keyword">end</span>
-0237     <span class="keyword">end</span>
-0238     solution=rmfield(solution,{<span class="string">'sPrice'</span>,<span class="string">'rCost'</span>});
-0239 <span class="keyword">end</span>
-0240 <span class="keyword">end</span></pre></div>
+0040 <span class="comment">%     - f : objective value. Inf if the objective is unbounded</span>
+0041 <span class="comment">%     - x : primal (flux distribution). An arbitrary feasible flux</span>
+0042 <span class="comment">%       distribution if the objective is unbounded</span>
+0043 <span class="comment">%     - stat : exit flag (1 = optimisation terminated successfully, 0 =</span>
+0044 <span class="comment">%       solution is feasible but not necessarily optimal, -1 = no feasible</span>
+0045 <span class="comment">%       solution found, -2 = solution found but flux minimisation failed)</span>
+0046 <span class="comment">%     - msg : string describing the status of the optimisation. It states</span>
+0047 <span class="comment">%       if the problem is unbounded (stat is 0) or if the solver stopped at</span>
+0048 <span class="comment">%       a limit (stat is 0, or -1 if it has no solution)</span>
+0049 <span class="comment">%     - sPrice : shadow price (only reported if minFlux was 0)</span>
+0050 <span class="comment">%     - rCost : reduced cost (only reported if minFlux was 0)</span>
+0051 <span class="comment">% hsSolOut : struct</span>
+0052 <span class="comment">%     solution to be used as hot-start solution (see the input parameters).</span>
+0053 <span class="comment">%     Set only if minFlux is 0 or 1, and only when the solver returns a</span>
+0054 <span class="comment">%     basis.</span>
+0055 <span class="comment">%</span>
+0056 <span class="comment">% Examples</span>
+0057 <span class="comment">% --------</span>
+0058 <span class="comment">%     [solution, hsSolOut] = solveLP(model, minFlux, params, hsSol);</span>
+0059 
+0060 p=parseRAVENargs(varargin, {<span class="string">'minFlux'</span>,0; <span class="string">'params'</span>,[]; <span class="string">'hsSol'</span>,[]});
+0061 minFlux=p.minFlux;
+0062 <span class="keyword">if</span> isempty(minFlux)
+0063     minFlux=0;
+0064 <span class="keyword">end</span>
+0065 params=p.params;
+0066 hsSol=p.hsSol;
+0067 
+0068 <span class="comment">%Default return values</span>
+0069 hsSolOut=[];
+0070 solution.x=[];
+0071 solution.f=[];
+0072 solution.stat=-1;
+0073 
+0074 <span class="comment">%Check for valid lb and ub</span>
+0075 <span class="keyword">if</span> ~isnumeric([model.lb,model.ub])
+0076     invalidBound = true(numel(model.lb),1);
+0077 <span class="keyword">else</span>
+0078     invalidBound = false(numel(model.lb),1);
+0079 <span class="keyword">end</span>
+0080 invalidBound = invalidBound | model.lb&gt;model.ub;
+0081 invalidBound = invalidBound | logical(sum(isnan([model.lb,model.ub]),2));
+0082 <span class="keyword">if</span> any(invalidBound)
+0083     error([<span class="string">'Invalid set of bounds for reaction(s): '</span>, strjoin(model.rxns(invalidBound),<span class="string">', '</span>), <span class="string">'.'</span>])
+0084 <span class="keyword">end</span>
+0085 <span class="comment">%Check for valid objective</span>
+0086 <span class="keyword">if</span> ~isnumeric(model.c) || any(isnan(model.c))
+0087     error(<span class="string">'Invalid defintion of objective function in model.c.'</span>)
+0088 <span class="keyword">end</span>
+0089 <span class="comment">%Check for valid S-matrix</span>
+0090 <span class="keyword">if</span> ~allfinite(model.S)
+0091     invalidS = ~isfinite(model.S);
+0092     error([<span class="string">'Invalid coefficients defined for reaction(s): '</span>, strjoin(model.rxns(any(invalidS)),<span class="string">', '</span>), <span class="string">'.'</span>])
+0093 <span class="keyword">end</span>
+0094 
+0095 <span class="comment">%Ignore the hot-start if the previous solution was not feasible</span>
+0096 <span class="keyword">if</span> isfield(hsSol,<span class="string">'stat'</span>)
+0097     <span class="keyword">if</span> hsSol.stat&lt;1
+0098         hsSol=[];
+0099     <span class="keyword">end</span>
+0100 <span class="keyword">end</span>
+0101 
+0102 <span class="comment">% Setup the linear problem for glpk</span>
+0103 prob        = [];
+0104 prob.c      = [model.c*-1;zeros(size(model.S,1),1)];
+0105 prob.b      = zeros(size(model.S,1), 1);
+0106 prob.lb     = [model.lb; model.b(:,1)];
+0107 prob.ub     = [model.ub; model.b(:,min(size(model.b,2),2))];
+0108 prob.csense = repmat(<span class="string">'E'</span>, 1, length(prob.b)); <span class="comment">% Equality constraints</span>
+0109 prob.osense = 1; 
+0110 prob.vartype = repmat(<span class="string">'C'</span>, 1, length(prob.c)); <span class="comment">% Fluxes are continuous values</span>
+0111 prob.A = [model.S -speye(size(model.S,1))];
+0112 prob.a = model.S;
+0113 
+0114 <span class="comment">%If hot-start should be used</span>
+0115 <span class="keyword">if</span> ~isempty(hsSol)
+0116     prob.vbasis=hsSol.vbasis;
+0117     prob.cbasis=hsSol.cbasis;
+0118 <span class="keyword">end</span>
+0119 
+0120 <span class="comment">% Parse the problem to the LP solver</span>
+0121 res = <a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params);
+0122 
+0123 <span class="comment">%Check if the problem was feasible and that the solution was optimal</span>
+0124 [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
+0125 
+0126 <span class="comment">%If the problem was infeasible using hot-start it is often possible to</span>
+0127 <span class="comment">%re-solve it without hot-start and get a feasible solution</span>
+0128 <span class="keyword">if</span> ~isFeasible &amp;&amp; ~isempty(hsSol)
+0129     prob=rmfield(prob,{<span class="string">'vbasis'</span>,<span class="string">'cbasis'</span>});
+0130     res=<a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params);
+0131     [isFeasible, isOptimal]=<a href="checkSolution.html" class="code" title="function [isFeasible, isOptimal]=checkSolution(res)">checkSolution</a>(res);
+0132 <span class="keyword">end</span>
+0133 
+0134 <span class="comment">%The problem is formulated as a minimisation of -c. The subtraction gives 0</span>
+0135 <span class="comment">%for an objective value of 0, where -res.obj gives -0, printed as -0.0000</span>
+0136 res.obj = 0-res.obj;
+0137 
+0138 <span class="comment">%Return without solution if none was found</span>
+0139 <span class="keyword">if</span> ~isFeasible
+0140     <span class="keyword">switch</span> res.status
+0141         <span class="keyword">case</span> <span class="string">'infeasible'</span>
+0142             solution.msg=<span class="string">'The problem is infeasible'</span>;
+0143         <span class="keyword">case</span> <span class="string">'limit'</span>
+0144             solution.msg=<span class="string">'The solver stopped at a limit before it found a solution'</span>;
+0145         <span class="keyword">otherwise</span>
+0146             solution.msg=[<span class="string">'The solver failed with status '</span> char(string(res.origStat))];
+0147     <span class="keyword">end</span>
+0148     <span class="keyword">return</span>;
+0149 <span class="keyword">end</span>
+0150 <span class="keyword">if</span> isOptimal
+0151     solution.stat=1;
+0152     solution.msg=<span class="string">'Optimal solution found'</span>;
+0153 <span class="keyword">else</span>
+0154     solution.stat=0;
+0155     <span class="keyword">switch</span> res.status
+0156         <span class="keyword">case</span> <span class="string">'unbounded'</span>
+0157             solution.msg=<span class="string">'The problem is unbounded'</span>;
+0158         <span class="keyword">case</span> <span class="string">'limit'</span>
+0159             solution.msg=<span class="string">'The solver stopped at a limit, the solution is feasible, but not necessarily optimal'</span>;
+0160         <span class="keyword">otherwise</span>
+0161             solution.msg=<span class="string">'The problem is feasible, but not necessarily optimal'</span>;
+0162     <span class="keyword">end</span>
+0163 <span class="keyword">end</span>
+0164 
+0165 <span class="comment">%Construct the output structure</span>
+0166 <span class="keyword">if</span> isfield(res,<span class="string">'full'</span>)
+0167     solution.x=res.full;
+0168     <span class="keyword">if</span> minFlux&lt;=1
+0169         <span class="keyword">if</span>(isfield(res,<span class="string">'vbasis'</span>)) <span class="comment">% gurobi uses vbasis and cbasis as hotstart</span>
+0170             hsSolOut.vbasis=res.vbasis;
+0171             hsSolOut.cbasis=res.cbasis;
+0172         <span class="keyword">end</span>
+0173     <span class="keyword">end</span>
+0174     solution.f=res.obj;
+0175 <span class="keyword">if</span> isfield(res,<span class="string">'dual'</span>)
+0176     solution.sPrice=res.dual;
+0177 <span class="keyword">else</span>
+0178     solution.sPrice=[];
+0179 <span class="keyword">end</span>
+0180 <span class="keyword">if</span> isfield(res,<span class="string">'rcost'</span>)
+0181     solution.rCost=res.rcost(1:numel(model.rxns));
+0182 <span class="keyword">else</span>
+0183     solution.rCost=[];
+0184 <span class="keyword">end</span>
+0185 
+0186 <span class="comment">%If either the square, the number, or the sum of fluxes should be minimized</span>
+0187 <span class="comment">%then the objective function value should be fixed before another</span>
+0188 <span class="comment">%optimization. It is not correct to fix the reactions which participate in</span>
+0189 <span class="comment">%the objective function to their values in solution.x, as there can be</span>
+0190 <span class="comment">%multiple solutions with the same objective function value. In addition,</span>
+0191 <span class="comment">%this approach could result in numerical issues when several fluxes are</span>
+0192 <span class="comment">%fixed. Instead a new &quot;fake metabolite&quot; is added to the problem. This</span>
+0193 <span class="comment">%metabolite is produced by each reaction with the stoichiometry that</span>
+0194 <span class="comment">%reaction has in the objective function. The equality constraint of that</span>
+0195 <span class="comment">%&quot;fake metabolite&quot; is then set to be at least as good as the objective</span>
+0196 <span class="comment">%function value.</span>
+0197 <span class="keyword">if</span> minFlux~=0 &amp;&amp; ~isinf(solution.f)
+0198     model.S=[model.S;model.c'];
+0199     model.mets=[model.mets;<span class="string">'TEMP'</span>];
+0200     
+0201     <span class="comment">%If the constraint on the objective function value is exact there is a</span>
+0202     <span class="comment">%larger risk of numerical errors. However for the quadratic fitting</span>
+0203     <span class="comment">%intervals are not allowed</span>
+0204     <span class="keyword">if</span> minFlux~=2
+0205         <span class="keyword">if</span> size(model.b,2)==1
+0206             model.b=[model.b model.b];
+0207         <span class="keyword">end</span>
+0208         <span class="keyword">if</span> solution.f&gt;0
+0209             model.b=[model.b;[solution.f*0.999999 inf]];
+0210         <span class="keyword">else</span>
+0211             model.b=[model.b;[solution.f*1.000001 inf]];
+0212         <span class="keyword">end</span>
+0213     <span class="keyword">else</span>
+0214         model.b=[model.b;ones(1,size(model.b,2))*solution.f];
+0215     <span class="keyword">end</span>
+0216     
+0217     <span class="keyword">switch</span> minFlux
+0218         <span class="comment">%The sum of fluxes should be minimized</span>
+0219         <span class="keyword">case</span> 1
+0220             <span class="comment">%Convert the model to the irreversible format</span>
+0221             revRxns=find(model.rev~=0 | model.lb&lt;0); <span class="comment">%as convertToIrrev</span>
+0222             <span class="keyword">if</span> ~isempty(revRxns)
+0223                 iModel=convertToIrrev(model);
+0224             <span class="keyword">else</span>
+0225                 iModel=model;
+0226             <span class="keyword">end</span>
+0227             <span class="comment">%Minimize all fluxes</span>
+0228             iModel.c(:)=-1;
+0229             sol=<a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>(iModel,0,params);
+0230             
+0231             <span class="comment">%Map back to reversible fluxes</span>
+0232             <span class="keyword">if</span> sol.stat&gt;=0
+0233                 solution.x=sol.x(1:numel(model.c));
+0234                 solution.x(revRxns)=solution.x(revRxns)-sol.x(numel(model.c)+1:end);
+0235             <span class="keyword">else</span>
+0236                 EM=<span class="string">'Could not solve the problem of minimizing the sum of fluxes. Uses output from original problem'</span>;
+0237                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0238                 solution.stat=-2;
+0239             <span class="keyword">end</span>
+0240             
+0241         <span class="keyword">case</span> 2
+0242             error(<span class="string">'%Minimization of square of fluxes is deprecated'</span>)
+0243             
+0244             <span class="comment">%The number of fluxes should be minimized</span>
+0245         <span class="keyword">case</span> 3
+0246             [qx,I,exitFlag]=<a href="getMinNrFluxes.html" class="code" title="function [x,I,exitFlag]=getMinNrFluxes(model, varargin)">getMinNrFluxes</a>(model,model.rxns,params);
+0247             <span class="keyword">if</span> exitFlag~=-1
+0248                 qx(~I)=0;
+0249                 solution.x=qx;
+0250                 <span class="keyword">if</span> exitFlag==-2
+0251                     solution.stat=0;
+0252                     solution.msg=<span class="string">'The solver stopped before the number of fluxes was proven to be minimal'</span>;
+0253                 <span class="keyword">end</span>
+0254             <span class="keyword">else</span>
+0255                 EM=<span class="string">'Could not solve the problem of minimizing the number of fluxes. Uses output from linear program'</span>;
+0256                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0257                 solution.stat=-2;
+0258             <span class="keyword">end</span>
+0259     <span class="keyword">end</span>
+0260     solution=rmfield(solution,{<span class="string">'sPrice'</span>,<span class="string">'rCost'</span>});
+0261 <span class="keyword">end</span>
+0262 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

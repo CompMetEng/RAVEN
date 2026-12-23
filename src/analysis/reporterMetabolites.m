@@ -67,6 +67,9 @@ function repMets=reporterMetabolites(model,genes,genePValues,varargin)
 % scored genes, so the results are deterministic.
 
 genes=convertCharArray(genes);
+if isempty(genes)
+    genes={};
+end
 p=parseRAVENargs(varargin, {'printResults',false; 'outputFile',[]; 'geneFoldChanges',[]});
 printResults=p.printResults;
 outputFile=p.outputFile;
@@ -105,13 +108,16 @@ if any(geneFoldChanges)
 end
 genePValues(isnan(genePValues))=[];
 
+%A P-value of 0 stands for one that is too small to be stored, so it gets the
+%Z-score of the smallest number
+genePValues=max(genePValues,realmin);
+
 %Convert p-values to Z-scores. Uses base MATLAB erfcinv instead of the
 %Statistics Toolbox norminv: -norminv(p) == sqrt(2)*erfcinv(2*p).
 geneZScores=sqrt(2)*erfcinv(2*genePValues);
 
-%This is to prevent errors if the p-values are exactly 0 or 1
+%This is to prevent errors if the p-values are exactly 1
 geneZScores(geneZScores==-inf)=-15;
-geneZScores(geneZScores==inf)=15;
 
 %For each metabolite, calculate the aggregate Z-score and keep track of the
 %number of neighbouring genes
@@ -233,8 +239,8 @@ if printResults==true
 end
 
 %Print results to file
-if any(outputFile)
-    fid=fopen(outputFile,'w');
+if ~isempty(outputFile)
+    fid=fopen(char(outputFile),'w');
     for i=1:numel(repMets)
         fprintf(fid,['REPORTER METABOLITES USING TEST TYPE: ' repMets(i).test '\n']);
         fprintf(fid,'ID\tNAME\tZ-SCORE\tP-VALUE\tNUMBER OF NEIGHBOURS\tAVERAGE Z-SCORE\tSTD Z-SCORE\n');

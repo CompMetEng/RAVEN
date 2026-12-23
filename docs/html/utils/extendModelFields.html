@@ -1,0 +1,175 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of extendModelFields</title>
+  <meta name="keywords" content="extendModelFields">
+  <meta name="description" content="extendModelFields  Append entries to every field of one entity type.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">utils</a> &gt; extendModelFields.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for utils&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>extendModelFields
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>extendModelFields  Append entries to every field of one entity type.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function model=extendModelFields(model,type,source) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> extendModelFields  Append entries to every field of one entity type.
+
+ Appends reactions, metabolites, genes or compartments to all fields in the
+ ravenModelFields registry that the model has, and to S, rxnGeneMat and b,
+ so that no field gets out of step with the ids. A new entry is a copy of an
+ existing one or holds the default value of the field. The caller then sets
+ the ids of the new entries and the values that differ.
+
+ Parameters
+ ----------
+ model : struct
+     a model structure.
+ type : char
+     the entity type to append: &quot;rxn&quot;, &quot;met&quot;, &quot;gene&quot; or &quot;comp&quot;.
+ source : double
+     vector with one element per new entry: the index of the entry to copy,
+     or 0 for an entry with default values.
+
+ Returns
+ -------
+ model : struct
+     the model with numel(source) entries appended. A copied entry also has
+     a copied id, which the caller must replace.
+
+ Examples
+ --------
+     %Append a copy of reaction 5
+     model=extendModelFields(model,'rxn',5);
+     model.rxns{end}='R5_copy';
+     %Append two metabolites with default values
+     model=extendModelFields(model,'met',[0 0]);
+     model.mets(end-1:end)={'a_c';'b_c'};</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="ravenModelFields.html" class="code" title="function reg = ravenModelFields()">ravenModelFields</a>	ravenModelFields  Declarative registry of all RAVEN model struct fields.</li></ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function model=extendModelFields(model,type,source)</a>
+0002 <span class="comment">% extendModelFields  Append entries to every field of one entity type.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% Appends reactions, metabolites, genes or compartments to all fields in the</span>
+0005 <span class="comment">% ravenModelFields registry that the model has, and to S, rxnGeneMat and b,</span>
+0006 <span class="comment">% so that no field gets out of step with the ids. A new entry is a copy of an</span>
+0007 <span class="comment">% existing one or holds the default value of the field. The caller then sets</span>
+0008 <span class="comment">% the ids of the new entries and the values that differ.</span>
+0009 <span class="comment">%</span>
+0010 <span class="comment">% Parameters</span>
+0011 <span class="comment">% ----------</span>
+0012 <span class="comment">% model : struct</span>
+0013 <span class="comment">%     a model structure.</span>
+0014 <span class="comment">% type : char</span>
+0015 <span class="comment">%     the entity type to append: &quot;rxn&quot;, &quot;met&quot;, &quot;gene&quot; or &quot;comp&quot;.</span>
+0016 <span class="comment">% source : double</span>
+0017 <span class="comment">%     vector with one element per new entry: the index of the entry to copy,</span>
+0018 <span class="comment">%     or 0 for an entry with default values.</span>
+0019 <span class="comment">%</span>
+0020 <span class="comment">% Returns</span>
+0021 <span class="comment">% -------</span>
+0022 <span class="comment">% model : struct</span>
+0023 <span class="comment">%     the model with numel(source) entries appended. A copied entry also has</span>
+0024 <span class="comment">%     a copied id, which the caller must replace.</span>
+0025 <span class="comment">%</span>
+0026 <span class="comment">% Examples</span>
+0027 <span class="comment">% --------</span>
+0028 <span class="comment">%     %Append a copy of reaction 5</span>
+0029 <span class="comment">%     model=extendModelFields(model,'rxn',5);</span>
+0030 <span class="comment">%     model.rxns{end}='R5_copy';</span>
+0031 <span class="comment">%     %Append two metabolites with default values</span>
+0032 <span class="comment">%     model=extendModelFields(model,'met',[0 0]);</span>
+0033 <span class="comment">%     model.mets(end-1:end)={'a_c';'b_c'};</span>
+0034 
+0035 type=char(type);
+0036 idFields=struct(<span class="string">'rxn'</span>,<span class="string">'rxns'</span>,<span class="string">'met'</span>,<span class="string">'mets'</span>,<span class="string">'gene'</span>,<span class="string">'genes'</span>,<span class="string">'comp'</span>,<span class="string">'comps'</span>);
+0037 <span class="keyword">if</span> ~isfield(idFields,type)
+0038     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'type must be &quot;rxn&quot;, &quot;met&quot;, &quot;gene&quot; or &quot;comp&quot;.'</span>);
+0039 <span class="keyword">end</span>
+0040 source=source(:);
+0041 nOld=numel(model.(idFields.(type)));
+0042 nNew=numel(source);
+0043 isCopy=source&gt;0;
+0044 <span class="keyword">if</span> any(source&lt;0 | source&gt;nOld | source~=round(source))
+0045     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'source must hold indices of existing entries, or 0 for default values.'</span>);
+0046 <span class="keyword">end</span>
+0047 <span class="keyword">if</span> nNew==0
+0048     <span class="keyword">return</span>
+0049 <span class="keyword">end</span>
+0050 
+0051 reg=<a href="ravenModelFields.html" class="code" title="function reg = ravenModelFields()">ravenModelFields</a>();
+0052 reg=reg(strcmp({reg.type},type));
+0053 <span class="keyword">for</span> i=1:numel(reg)
+0054     name=reg(i).name;
+0055     <span class="keyword">if</span> ~isfield(model,name)
+0056         <span class="keyword">continue</span>
+0057     <span class="keyword">end</span>
+0058     old=model.(name)(:);
+0059     <span class="keyword">if</span> iscell(old)
+0060         new=cell(nNew,1);
+0061         <span class="keyword">if</span> ischar(reg(i).default)
+0062             new(:)={<span class="string">''</span>};
+0063         <span class="keyword">end</span>
+0064         <span class="keyword">if</span> strcmp(name,<span class="string">'subSystems'</span>) &amp;&amp; any(cellfun(@iscell,old))
+0065             <span class="comment">%Nested in a model with several subsystems per reaction</span>
+0066             new(:)={{<span class="string">''</span>}};
+0067         <span class="keyword">end</span>
+0068     <span class="keyword">else</span>
+0069         new=repmat(cast(reg(i).default,<span class="string">'like'</span>,old),nNew,1);
+0070     <span class="keyword">end</span>
+0071     new(isCopy)=old(source(isCopy));
+0072     model.(name)=[old;new];
+0073 <span class="keyword">end</span>
+0074 
+0075 <span class="comment">%The matrices, with one column of picks per copied entry</span>
+0076 pick=sparse(source(isCopy),find(isCopy),1,nOld,nNew);
+0077 <span class="keyword">switch</span> type
+0078     <span class="keyword">case</span> <span class="string">'rxn'</span>
+0079         <span class="keyword">if</span> isfield(model,<span class="string">'S'</span>)
+0080             model.S=[model.S model.S*pick];
+0081         <span class="keyword">end</span>
+0082         <span class="keyword">if</span> isfield(model,<span class="string">'rxnGeneMat'</span>)
+0083             model.rxnGeneMat=[model.rxnGeneMat;pick'*model.rxnGeneMat];
+0084         <span class="keyword">end</span>
+0085     <span class="keyword">case</span> <span class="string">'met'</span>
+0086         <span class="keyword">if</span> isfield(model,<span class="string">'S'</span>)
+0087             model.S=[model.S;pick'*model.S];
+0088         <span class="keyword">end</span>
+0089         <span class="keyword">if</span> isfield(model,<span class="string">'b'</span>)
+0090             model.b=[model.b;full(pick'*model.b)];
+0091         <span class="keyword">end</span>
+0092     <span class="keyword">case</span> <span class="string">'gene'</span>
+0093         <span class="keyword">if</span> isfield(model,<span class="string">'rxnGeneMat'</span>)
+0094             model.rxnGeneMat=[model.rxnGeneMat model.rxnGeneMat*pick];
+0095         <span class="keyword">end</span>
+0096 <span class="keyword">end</span>
+0097 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

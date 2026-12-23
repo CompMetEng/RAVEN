@@ -1,6 +1,9 @@
 function exportToExcelFormat(model,varargin)
 % exportToExcelFormat  Export a model to the Microsoft Excel model format.
 %
+% The format has no column for b, metSmiles, metNotes, proteins, the deltaG
+% values and some less used fields: a warning names those that are not empty.
+%
 % Parameters
 % ----------
 % model : struct
@@ -35,6 +38,11 @@ if sortIds==true
 end
 
 checkModelStruct(model);
+warnLostFields(model,'Excel',{'rxns','rxnNames','eccodes','grRules','lb','ub','c',...
+    'rxnComps','rxnMiriams','subSystems','rxnNotes','rxnReferences',...
+    'rxnConfidenceScores','mets','metNames','unconstrained','metMiriams',...
+    'metFormulas','inchis','metComps','metCharges','comps','compNames',...
+    'compOutside','compMiriams','genes','geneMiriams','geneShortNames','geneComps'});
 
 [~, ~, B]=fileparts(fileName);
 
@@ -157,7 +165,7 @@ rxnSheet=[rxnSheet ub];
 rxnSheet=[rxnSheet objective];
 
 if isfield(model,'rxnComps')
-    rxnSheet=[rxnSheet model.comps(model.rxnComps)];
+    rxnSheet=[rxnSheet compColumn(model,'rxnComps')];
 else
     rxnSheet=[rxnSheet emptyColumn];
 end
@@ -231,16 +239,8 @@ for i=1:numel(model.mets)
         end
     end
     
-    % Making sure that only these metFormulas are exported, which do not
-    % have InChI strings
     if isfield(model,'metFormulas')
-        if isfield(model,'inchis')
-            if isempty(model.inchis{i})
-                metSheet(i,6)=model.metFormulas(i);
-            end
-        else
-            metSheet(i,6)=model.metFormulas(i);
-        end
+        metSheet(i,6)=model.metFormulas(i);
     end
     
     if isfield(model,'inchis')
@@ -313,9 +313,9 @@ if isfield(model,'genes')
         if isfield(model,'geneShortNames')
             geneSheet(i,4)=model.geneShortNames(i);
         end
-        if isfield(model,'geneComps')
-            geneSheet(i,5)=model.comps(model.geneComps(i));
-        end
+    end
+    if isfield(model,'geneComps')
+        geneSheet(:,5)=compColumn(model,'geneComps');
     end
     
     sheets=appendSheet(sheets,'GENES',headers,geneSheet,true,{});
@@ -402,6 +402,14 @@ end
 
 %Write all accumulated sheets to the .xlsx file in one pass.
 writeExcel(fileName,sheets);
+end
+
+function column=compColumn(model,field)
+%The compartment ids of reactions or genes, blank where none is given (NaN)
+compIndex=model.(field)(:);
+column=cell(numel(compIndex),1);
+hasComp=~isnan(compIndex);
+column(hasComp)=model.comps(compIndex(hasComp));
 end
 
 function sheets=appendSheet(sheets,name,header,data,isIntegers,colFormats)

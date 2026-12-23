@@ -85,7 +85,7 @@ biomassIdx = find(model.c ~= 0, 1);
 % Determine min growth from the merged (single-compartment) model
 if isempty(minGrowth)
     sol = solveLP(model);
-    if isempty(sol.f) || sol.f <= 0
+    if isempty(sol.f) || ~isfinite(sol.f) || sol.f <= 0
         error('RAVEN:badInput','merged model does not grow; pass minGrowth.');
     end
     minGrowth = 0.1 * sol.f;

@@ -7,7 +7,12 @@ function prepData = prepINITModel(origRefModel, taskStruct, varargin)
 % Parameters
 % ----------
 % origRefModel : struct
-%     the template model, such as Human-GEM or Mouse-GEM.
+%     the template model, such as Human-GEM or Mouse-GEM. Exchange
+%     metabolites (marked in model.unconstrained) are removed, so that the
+%     exchange reactions are open; the tasks set their own exchange. The
+%     bounds of the exchange reactions do not limit which reactions ftINIT
+%     can keep: they are open while ftINIT selects reactions, and the
+%     resulting model has the bounds of the template.
 % taskStruct : struct
 %     the essential tasks, for example loaded with
 %     taskStruct = parseTaskList('../data/metabolicTasks_Essential.txt').
@@ -28,8 +33,9 @@ function prepData = prepINITModel(origRefModel, taskStruct, varargin)
 %     reactions that are left outside the MILP when bit b7 of the
 %     RxnsToIgnoreMask of INITStepDesc is 1 (default {}).
 % extComp : char
-%     name of the external compartment, such as 's' or 'e'. This is used for
-%     identifying exchange and import reactions (default 'e').
+%     id of the external compartment in model.comps, such as 's' or 'e'. This
+%     is used for identifying exchange and import reactions. An error is
+%     raised if the model does not have it (default 'e').
 % skipScaling : logical
 %     if true the scaling step is not run on the minimal model. The scaling
 %     removes large differences between the stoichiometric coefficients
@@ -40,10 +46,12 @@ function prepData = prepINITModel(origRefModel, taskStruct, varargin)
 %     to carry flux, which can make the solution infeasible. If the solution
 %     is infeasible, turning the scaling off may help; the bounds then stay as in
 %     the template and the MILP caps the per-reaction big-M at 1000 (bigMCap
-%     in ftINITInternalAlg). In raven-toolbox's ftinit on Human-GEM (one cell
-%     line, big_m 1000) the pipeline without scaling was feasible but took
-%     157 s against 83 s with scaling. The bounds of the scaled model are set to 1000 where the upper bound is above 0 and
-%     to -1000 where the lower bound is below 0; zero bounds stay 0. Only the
+%     in ftINITInternalAlg). In raven-toolbox's ftinit on Human-GEM, the
+%     pipeline without scaling was infeasible for five of five cell lines
+%     with a proven absolute gap of 1, and an earlier build with the default
+%     gaps was feasible. The bounds of the scaled model are set to 1000 where
+%     the upper bound is above 0 and to -1000 where the lower
+%     bound is below 0; zero bounds stay 0. Only the
 %     minModel is scaled; the scaling is not present in the final model
 %     (default false).
 % runParallel : logical
@@ -75,6 +83,11 @@ if ~isempty(taskStruct)
     end
 end
 
+extComp = char(extComp);
+if ~ismember(extComp,origRefModel.comps)
+    error('RAVEN:badInput','%s',ravenList(['The external compartment "' extComp '" is not in the model. Set extComp to one of:'],origRefModel.comps));
+end
+
 disp('Step 1: Gene rules')
 [origRefModel.grRules, origRefModel.rxnGeneMat] = standardizeGrRules(origRefModel, true);
 
@@ -95,10 +108,16 @@ end
 % models produced. Therefore, this is done as a separate step.
 % This takes quite some time to run
 disp('Step 2: First simplification')
-[~,deletedDeadEndRxns] = simplifyModel(origRefModel,true,false,true,true,true);
+%The exchange reactions are open here and in minModel, so that the scores and not
+%the medium in the bounds of the template decide which reactions ftINIT keeps
+[~,deletedDeadEndRxns] = simplifyModel(openExchanges(origRefModel),true,false,true,true,true);
 
 % get reduced model
 cModel = removeReactions(origRefModel,deletedDeadEndRxns,false,true);
+%Exchange metabolites would be mass balanced in the MILP and block all exchange
+if isfield(cModel,'unconstrained')
+    cModel = simplifyModel(cModel);
+end
 
 
 %Then, run the tasks to find out which reactions are essential. These rxns
@@ -170,7 +189,7 @@ if ~isempty(taskStruct)
     %to force flux in is negative. We don't need to do anything else, runINIT will then handle all essential rxns
     %as irreversible (and will not add any integers etc. for them).
 
-    minModel1 = cModel;
+    minModel1 = openExchanges(cModel);
     %for the essential rxns where we should force flux in the positive direction, just make them irreversible
     %for the negative direction, we do the same, but also flip the direction of the reaction
 
@@ -183,8 +202,14 @@ if ~isempty(taskStruct)
     minModel1.rev(selInd) = 0;
     minModel1.lb(selInd) = 0;
 else
-    minModel1 = cModel;
+    minModel1 = openExchanges(cModel);
 end
+%Write the reactions that can only run backwards in the forward direction,
+%since mergeLinear reads the direction from S and rev
+backward = minModel1.lb < 0 & minModel1.ub <= 0;
+minModel1 = reverseRxns(minModel1, minModel1.rxns(backward));
+minModel1.rev(backward) = 0;
+
 %Now, remove reversibility on any reactions that can only be run in one direction - that simplifies the problem
 %This takes a long time to run (at least an hour or so).
 %This is an important step, we go from 5533 to 3734 reversible rxns, which reduces the size of the MILP,
@@ -247,7 +272,7 @@ toIgnoreS = false(numel(minModel2.rxns),1);
 %We really only skip the reactions with two metabolites
 %where they are the same but different compartments - only skip the transport into the cell for now
 numMets = sum(minModel2.S ~= 0, 1);
-scomp = find(strcmp(minModel2.comps,extComp));
+[~,scomp] = ismember(extComp,minModel2.comps);
 for i = 1:length(minModel2.rxns)
     %check that it has no GPR and that the rxn has two metabolites
     if strcmp(minModel2.grRules(i),'') && (numMets(i) == 2)
@@ -302,12 +327,11 @@ end
 toIgnoreSpont = ismember(minModel2.rxns, spontRxnNames);%only 10 rxns in human-GEM
 
 %rxns without GPRs in the s compartment (outside the cell)
-sCompInd = find(strcmp(minModel2.comps, extComp));
 for i = 1:length(minModel2.rxns)
     metsInd = find(minModel2.S(:,i) ~= 0);
     %check that it has more than 1 metabolite (not exch rxn) and no GPR
     if length(metsInd) > 1 && isempty(minModel2.grRules{i})
-        if  all(minModel2.metComps(metsInd) == sCompInd)
+        if  all(minModel2.metComps(metsInd) == scomp)
             toIgnoreS(i) = true;
         end
     end
@@ -352,4 +376,11 @@ prepData.toIgnoreS = toIgnoreS;
 prepData.toIgnoreCustomRxns = ismember(minModel2.rxns, customRxnsToIgnore);
 prepData.toIgnoreAllWithoutGPRs = toIgnoreAllWithoutGPRs;
 
+end
+
+function model=openExchanges(model)
+[~,exchInd] = getExchangeRxns(model);
+model.lb(exchInd) = min(model.lb(exchInd),-1000);
+model.ub(exchInd) = max(model.ub(exchInd),1000);
+model.rev(exchInd) = 1;
 end

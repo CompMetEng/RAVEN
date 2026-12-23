@@ -62,7 +62,7 @@ end
 %Keep track of which reactions only contained one metabolite before the
 %merging as they are probable exchange reactions.
 if deleteRxnsWithOneMet==true
-    reservedRxns=model.rxns(sum(model.S~=0)==1);
+    reservedRxns=model.rxns(sum(model.S~=0,1)==1);
     if ~isempty(reservedRxns) && ~isfield(model,'unconstrained')
         %If there is no unconstrained field these reactions are probably
         %exchange reactions and shall be kept. If not then print a warning
@@ -71,52 +71,29 @@ if deleteRxnsWithOneMet==true
     end
 end
 
-%Loop through each metabolite name, and if a copy is not unconstrained then
-%change the S matrix to use the copy chosen as described in the Notes
-%Group metabolite indices by name once, rather than re-scanning all of
-%model.metNames (via ismember) for every unique name, which is quadratic
-%in a genome-scale model's (unique names x mets) count.
+%Merge the copies of each metabolite name into the copy chosen as described in
+%the Notes: one in compartment "s" before the others, then the id that sorts
+%first. Unconstrained copies are left out if they are kept
 [uNames,~,nameGroup]=unique(model.metNames);
-sameNameIdx=accumarray(nameGroup,(1:numel(nameGroup))',[numel(uNames) 1],@(v) {v});
-for i=1:numel(uNames)
-    %Find all metabolites with this name..
-    I=false(numel(model.metNames),1);
-    I(sameNameIdx{i})=true;
-
-    %Choose the copy that the other "un-unconstrained" copies are merged
-    %into: one already in compartment "s" if there is one, otherwise the
-    %one whose id sorts first.
-    if keepUnconstrained==true
-        candidates=find(I & model.unconstrained==false);
-        
-        %This could happen if there is only one metabolite and it is
-        %unconstrained
-        if isempty(candidates)
-            continue;
-        end
-    else
-        candidates=find(I);
-    end
-    inMerged=candidates(strcmp(model.comps(model.metComps(candidates)),'s'));
-    if ~isempty(inMerged)
-        candidates=inMerged;
-    end
-    [~,first]=sort(model.mets(candidates));
-    mergeTo=candidates(first(1));
-    I(mergeTo)=false; %Do not do anything for itself
-    I=find(I);
-    
-    %Go through each of the metabolites with this name and update them to
-    %mergeTo
-    for j=1:numel(I)
-        if keepUnconstrained==true && model.unconstrained(I(j))==true
-            continue;
-        end
-        %Update the S matrix
-        model.S(mergeTo,:)=model.S(mergeTo,:)+model.S(I(j),:);
-        model.S(I(j),:)=0;
-    end
+nMets=numel(model.mets);
+if keepUnconstrained==true
+    candidates=find(model.unconstrained==0);
+else
+    candidates=(1:nMets)';
 end
+inMerged=reshape(strcmp(model.comps(model.metComps),'s'),[],1);
+[~,byId]=sort(model.mets(candidates));
+candidates=candidates(byId);
+[~,byComp]=sort(~inMerged(candidates));
+candidates=candidates(byComp);
+[groups,first]=unique(nameGroup(candidates),'first');
+mergeTo=zeros(numel(uNames),1);
+mergeTo(groups)=candidates(first);
+
+%Each row of S is added to the row of the copy that it is merged into
+target=(1:nMets)';
+target(candidates)=mergeTo(nameGroup(candidates));
+model.S=sparse(target,(1:nMets)',1,nMets,nMets)*model.S;
 
 %Remove all metabolites that are no longer used (with a bit of a trick)
 model=removeReactions(model,{},true);
@@ -126,6 +103,11 @@ model.compNames={'System'};
 model.comps={'s'};
 model.compOutside={''};
 model.metComps=ones(numel(model.mets),1);
+for field={'rxnComps','geneComps'}
+    if isfield(model,field{1})
+        model.(field{1})(:)=1;
+    end
+end
 %The per-compartment MIRIAM annotations no longer apply once every
 %compartment is merged into one, and leaving them would desync compMiriams
 %from the rebuilt comps. Drop them.
@@ -146,7 +128,7 @@ end
 model=removeMets(model,{},false,true,true);
 
 if deleteRxnsWithOneMet==true
-    I=model.rxns(sum(model.S~=0)==1);
+    I=model.rxns(sum(model.S~=0,1)==1);
     
     %Delete the reactions that contain only one metabolite after the
     %merging but not before

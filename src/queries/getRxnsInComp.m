@@ -33,7 +33,7 @@ includePartial=p.includePartial;
 J=find(ismember(upper(model.comps),upper(comp)));
 
 if numel(J)~=1
-    EM=['No unique match to compartment "' comp{1} '"'];
+    EM=['No unique match to compartment "' comp '"'];
     error('RAVEN:badInput', '%s', EM);
 end
 
@@ -43,11 +43,13 @@ S=model.S~=0;
 
 %Find the reactions which involve any of the mets
 [~, I]=find(S(K,:));
-I=unique(I);
+I=unique(I(:));
 
 %Then remove the ones which also include metabolites in other comps
 if includePartial==false
-    I=I(sum(S(:,I))==sum(S(K,I)));
+    I=I(sum(S(:,I),1)==sum(S(K,I),1));
 end
-rxnNames=model.rxnNames(I);
+if nargout>1
+    rxnNames=model.rxnNames(I);
+end
 end

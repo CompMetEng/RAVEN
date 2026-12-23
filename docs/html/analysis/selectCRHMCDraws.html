@@ -1,0 +1,120 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of selectCRHMCDraws</title>
+  <meta name="keywords" content="selectCRHMCDraws">
+  <meta name="description" content="selectCRHMCDraws  Choose the columns to return from the draws of several chains.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">analysis</a> &gt; selectCRHMCDraws.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for analysis&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>selectCRHMCDraws
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>selectCRHMCDraws  Choose the columns to return from the draws of several chains.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function cols = selectCRHMCDraws(nDraws, nSamples) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> selectCRHMCDraws  Choose the columns to return from the draws of several chains.
+
+ The chains made nDraws draws each, and their columns are concatenated in
+ chain order (as in the samples of the sampler). If there are more than
+ nSamples draws, exactly nSamples columns are chosen: a chain that made
+ fewer draws than its share returns all of its draws, and the other chains
+ share the rest, so that their numbers differ by at most one (a chain later
+ in the order of the draws gets the larger number when the chains made the
+ same number of draws). When nSamples is below the number of chains, only
+ some chains contribute. Within a chain the draws are evenly spaced and in
+ draw order.
+
+ Parameters
+ ----------
+ nDraws : double
+     number of draws of each chain.
+ nSamples : double
+     number of columns to return.
+
+ Returns
+ -------
+ cols : double
+     row vector of column indices, in increasing order. It is 1:sum(nDraws)
+     if there are at most nSamples draws.</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="sampleCRHMC.html" class="code" title="function [solutions, info] = sampleCRHMC(model, varargin)">sampleCRHMC</a>	sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.</li></ul>
+<!-- crossreference -->
+
+
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function cols = selectCRHMCDraws(nDraws, nSamples)</a>
+0002 <span class="comment">% selectCRHMCDraws  Choose the columns to return from the draws of several chains.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% The chains made nDraws draws each, and their columns are concatenated in</span>
+0005 <span class="comment">% chain order (as in the samples of the sampler). If there are more than</span>
+0006 <span class="comment">% nSamples draws, exactly nSamples columns are chosen: a chain that made</span>
+0007 <span class="comment">% fewer draws than its share returns all of its draws, and the other chains</span>
+0008 <span class="comment">% share the rest, so that their numbers differ by at most one (a chain later</span>
+0009 <span class="comment">% in the order of the draws gets the larger number when the chains made the</span>
+0010 <span class="comment">% same number of draws). When nSamples is below the number of chains, only</span>
+0011 <span class="comment">% some chains contribute. Within a chain the draws are evenly spaced and in</span>
+0012 <span class="comment">% draw order.</span>
+0013 <span class="comment">%</span>
+0014 <span class="comment">% Parameters</span>
+0015 <span class="comment">% ----------</span>
+0016 <span class="comment">% nDraws : double</span>
+0017 <span class="comment">%     number of draws of each chain.</span>
+0018 <span class="comment">% nSamples : double</span>
+0019 <span class="comment">%     number of columns to return.</span>
+0020 <span class="comment">%</span>
+0021 <span class="comment">% Returns</span>
+0022 <span class="comment">% -------</span>
+0023 <span class="comment">% cols : double</span>
+0024 <span class="comment">%     row vector of column indices, in increasing order. It is 1:sum(nDraws)</span>
+0025 <span class="comment">%     if there are at most nSamples draws.</span>
+0026 total = sum(nDraws);
+0027 <span class="keyword">if</span> total &lt;= nSamples
+0028     cols = 1:total;
+0029     <span class="keyword">return</span>
+0030 <span class="keyword">end</span>
+0031 [~, order] = sort(nDraws, <span class="string">'ascend'</span>);
+0032 quota = zeros(size(nDraws));
+0033 remaining = nSamples;
+0034 <span class="keyword">for</span> k = 1:numel(order)
+0035     c = order(k);
+0036     quota(c) = min(nDraws(c), floor(remaining / (numel(order) - k + 1)));
+0037     remaining = remaining - quota(c);
+0038 <span class="keyword">end</span>
+0039 edges = [0, cumsum(nDraws)];
+0040 cols = zeros(1, nSamples);
+0041 pos = 0;
+0042 <span class="keyword">for</span> c = 1:numel(nDraws)
+0043     q = quota(c);
+0044     <span class="keyword">if</span> q &gt; 0
+0045         cols(pos+1:pos+q) = edges(c) + floor(((1:q) - 0.5) * nDraws(c) / q) + 1;
+0046         pos = pos + q;
+0047     <span class="keyword">end</span>
+0048 <span class="keyword">end</span>
+0049 cols = cols(1:pos);
+0050 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

@@ -14,7 +14,8 @@ function [concentrationMatrix, excRxnNames, timeVec, biomassVec] = runDynamicFBA
 % initBiomass : double
 %     initial biomass (must be non-zero).
 % timeStep : double
-%     time step size.
+%     time step size in hours. On the core model of E. coli, 2 % of the doubling
+%     time gave an error below 1 % of the doubling time.
 % nSteps : double
 %     maximum number of time steps.
 % plotRxns : cell
@@ -100,11 +101,13 @@ for stepNo = 1:nSteps
         break;
     end
     uptakeFlux = sol.x(excInd);
-    biomass = biomass*exp(mu*timeStep);
-    biomassVec(end+1) = biomass;
 
-    % Update concentrations
-    concentrations = concentrations - uptakeFlux/mu*biomass*(1-exp(mu*timeStep));
+    % Update concentrations. The biomass grows exponentially from its value at
+    % the start of the step, so its integral over the step is newBiomass/mu
+    newBiomass = biomass*(exp(mu*timeStep)-1);
+    concentrations = concentrations + uptakeFlux/mu*newBiomass;
+    biomass = biomass+newBiomass;
+    biomassVec(end+1) = biomass;
     concentrations(concentrations <= 0) = 0;
     concentrationMatrix(:,end+1) = concentrations;
 
@@ -137,11 +140,13 @@ axis tight
 title('Biomass');
 xlabel('Time (h)');
 ylabel('Concentration (g/L)');
-subplot(1,2,2);
-plot(timeVec,concentrationMatrix(selPlot,:));
-axis tight
-title('Substrates and/or products');
-xlabel('Time (h)');
-ylabel('Concentration (mmol/L)');
-legend(strrep(excRxnNames(selPlot),'EX_',''));
+if any(selPlot)
+    subplot(1,2,2);
+    plot(timeVec,concentrationMatrix(selPlot,:));
+    axis tight
+    title('Substrates and/or products');
+    xlabel('Time (h)');
+    ylabel('Concentration (mmol/L)');
+    legend(strrep(excRxnNames(selPlot),'EX_',''));
+end
 end

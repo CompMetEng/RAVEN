@@ -74,68 +74,12 @@ for i=1:prevNumRxns
 end
 toAdd = sum(nCopies);
 if toAdd > 0
-    %Calculate indices to expand
-    %For example, if a reaction with index x has 2 or:s, meaning it has 3
-    %reactions after the split, we should add two copies of this reaction
-    %For fields that should just be copied to the new reactions, we just keep
-    %track of that there are two copies, i.e., we add x x to this vector.
-    %That is exactly what repelem does for us.
-    %(:) forces a column. Indexing a 1x1 field takes the orientation of the
-    %index rather than of the field, so a row here made every concatenation
-    %below fail on a single-reaction model.
-    cpyIndices = reshape(repelem((1:prevNumRxns)', nCopies), [], 1);
-    
-    %Copy all fields that should just be copied
-    model.S=[model.S model.S(:,cpyIndices)];
-    model.rxnNames=[model.rxnNames;model.rxnNames(cpyIndices)];
-    model.lb=[model.lb;model.lb(cpyIndices)];
-    model.ub=[model.ub;model.ub(cpyIndices)];
-    model.rev=[model.rev;model.rev(cpyIndices)];
-    model.c=[model.c;model.c(cpyIndices)];
-    if isfield(model,'subSystems')
-        model.subSystems=[model.subSystems;model.subSystems(cpyIndices)];
-    end
-    if isfield(model,'eccodes')
-        model.eccodes=[model.eccodes;model.eccodes(cpyIndices)];
-    end
-    if isfield(model,'equations')
-        model.equations=[model.equations;model.equations(cpyIndices)];
-    end
-    if isfield(model,'rxnMiriams')
-        model.rxnMiriams=[model.rxnMiriams;model.rxnMiriams(cpyIndices)];
-    end
-    if isfield(model,'rxnComps')
-        model.rxnComps=[model.rxnComps;model.rxnComps(cpyIndices)];
-    end
-    if isfield(model,'rxnFrom')
-        model.rxnFrom=[model.rxnFrom;model.rxnFrom(cpyIndices)];
-    end
-    if isfield(model,'rxnNotes')
-        model.rxnNotes=[model.rxnNotes;model.rxnNotes(cpyIndices)];
-    end
-    if isfield(model,'rxnReferences')
-        model.rxnReferences=[model.rxnReferences;model.rxnReferences(cpyIndices)];
-    end
-    if isfield(model,'rxnConfidenceScores')
-        model.rxnConfidenceScores=[model.rxnConfidenceScores;model.rxnConfidenceScores(cpyIndices)];
-    end
-    if isfield(model,'rxnDeltaG')
-        model.rxnDeltaG=[model.rxnDeltaG;model.rxnDeltaG(cpyIndices)];
-    end
-    if isfield(model,'pwys')
-        model.pwys=[model.pwys;model.pwys(cpyIndices)];
-    end
-    if isfield(model,'spontaneous')
-        model.spontaneous=[model.spontaneous;model.spontaneous(cpyIndices)];
-    end
-    if isfield(model,'rxnScores')
-        model.rxnScores=[model.rxnScores;model.rxnScores(cpyIndices)];
-    end
-
-    %now expand the more complex fields - will be filled in later
-    model.rxns=[model.rxns;cell(toAdd,1)];
-    model.grRules=[model.grRules;cell(toAdd,1)];
-    model.rxnGeneMat=[model.rxnGeneMat;sparse(toAdd,size(model.rxnGeneMat,2))];
+    %A reaction that is split into three needs two copies, so its index occurs
+    %twice in cpyIndices. All fields are copied here; the ids and gene rules are
+    %filled in below
+    cpyIndices = repelem((1:prevNumRxns)', nCopies);
+    model=extendModelFields(model,'rxn',cpyIndices);
+    model.rxnGeneMat(prevNumRxns+1:end,:)=0;
     
     %Loop throught those reactions and fill in the expanded data
     nextIndex = prevNumRxns + 1;

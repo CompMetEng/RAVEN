@@ -17,6 +17,7 @@ function balanceStructure=getElementalBalance(model,varargin)
 %     either a cell array of reaction IDs, a logical vector with the same
 %     number of elements as reactions in the model, or a vector of
 %     indexes. Only these reactions are checked (default model.rxns).
+%     An empty cell array or mask selects none.
 % printUnbalanced : logical
 %     print warnings about the reactions that are unbalanced
 %     (default false).
@@ -53,15 +54,19 @@ function balanceStructure=getElementalBalance(model,varargin)
 
 p=parseRAVENargs(varargin, {'rxns',[]; 'printUnbalanced',false; 'printUnparsable',false});
 rxns=p.rxns;
-if ~isempty(rxns) && ~islogical(rxns) && ~isnumeric(rxns)
+selectsAll=isequal(rxns,[]); %an empty cell array or mask selects none
+if ~selectsAll && ~islogical(rxns) && ~isnumeric(rxns)
     rxns=convertCharArray(rxns);
 end
 printUnbalanced=p.printUnbalanced;
 printUnparsable=p.printUnparsable;
 
-if ~isempty(rxns)
-    indexes=~getIndexes(model,rxns,'rxns',true);
-    model=removeReactions(model,indexes,true);
+if ~selectsAll
+    %rxnOrder maps the reactions of the reduced model to those requested
+    [keptRxns,~,rxnOrder]=unique(getIndexes(model,rxns,'rxns'));
+    toRemove=true(numel(model.rxns),1);
+    toRemove(keptRxns)=false;
+    model=removeReactions(model,toRemove,true);
 end
 
 balanceStructure.balanceStatus=nan(numel(model.rxns),1);
@@ -78,9 +83,6 @@ else
     end
 end
 
-balanceStructure.leftComp=zeros(numel(model.rxns),numel(balanceStructure.elements.names));
-balanceStructure.rightComp=balanceStructure.leftComp;
-
 %Look at the right and left side of the reactions separately
 S{1}=model.S;
 S{2}=model.S;
@@ -88,23 +90,13 @@ S{1}(S{1}>0)=0; %Left side
 S{2}(S{2}<0)=0; %Right side
 S{1}=abs(S{1}); %Both should have positive values
 
-%First do it for left side and then for right
-for i=1:2
-    for j=1:numel(model.rxns)
-        %Get the balance status of the involved mets
-        I=exitFlag(S{i}(:,j)~=0);
-        if any(I==-1)
-            balanceStructure.balanceStatus(j)=-2;
-        end
-        if any(I==0)
-            %Do not change a more serious error to a less serious one
-            balanceStructure.balanceStatus(j)=min(-1,balanceStructure.balanceStatus(j));
-        end
-    end
-end
-%Elemental composition per reaction, vectorized as a single matrix
-%product per side instead of a per-reaction, per-element loop (which is
-%quadratic in a genome-scale model's reaction and element counts).
+%A formula that could not be parsed (-2) is a more serious error than a missing
+%formula (-1)
+involved=double(model.S~=0)';
+balanceStructure.balanceStatus(involved*double(exitFlag==0)>0)=-1;
+balanceStructure.balanceStatus(involved*double(exitFlag==-1)>0)=-2;
+
+%Elemental composition per reaction
 balanceStructure.leftComp=full(S{1}'*useMat);
 balanceStructure.rightComp=full(S{2}'*useMat);
 
@@ -116,7 +108,7 @@ total=abs(balanceStructure.rightComp-balanceStructure.leftComp)>10^-8; %To deal 
 %unbalanced
 balanceStructure.balanceStatus(any(total,2))=min(balanceStructure.balanceStatus(any(total,2)),0);
 
-%Reactions with no metabolites are not balanced (empty S column skips both loops above)
+%Reactions with no metabolites are not balanced
 emptyRxns = full(sum(model.S ~= 0, 1).' == 0);
 balanceStructure.balanceStatus(emptyRxns) = min(-1, balanceStructure.balanceStatus(emptyRxns));
 
@@ -131,23 +123,16 @@ balanceStructure.chargeResidual=nan(numel(model.rxns),1);
 if ~isfield(model,'metCharges')
     balanceStructure.chargeStatus(:)=-1;
 else
-    for j=1:numel(model.rxns)
-        %Only the participating metabolites may be touched: S is sparse and
-        %0*NaN is NaN, so a single unset charge anywhere in the model would
-        %otherwise poison every reaction. Summing with 'omitnan' instead
-        %would be worse, silently reporting an unknown residual as 0.
-        idx=find(model.S(:,j));
-        if isempty(idx) || any(isnan(model.metCharges(idx)))
-            balanceStructure.chargeStatus(j)=-1;
-        else
-            balanceStructure.chargeResidual(j)=sum(full(model.S(idx,j)).*model.metCharges(idx));
-            if abs(balanceStructure.chargeResidual(j))>10^-8 %Roundoff error
-                balanceStructure.chargeStatus(j)=0;
-            else
-                balanceStructure.chargeStatus(j)=1;
-            end
-        end
-    end
+    %The charges that are not known are left out of the sum, and the reactions
+    %with such a metabolite are then marked as unknown
+    charges=double(model.metCharges(:));
+    isUnknown=isnan(charges);
+    charges(isUnknown)=0;
+    residual=full(model.S'*charges);
+    hasUnknown=emptyRxns | involved*double(isUnknown)>0;
+    balanceStructure.chargeStatus(abs(residual)<=10^-8)=1; %Roundoff error
+    balanceStructure.chargeStatus(hasUnknown)=-1;
+    balanceStructure.chargeResidual(~hasUnknown)=residual(~hasUnknown);
 end
 
 %Print warnings
@@ -179,14 +164,10 @@ for i=1:numel(toPrint)
     end
 end
 
-% Re-order the structure entries so they are consistent with the ordering of
-% the input reaction indexes
-if ~isempty(rxns)
-    rxns = getIndexes(model,rxns,'rxns');
-    [~,i] = sort(rxns);
-    balanceStructure.balanceStatus(i) = balanceStructure.balanceStatus;
-    balanceStructure.chargeStatus(i) = balanceStructure.chargeStatus;
-    balanceStructure.chargeResidual(i) = balanceStructure.chargeResidual;
-    balanceStructure.leftComp(i,:) = balanceStructure.leftComp;
-    balanceStructure.rightComp(i,:) = balanceStructure.rightComp;
+% Give the entries in the order of the input reactions
+if ~selectsAll
+    for field={'balanceStatus','chargeStatus','chargeResidual','leftComp','rightComp'}
+        balanceStructure.(field{1})=balanceStructure.(field{1})(rxnOrder,:);
+    end
+end
 end

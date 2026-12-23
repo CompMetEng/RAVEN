@@ -23,9 +23,14 @@ function [rxnScores, geneScores, hpaScores, arrayScores] = scoreModel(model,hpaD
 %     - levels : GENESxTISSUES array with the expression level for each gene in
 %       each tissue and cell type. NaN marks a gene that was not measured.
 %     - threshold : a single value or a vector of gene expression thresholds,
-%       above which genes are considered to be "expressed". If omitted, the
-%       mean expression level of each gene across all tissues in arrayData
-%       is used as the threshold.
+%       above which genes are considered to be "expressed" (default 1, for
+%       levels in TPM). This default has changed in RAVEN 3, to follow what
+%       has been the standard for ftINIT: the code of the ftINIT publication
+%       and the Human-GEM guide use 1 TPM. RAVEN 2 used the mean level of
+%       each gene across all tissues in arrayData, so that a model
+%       depended on the other samples in the data. That reference is set with
+%       arrayData.threshold = mean(arrayData.levels,2,'omitnan').
+%       Levels in another unit need another threshold.
 % tissue : char
 %     tissue to score for. Must exist in either hpaData.tissues or
 %     arrayData.tissues (matched without regard to case); otherwise an error
@@ -34,10 +39,10 @@ function [rxnScores, geneScores, hpaScores, arrayScores] = scoreModel(model,hpaD
 % Name-Value Arguments
 % --------------------
 % celltype : char
-%     cell type to score for. Must exist in either hpaData.celltypes or
-%     arrayData.celltypes (matched without regard to case); otherwise an error
-%     is raised (default [], which uses all cell types of the tissue,
-%     combined as set by multipleCellScoring).
+%     cell type to score for. Must exist for this tissue in either
+%     hpaData.celltypes or arrayData.celltypes (matched without regard to
+%     case); otherwise an error is raised (default [], which uses all cell
+%     types of the tissue, combined as set by multipleCellScoring).
 % noGeneScore : double
 %     score for reactions without genes (default -2).
 % isozymeScoring : char
@@ -55,7 +60,9 @@ function [rxnScores, geneScores, hpaScores, arrayScores] = scoreModel(model,hpaD
 %     structure with numerical scores for the expression level categories from
 %     HPA. The structure has a "names" and a "scores" field. The default names
 %     are High, Medium, Low, None, Strong, Moderate, Weak, Negative and Not
-%     detected, with the scores 20, 15, 10, -8, 20, 15, 10, -8 and -8.
+%     detected, with the scores 20, 15, 10, -8, 20, 15, 10, -8 and -8. A
+%     level in hpaData without a score (such as Ascending, Descending, Not
+%     representative and N/A) counts as no data for that gene and tissue.
 % dataPrecedence : char
 %     how hpaData takes precedence over arrayData when both are supplied
 %     (default "gene"):
@@ -134,22 +141,20 @@ if ~ismember(dataPrecedence,{'gene','reaction'})
 end
 
 
-% Throw an error if array data for only one tissue is supplied without
-% specifying threshold values
 if ~isempty(arrayData)
-    if numel(unique(arrayData.tissues)) < 2
-        if ~isfield(arrayData,'threshold') || isempty(arrayData.threshold)
-            EM = 'arrayData must contain measurements for at least two celltypes/tissues since the score is calculated based on the expression level compared to the overall average';
-            error('RAVEN:badInput', '%s', EM);
-        end
+    arrayData.genes = arrayData.genes(:);
+    if ~isfield(arrayData,'threshold') || isempty(arrayData.threshold)
+        arrayData.threshold = 1; % TPM
     end
-end
-
-% Process arrayData.threshold if necessary
-if isfield(arrayData,'threshold') && (numel(arrayData.threshold) == 1)
-    % if only a single gene threshold value is provided, then just
-    % duplicate this value for all genes.
-    arrayData.threshold = arrayData.threshold*ones(size(arrayData.genes));
+    % One threshold per gene, as a column
+    if isscalar(arrayData.threshold)
+        arrayData.threshold = arrayData.threshold*ones(numel(arrayData.genes),1);
+    end
+    arrayData.threshold = arrayData.threshold(:);
+    if numel(arrayData.threshold) ~= numel(arrayData.genes)
+        EM = 'arrayData.threshold must be a single value or have one value per gene in arrayData.genes';
+        error('RAVEN:badInput', '%s', EM);
+    end
 end
 
 % This is so the code can ignore which combination of input data is used
@@ -172,32 +177,32 @@ if isempty(hpaData)
     hpaData.gene2Reliability=[];
 end
 
-% Check that the tissue exists
-if ~ismember(upper(tissue),upper(hpaData.tissues)) && ~ismember(upper(tissue),upper(arrayData.tissues))
+% Find the columns of the tissue, and of the cell type if it is supplied
+tissue = char(tissue);
+celltype = char(celltype);
+inHpa = reshape(strcmpi(hpaData.tissues,tissue),[],1);
+inArray = reshape(strcmpi(arrayData.tissues,tissue),[],1);
+if ~any(inHpa) && ~any(inArray)
     EM = 'The tissue name does not match';
     error('RAVEN:badInput', '%s', EM);
 end
-if any(celltype)
+if ~isempty(celltype)
     % Check that both data types has cell type defined if that is to be used
     if ~isfield(hpaData,'celltypes') || ~isfield(arrayData,'celltypes')
         EM = 'Both hpaData and arrayData must contain cell type information if cell type is to be used';
         error('RAVEN:badInput', '%s', EM);
     end
-    if ~ismember(upper(celltype),upper(hpaData.celltypes)) && ~ismember(upper(celltype),upper(arrayData.celltypes))
-        EM = 'The cell type name does not match';
+    inHpa = inHpa & reshape(strcmpi(hpaData.celltypes,celltype),[],1);
+    inArray = inArray & reshape(strcmpi(arrayData.celltypes,celltype),[],1);
+    if ~any(inHpa) && ~any(inArray)
+        EM = ['The cell type "' celltype '" does not exist for the tissue "' tissue '"'];
         error('RAVEN:badInput', '%s', EM);
     end
 end
 
 % Some preprocessing of the structures to increase efficiency
 % Remove all tissues that are not the correct one
-J = ~strcmpi(hpaData.tissues,tissue);
-
-%If cell type is supplied, then only keep that cell type
-if any(celltype)
-    J = J | ~strcmpi(hpaData.celltypes,celltype);
-end
-
+J = ~inHpa;
 hpaData.tissues(J)=[];
 if isfield(hpaData,'celltypes')
     hpaData.celltypes(J)=[];
@@ -211,6 +216,16 @@ end
 if isfield(hpaData,'gene2Reliability')
     hpaData.gene2Reliability(:,J)=[];
 end
+
+% Drop the data points with a level that has no score
+[hasScore, scoreInd] = ismember(upper(hpaData.levels),upper(hpaLevelScores.names));
+if ~isempty(hpaData.levels) && ~any(hasScore)
+    EM = 'None of the expression level categories in hpaData.levels match to hpaLevelScores';
+    error('RAVEN:badInput', '%s', EM);
+end
+[K, L, M] = find(hpaData.gene2Level);
+scored = hasScore(M);
+hpaData.gene2Level = sparse(K(scored),L(scored),M(scored),size(hpaData.gene2Level,1),size(hpaData.gene2Level,2));
 
 % Remove all genes from the structures that are not in model or that are not
 % measured in the tissue
@@ -230,24 +245,20 @@ if isfield(hpaData,'gene2Reliability')
     hpaData.gene2Reliability(I,:) = [];
 end
 
-I = strcmpi(arrayData.tissues,tissue);
-% If cell type is supplied, then only keep that cell type
-if any(celltype)
-    I = I & strcmpi(arrayData.celltypes,celltype);
-end
+I = inArray;
 
 % Remove all genes from the structures that are not in model or that are not
 % measured in the tissue
 J = ~ismember(arrayData.genes,model.genes) | all(isnan(arrayData.levels(:,I)),2);
 arrayData.genes(J) = [];
 arrayData.levels(J,:) = [];
-if isfield(arrayData,'threshold')
+if ~isempty(arrayData.threshold)
     arrayData.threshold(J) = [];
 end
 
 % Calculate the scores for the arrayData. These scores are calculated for
 % each genes from its fold change between the tissue/celltype(s) in question
-% and all other celltypes, or the threshold if supplied. This is a lower 
+% and the threshold. This is a lower 
 % quality data than protein abundance, since gene abundance is an indirect 
 % estimate of protein level. These scores are therefore only used for genes
 % for which there is no HPA data available. The fold changes are transformed
@@ -256,35 +267,24 @@ end
 % to have somewhat lower weights than the HPA scores
 tempArrayLevels = arrayData.levels;
 tempArrayLevels(isnan(tempArrayLevels)) = 0;
-if isfield(arrayData,'threshold') && ~isempty(arrayData.threshold)
-    % if provided, the user-supplied expression threshold value(s) will be
-    % used as the "average" expression level to which each gene is compared
-    average = arrayData.threshold;
-else
-    average = sum(tempArrayLevels,2)./sum(~isnan(arrayData.levels),2);
-end
 if strcmpi(multipleCellScoring,'max')
     current = max(tempArrayLevels(:,I),[],2);
 else
     current = sum(tempArrayLevels(:,I),2)./sum(~isnan(arrayData.levels(:,I)),2);
 end
 if ~isempty(current)
-    aScores = 5*log(current./average);
+    aScores = 5*log(current./arrayData.threshold);
 else
     aScores = [];
 end
 aScores(aScores > 0) = min(aScores(aScores > 0),10);
 aScores(aScores < 0) = max(aScores(aScores < 0),-5);
-aScores(isnan(aScores)) = -5;  % NaNs occur when gene expression is zero across all tissues
+aScores(isnan(aScores)) = -5;  % NaNs occur when the level and the threshold are zero, or when the gene was not measured
 
 % Map the HPA levels to scores
-[I, J] = ismember(upper(hpaData.levels),upper(hpaLevelScores.names));
-if ~all(I)
-    EM = 'There are expression level categories that do not match to hpaLevelScores';
-    error('RAVEN:badInput', '%s', EM);
-end
 [K, ~, M] = find(hpaData.gene2Level);
-scores = hpaLevelScores.scores(J);
+scores = zeros(1,numel(hpaData.levels));
+scores(hasScore) = hpaLevelScores.scores(scoreInd(hasScore));
 % Reduce over the cell types each gene was actually measured in. Building a
 % sparse GENESxCELLTYPES matrix instead would put a numeric 0 at every
 % unmeasured (gene, cell type) pair, and 0 sits between 'Low' (10) and

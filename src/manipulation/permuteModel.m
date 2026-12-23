@@ -23,10 +23,12 @@ function newModel=permuteModel(model, indexes, type)
 
 newModel=model;
 type=char(type);
+if ~any(strcmp(type,{'rxns','mets','genes','comps'}))
+    error('RAVEN:badInput','type must be "rxns", "mets", "genes" or "comps".');
+end
 
 reg=ravenModelFields();
-regKey=type; if regKey(end)=='s', regKey=regKey(1:end-1); end
-typeReg=reg(strcmp({reg.type},regKey));
+typeReg=reg(strcmp({reg.type},type(1:end-1)));
 
 % Apply the permutation to all 1-D registry fields of this type.
 for i=1:numel(typeReg)

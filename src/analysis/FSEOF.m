@@ -48,7 +48,8 @@ function targets=FSEOF(model,biomassRxn,targetRxn,varargin)
 %     - knockout : logical array, reactions whose absolute flux decreases to
 %       zero at the highest enforced product flux.
 %     - slope : numeric array with per-reaction regression slopes of
-%       absolute flux versus enforced product flux (for all reactions).
+%       absolute flux versus enforced product flux (for all reactions). 0
+%       for a reaction whose flux changes by less than 1e-5 of its maximum.
 %
 % Examples
 % --------
@@ -91,7 +92,9 @@ hasVariation = iterations > 1 && std(enforcedFlux) > 0;
 if hasVariation
     for num=1:nRxns
         fluxTrack=absResults(num,:);
-        if any(fluxTrack > 1e-10) && std(fluxTrack) > 0
+        %pFBA lowers the growth rate by up to 1e-6 of its maximum, which gives a
+        %constant flux a small but exactly linear trend
+        if any(fluxTrack > 1e-10) && max(fluxTrack)-min(fluxTrack) > 1e-5*max(fluxTrack)
             p_fit=polyfit(enforcedFlux,fluxTrack,1);
             slope(num)=p_fit(1);
             r=corrcoef(enforcedFlux,fluxTrack);
@@ -123,6 +126,14 @@ end
 
 targetTypes  = {'Amplify','Knockdown','Knockout'};
 targetArrays = {isAmplify, isKnockdown, isKnockout};
+% Names, subsystems and gene rules are optional model fields
+noText   = repmat({''},nRxns,1);
+rxnNames = noText;
+grRules  = noText;
+subSys   = noText;
+if isfield(model,'rxnNames'); rxnNames=model.rxnNames; end
+if isfield(model,'grRules'); grRules=model.grRules; end
+if isfield(model,'subSystems'); subSys=model.subSystems; end
 
 for t=1:3
     flag=targetArrays{t};
@@ -132,19 +143,10 @@ for t=1:3
             A0=num2str(slope(num));
             A1=num2str(num);
             A2=char(model.rxns(num));
-            A3=char(model.rxnNames(num));
-            if isfield(model,'subSystems') && ~isempty(model.subSystems{num})
-                if ~any(cellfun(@(x) iscell(x), model.subSystems))
-                    subSys=cellfun(@(x) {x}, model.subSystems, 'uni', 0);
-                else
-                    subSys=model.subSystems;
-                end
-                A4=char(strjoin(subSys{num},';'));
-            else
-                A4='';
-            end
+            A3=char(rxnNames(num));
+            A4=strjoin(cellstr(subSys{num}),';');
             A5=num2str(model.rev(num)*rxnDirection(num));
-            A6=char(model.grRules(num));
+            A6=char(grRules(num));
             if fid == -1
                 fprintf(formatSpec,A_type,A0,A1,A2,A3,A4,A5,A6);
             else

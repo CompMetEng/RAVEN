@@ -55,7 +55,9 @@
  fluxes : double
      a matrix with the resulting fluxes. Double deletions that result in
      an unsolvable problem have all zero flux. Single deletions that
-     result in an unsolvable problem are indicated in details instead.
+     result in an unsolvable problem are indicated in details instead. A
+     deletion that closes no reaction with a flux in the wild type has the
+     wild-type fluxes, which have the minimal sum of absolute fluxes.
  originalGenes : cell
      the genes in the input model.
  details : double
@@ -78,6 +80,13 @@
          grRatio=zeros(1,numel(model.genes));
          grRatio(genes)=grRatioMuts;
 
+ Notes
+ -----
+ One linear program is solved for each distinct set of reactions that the
+ deletions close. None is solved for a set without flux in the wild type, or
+ without flux after the deletion of one gene of a pair, as that solution is
+ then also optimal for the set.
+
  Examples
  --------
      [genes, fluxes, originalGenes, details, grRatioMuts]=...
@@ -93,7 +102,9 @@ This function is called by:
 </ul>
 <!-- crossreference -->
 
-
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function index=solutionWithout(closed,known)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [genes, fluxes, originalGenes, details, grRatioMuts]=findGeneDeletions(model,varargin)</a>
@@ -125,111 +136,147 @@ This function is called by:
 0027 <span class="comment">% fluxes : double</span>
 0028 <span class="comment">%     a matrix with the resulting fluxes. Double deletions that result in</span>
 0029 <span class="comment">%     an unsolvable problem have all zero flux. Single deletions that</span>
-0030 <span class="comment">%     result in an unsolvable problem are indicated in details instead.</span>
-0031 <span class="comment">% originalGenes : cell</span>
-0032 <span class="comment">%     the genes in the input model.</span>
-0033 <span class="comment">% details : double</span>
-0034 <span class="comment">%     a vector with one element per gene in originalGenes that states</span>
-0035 <span class="comment">%     whether the gene was deleted and why. Genes that only belong to</span>
-0036 <span class="comment">%     dead-end reactions, for example, are not deleted:</span>
-0037 <span class="comment">%</span>
-0038 <span class="comment">%     - 1 : deleted, and the problem was solved (a lethal deletion</span>
-0039 <span class="comment">%       with zero growth also gets 1)</span>
-0040 <span class="comment">%     - 2 : the single-deletion problem had no optimal solution</span>
-0041 <span class="comment">%       (infeasible or failed); fluxes and grRatioMuts are 0</span>
-0042 <span class="comment">%     - 3 : redundant (not assigned)</span>
-0043 <span class="comment">%     - 4 : involved in dead-end reaction</span>
-0044 <span class="comment">% grRatioMuts : double</span>
-0045 <span class="comment">%     growth rate ratio between mutated strain and wild type, matching the</span>
-0046 <span class="comment">%     originalGenes(genes) mutants. The elements do not map directly to</span>
-0047 <span class="comment">%     model.genes, unlike the output of COBRA getEssentialGenes. The</span>
-0048 <span class="comment">%     mapping to model.genes is obtained with:</span>
-0049 <span class="comment">%</span>
-0050 <span class="comment">%         grRatio=zeros(1,numel(model.genes));</span>
-0051 <span class="comment">%         grRatio(genes)=grRatioMuts;</span>
-0052 <span class="comment">%</span>
-0053 <span class="comment">% Examples</span>
-0054 <span class="comment">% --------</span>
-0055 <span class="comment">%     [genes, fluxes, originalGenes, details, grRatioMuts]=...</span>
-0056 <span class="comment">%         findGeneDeletions(model,testType);</span>
-0057 
-0058 originalModel=model;
-0059 p=parseRAVENargs(varargin, {<span class="string">'testType'</span>,[]});
-0060 testType=p.testType;
-0061 <span class="keyword">if</span> isempty(testType)
-0062     testType=<span class="string">'sgd'</span>;
-0063 <span class="keyword">else</span>
-0064     testType=char(testType);
-0065 <span class="keyword">end</span>
+0030 <span class="comment">%     result in an unsolvable problem are indicated in details instead. A</span>
+0031 <span class="comment">%     deletion that closes no reaction with a flux in the wild type has the</span>
+0032 <span class="comment">%     wild-type fluxes, which have the minimal sum of absolute fluxes.</span>
+0033 <span class="comment">% originalGenes : cell</span>
+0034 <span class="comment">%     the genes in the input model.</span>
+0035 <span class="comment">% details : double</span>
+0036 <span class="comment">%     a vector with one element per gene in originalGenes that states</span>
+0037 <span class="comment">%     whether the gene was deleted and why. Genes that only belong to</span>
+0038 <span class="comment">%     dead-end reactions, for example, are not deleted:</span>
+0039 <span class="comment">%</span>
+0040 <span class="comment">%     - 1 : deleted, and the problem was solved (a lethal deletion</span>
+0041 <span class="comment">%       with zero growth also gets 1)</span>
+0042 <span class="comment">%     - 2 : the single-deletion problem had no optimal solution</span>
+0043 <span class="comment">%       (infeasible or failed); fluxes and grRatioMuts are 0</span>
+0044 <span class="comment">%     - 3 : redundant (not assigned)</span>
+0045 <span class="comment">%     - 4 : involved in dead-end reaction</span>
+0046 <span class="comment">% grRatioMuts : double</span>
+0047 <span class="comment">%     growth rate ratio between mutated strain and wild type, matching the</span>
+0048 <span class="comment">%     originalGenes(genes) mutants. The elements do not map directly to</span>
+0049 <span class="comment">%     model.genes, unlike the output of COBRA getEssentialGenes. The</span>
+0050 <span class="comment">%     mapping to model.genes is obtained with:</span>
+0051 <span class="comment">%</span>
+0052 <span class="comment">%         grRatio=zeros(1,numel(model.genes));</span>
+0053 <span class="comment">%         grRatio(genes)=grRatioMuts;</span>
+0054 <span class="comment">%</span>
+0055 <span class="comment">% Notes</span>
+0056 <span class="comment">% -----</span>
+0057 <span class="comment">% One linear program is solved for each distinct set of reactions that the</span>
+0058 <span class="comment">% deletions close. None is solved for a set without flux in the wild type, or</span>
+0059 <span class="comment">% without flux after the deletion of one gene of a pair, as that solution is</span>
+0060 <span class="comment">% then also optimal for the set.</span>
+0061 <span class="comment">%</span>
+0062 <span class="comment">% Examples</span>
+0063 <span class="comment">% --------</span>
+0064 <span class="comment">%     [genes, fluxes, originalGenes, details, grRatioMuts]=...</span>
+0065 <span class="comment">%         findGeneDeletions(model,testType);</span>
 0066 
-0067 <span class="comment">%Check that the test type is correct</span>
-0068 <span class="keyword">if</span> ~strcmpi(testType,<span class="string">'sgd'</span>) &amp;&amp; ~strcmpi(testType,<span class="string">'dgd'</span>)
-0069     EM=<span class="string">'Incorrect test type'</span>;
-0070     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0071 <span class="keyword">end</span>
-0072 
-0073 originalGenes=model.genes;
-0074 details=zeros(numel(model.genes),1);
+0067 originalModel=model;
+0068 p=parseRAVENargs(varargin, {<span class="string">'testType'</span>,[]});
+0069 testType=p.testType;
+0070 <span class="keyword">if</span> isempty(testType)
+0071     testType=<span class="string">'sgd'</span>;
+0072 <span class="keyword">else</span>
+0073     testType=char(testType);
+0074 <span class="keyword">end</span>
 0075 
-0076 <span class="comment">%First simplify the model to reduce the size</span>
-0077 model=simplifyModel(model,true,false,true,true);
-0078 model=removeReactions(model,{},true,true); <span class="comment">%Removes unused genes</span>
-0079 details(~ismember(originalGenes,model.genes))=4;
-0080 
-0081 [~, geneMapping]=ismember(model.genes,originalGenes);
-0082 growthWT=solveLP(model);
-0083 growthWT=growthWT.f;
+0076 <span class="comment">%Check that the test type is correct</span>
+0077 <span class="keyword">if</span> ~strcmpi(testType,<span class="string">'sgd'</span>) &amp;&amp; ~strcmpi(testType,<span class="string">'dgd'</span>)
+0078     EM=<span class="string">'Incorrect test type'</span>;
+0079     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0080 <span class="keyword">end</span>
+0081 
+0082 originalGenes=model.genes;
+0083 details=zeros(numel(model.genes),1);
 0084 
-0085 <span class="comment">%Do single deletion. This is done here since the double deletion depends</span>
-0086 <span class="comment">%on which single deletions prove lethal (to reduce the size of the system)</span>
-0087 <span class="keyword">if</span> strcmpi(testType,<span class="string">'sgd'</span>) || strcmpi(testType,<span class="string">'dgd'</span>)
-0088     fluxes=zeros(numel(model.rxns),numel(model.genes));
-0089     grRatioMuts=zeros(1,numel(model.genes));
-0090     <span class="keyword">for</span> i=1:numel(model.genes)
-0091         <span class="comment">%Constrain all reactions involving the gene to 0</span>
-0092         tempModel=removeGenes(model,i,false,false,false);
-0093         sol=solveLP(tempModel);
-0094 
-0095         <span class="comment">%If the optimization terminated successfully</span>
-0096         <span class="keyword">if</span> sol.stat==1
-0097             fluxes(:,i)=sol.x;
-0098             grRatioMuts(i)=sol.f/growthWT;
-0099             details(geneMapping(i))=1;
-0100         <span class="keyword">else</span>
-0101             fluxes(:,i)=0;
-0102             grRatioMuts(i)=0;
-0103             details(geneMapping(i))=2;
-0104         <span class="keyword">end</span>
-0105     <span class="keyword">end</span>
-0106     genes=geneMapping;
-0107 <span class="keyword">end</span>
-0108 
-0109 <span class="comment">%For double deletions</span>
-0110 <span class="keyword">if</span> strcmpi(testType,<span class="string">'dgd'</span>)
-0111     <span class="comment">%This is a little lazy but it is fine. Check which genes have already</span>
-0112     <span class="comment">%been deleted in &quot;sgd&quot; analysis.</span>
-0113     [~, I]=ismember(originalGenes(details==1),model.genes);
-0114     genesToModify=nchoosek(I,2);
-0115     genes=geneMapping(genesToModify);
-0116     grRatioMuts=zeros(1,size(genesToModify,1));
-0117     fluxes=sparse(numel(model.rxns),size(genesToModify,1));
-0118     <span class="keyword">for</span> i=1:size(genesToModify,1)
-0119         tempModel=removeGenes(model,genesToModify(i,:),false,false,false);
-0120         sol=solveLP(tempModel);
-0121 
-0122         <span class="keyword">if</span> sol.stat==1
-0123             fluxes(:,i)=sol.x;
-0124             grRatioMuts(i)=sol.f/growthWT;
-0125         <span class="keyword">end</span>
+0085 <span class="comment">%First simplify the model to reduce the size</span>
+0086 model=simplifyModel(model,true,false,true,true);
+0087 model=removeReactions(model,{},true,true); <span class="comment">%Removes unused genes</span>
+0088 details(~ismember(originalGenes,model.genes))=4;
+0089 
+0090 [~, geneMapping]=ismember(model.genes,originalGenes);
+0091 <span class="comment">%The wild-type fluxes with the smallest sum give the largest number of</span>
+0092 <span class="comment">%reactions without flux</span>
+0093 [solWT,hsSol]=solveLP(model,1);
+0094 <span class="keyword">if</span> isempty(solWT.x) || isinf(solWT.f)
+0095     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'The model has no optimal solution without gene deletions: %s.'</span>,solWT.msg);
+0096 <span class="keyword">end</span>
+0097 growthWT=solWT.f;
+0098 
+0099 <span class="comment">%The distinct solutions. The first column stands for problems without</span>
+0100 <span class="comment">%solution, the second is the wild type</span>
+0101 nGenes=numel(model.genes);
+0102 solutions={sparse(numel(model.rxns),1); sparse(solWT.x)};
+0103 growth=[0 growthWT];
+0104 solutionOf=containers.Map(<span class="string">'KeyType'</span>,<span class="string">'char'</span>,<span class="string">'ValueType'</span>,<span class="string">'double'</span>);
+0105 
+0106 <span class="comment">%Do single deletion. This is done here since the double deletion depends</span>
+0107 <span class="comment">%on which single deletions could be solved (to reduce the size of the system)</span>
+0108 ruleTrees=cellfun(@parseGrRule,model.grRules,<span class="string">'UniformOutput'</span>,false);
+0109 singles=ones(1,nGenes);
+0110 <span class="keyword">for</span> i=1:nGenes
+0111     closed=closedRxnsWithoutGenes(model,ruleTrees,i);
+0112     singles(i)=<a href="#_sub1" class="code" title="subfunction index=solutionWithout(closed,known)">solutionWithout</a>(closed,2);
+0113 <span class="keyword">end</span>
+0114 details(geneMapping(singles&gt;1))=1;
+0115 details(geneMapping(singles==1))=2;
+0116 genes=geneMapping;
+0117 columns=singles;
+0118 
+0119 <span class="comment">%For double deletions</span>
+0120 <span class="keyword">if</span> strcmpi(testType,<span class="string">'dgd'</span>)
+0121     <span class="comment">%Check which genes have already been deleted in &quot;sgd&quot; analysis.</span>
+0122     I=find(singles&gt;1);
+0123     genesToModify=zeros(0,2);
+0124     <span class="keyword">if</span> numel(I)&gt;1
+0125         genesToModify=nchoosek(I,2);
 0126     <span class="keyword">end</span>
-0127 <span class="keyword">end</span>
-0128 
-0129 <span class="comment">%Map back to the old model</span>
-0130 [~, I]=ismember(model.rxns,originalModel.rxns);
-0131 temp=fluxes;
-0132 fluxes=sparse(numel(originalModel.rxns),size(temp,2));
-0133 fluxes(I,:)=temp;
-0134 <span class="keyword">end</span></pre></div>
+0127     genes=reshape(geneMapping(genesToModify),[],2);
+0128     columns=ones(1,size(genesToModify,1));
+0129     <span class="keyword">for</span> i=1:size(genesToModify,1)
+0130         closed=closedRxnsWithoutGenes(model,ruleTrees,genesToModify(i,:));
+0131         columns(i)=<a href="#_sub1" class="code" title="subfunction index=solutionWithout(closed,known)">solutionWithout</a>(closed,[2 singles(genesToModify(i,:))]);
+0132     <span class="keyword">end</span>
+0133 <span class="keyword">end</span>
+0134 fluxes=[solutions{:}];
+0135 fluxes=fluxes(:,columns);
+0136 grRatioMuts=growth(columns)/growthWT;
+0137 
+0138 <span class="comment">%Map back to the old model</span>
+0139 [~, I]=ismember(model.rxns,originalModel.rxns);
+0140 temp=fluxes;
+0141 fluxes=sparse(numel(originalModel.rxns),numel(columns));
+0142 fluxes(I,:)=temp;
+0143 
+0144     <a name="_sub1" href="#_subfunctions" class="code">function index=solutionWithout(closed,known)</a>
+0145         <span class="comment">%Index of the solution without the closed reactions. The known</span>
+0146         <span class="comment">%solutions belong to subsets of the closed reactions, so one of them</span>
+0147         <span class="comment">%that has no flux in the closed reactions stays optimal.</span>
+0148         <span class="keyword">for</span> index=known
+0149             <span class="keyword">if</span> ~any(abs(solutions{index}(closed))&gt;1e-9)
+0150                 <span class="keyword">return</span>;
+0151             <span class="keyword">end</span>
+0152         <span class="keyword">end</span>
+0153         key=sprintf(<span class="string">'%d,'</span>,closed);
+0154         <span class="keyword">if</span> isKey(solutionOf,key)
+0155             index=solutionOf(key);
+0156             <span class="keyword">return</span>;
+0157         <span class="keyword">end</span>
+0158         mutant=model;
+0159         mutant.lb(closed)=0;
+0160         mutant.ub(closed)=0;
+0161         sol=solveLP(mutant,0,[],hsSol);
+0162         index=1;
+0163         <span class="keyword">if</span> sol.stat==1
+0164             solutions{end+1,1}=sparse(sol.x);
+0165             growth(end+1)=sol.f;
+0166             index=numel(solutions);
+0167         <span class="keyword">end</span>
+0168         solutionOf(key)=index;
+0169     <span class="keyword">end</span>
+0170 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

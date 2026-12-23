@@ -3,13 +3,15 @@ function [rmse, rmseList] = datasetRmse(fluxData, sims, constrain, carbonWeights
 %
 % The error of a flux condition (constrain true) is the root mean square of the differences
 % between carbon-weighted simulated and measured values: the growth rate, every measured exchange
-% flux and every zero-flux reaction (measured as 0). Zero-flux reactions simulated at exactly 0
-% are left out, so that correct predictions do not dilute the error. The error of a maximum-growth
-% condition (constrain false) is the absolute difference of the carbon-weighted growth rates. A
-% condition that could not be solved gets the penalty. The distance is the mean of the condition
-% errors, each multiplied by the condition weight if the data has weights (the mean is over the
-% conditions, not divided by the sum of the weights). A condition with weight 0 has error NaN and
-% is not part of the mean. Values are in Cmmol/gDCW/h (see computeCarbonWeights).
+% flux and every zero-flux reaction (measured as 0). Left out are values that are not measured
+% (NaN), fluxes of -1000 or 1000 (unconstrained, see loadFluxData) and zero-flux reactions with a
+% weighted flux of at most 1e-9, so that correct predictions do not dilute the error. The error of
+% a maximum-growth condition (constrain false) is the absolute difference of the carbon-weighted
+% growth rates. A condition that could not be solved gets the penalty. The distance is the mean of
+% the condition errors, each multiplied by the condition weight if the data has weights (the mean
+% is over the conditions, not divided by the sum of the weights). A condition with weight 0 or
+% without any measured value has error NaN and is not part of the mean. Values are in Cmmol/gDCW/h
+% (see computeCarbonWeights).
 %
 % Parameters
 % ----------
@@ -33,10 +35,10 @@ function [rmse, rmseList] = datasetRmse(fluxData, sims, constrain, carbonWeights
 % -------
 % rmse : double
 %     weighted mean of the errors of the conditions with weight other than 0 (Cmmol/gDCW/h). NaN
-%     if every condition has weight 0.
+%     if no condition has an error.
 % rmseList : double
 %     error of each condition before weighting, with the penalty for unsolved conditions; NaN for
-%     weight 0.
+%     weight 0 or without measured values.
 %
 % Notes
 % -----
@@ -53,11 +55,10 @@ function [rmse, rmseList] = datasetRmse(fluxData, sims, constrain, carbonWeights
 %
 % See also
 % --------
-% simulateConditions, computeCarbonWeights, experimentDistance
+% simulateConditions, computeCarbonWeights, experimentDistance, datasetMetrics
 
 p = parseRAVENargs(varargin, {'penalty', 99});
 penalty = p.penalty;
-biomassCarbon = 41;  % Cmmol/gDCW, assumed carbon content of biomass
 
 n = numel(fluxData.conds);
 if numel(sims) ~= n
@@ -65,64 +66,20 @@ if numel(sims) ~= n
         'sims has %d elements; expected %d to match fluxData.conds.', numel(sims), n);
 end
 
-if isfield(fluxData, 'weight') && ~isempty(fluxData.weight)
-    active = fluxData.weight(:) ~= 0;
-else
-    active = true(n, 1);
-end
-
-rmseList = zeros(n, 1);
-for i = 1:n
-    if ~active(i)
-        rmseList(i) = NaN;
-        continue
-    end
-    sim = sims(i);
-    if ~sim.feasible
+pairs = measuredPairs(fluxData, sims, constrain, carbonWeights);
+squared = (pairs.weight .* pairs.measured - pairs.weight .* pairs.simulated).^2;
+rmseList = NaN(n, 1);
+for i = find(pairs.active)'
+    if ~sims(i).feasible
         rmseList(i) = penalty;
-        continue
+    elseif any(pairs.cond == i)
+        rmseList(i) = sqrt(mean(squared(pairs.cond == i)));
     end
-    bioMeas = fluxData.grRate(i) * biomassCarbon;
-    bioSim = sim.growth * biomassCarbon;
-    if ~constrain
-        rmseList(i) = abs(bioMeas - bioSim);
-        continue
-    end
-
-    measured = bioMeas;
-    simulated = bioSim;
-    for k = 1:numel(sim.exchRxnIDs)
-        w = weightOf(carbonWeights, sim.exchRxnIDs{k});
-        col = find(strcmp(fluxData.exchRxnIDs, sim.exchRxnIDs{k}), 1);
-        measured(end+1) = w * fluxData.exchFluxes(i, col); %#ok<AGROW>
-        simulated(end+1) = w * sim.exchFluxes(k); %#ok<AGROW>
-    end
-    for k = 1:numel(sim.blockRxnIDs)
-        weightedSim = weightOf(carbonWeights, sim.blockRxnIDs{k}) * sim.blockFluxes(k);
-        if weightedSim == 0
-            continue
-        end
-        measured(end+1) = 0; %#ok<AGROW>
-        simulated(end+1) = weightedSim; %#ok<AGROW>
-    end
-    rmseList(i) = sqrt(mean((measured - simulated).^2));
 end
 
-if ~any(active)
-    rmse = NaN;
-    return
-end
 weighted = rmseList;
 if isfield(fluxData, 'weight') && ~isempty(fluxData.weight)
     weighted = rmseList .* fluxData.weight(:);
 end
-rmse = mean(weighted(active));
-end
-
-function w = weightOf(carbonWeights, rxnId)
-if isKey(carbonWeights, rxnId)
-    w = carbonWeights(rxnId);
-else
-    w = 1;
-end
+rmse = mean(weighted(~isnan(rmseList)));
 end

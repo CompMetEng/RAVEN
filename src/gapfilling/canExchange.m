@@ -24,7 +24,8 @@ function canExchange=canExchange(model,direction,varargin)
 % mets : cell or logical or double
 %     either a cell array of metabolite IDs, a logical vector with the same
 %     number of elements as metabolites in the model, or a vector of
-%     indexes to check for (default model.mets).
+%     indexes to check for (default model.mets). An empty cell array or
+%     mask selects none.
 %
 % Returns
 % -------
@@ -49,7 +50,7 @@ end
 p=parseRAVENargs(varargin, {'mets',[]});
 mets=p.mets;
 
-if isempty(mets)
+if isequal(mets,[])
     mets=model.mets;
 elseif ~islogical(mets) && ~isnumeric(mets)
     mets=convertCharArray(mets);

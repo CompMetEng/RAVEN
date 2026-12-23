@@ -184,7 +184,7 @@ This function is called by:
 0085 <span class="comment">% Determine min growth from the merged (single-compartment) model</span>
 0086 <span class="keyword">if</span> isempty(minGrowth)
 0087     sol = solveLP(model);
-0088     <span class="keyword">if</span> isempty(sol.f) || sol.f &lt;= 0
+0088     <span class="keyword">if</span> isempty(sol.f) || ~isfinite(sol.f) || sol.f &lt;= 0
 0089         error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'merged model does not grow; pass minGrowth.'</span>);
 0090     <span class="keyword">end</span>
 0091     minGrowth = 0.1 * sol.f;

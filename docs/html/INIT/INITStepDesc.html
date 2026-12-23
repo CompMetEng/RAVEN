@@ -97,12 +97,12 @@ This function is called by:
 0051          <span class="keyword">if</span> nargin &gt; 3
 0052             obj.RxnsToIgnoreMask = rxnsToIgnoreMask_;
 0053          <span class="keyword">else</span>
-0054             obj.RxnsToIgnoreMask = [1;0;0;0;0;0;0;0];
+0054             obj.RxnsToIgnoreMask = [1,0,0,0,0,0,0,0];
 0055          <span class="keyword">end</span>
 0056          <span class="keyword">if</span> nargin &gt; 4
 0057             obj.MetsToIgnore = metsToIgnore_;
 0058          <span class="keyword">else</span>
-0059             obj.MetsToIgnore = [1;0;0;0;0;0;0;0];
+0059             obj.MetsToIgnore = [];
 0060          <span class="keyword">end</span>
 0061          <span class="keyword">if</span> nargin &gt; 5
 0062             obj.MILPParams = MILPParams_;
@@ -116,7 +116,7 @@ This function is called by:
 0070          <span class="keyword">if</span> nargin &gt; 6
 0071             obj.AbsMIPGaps = absMIPGaps_;
 0072          <span class="keyword">else</span>
-0073             obj.AbsMIPGaps = 10;            
+0073             obj.AbsMIPGaps = repmat({10},numel(obj.MILPParams),1);
 0074          <span class="keyword">end</span>
 0075       <span class="keyword">end</span>
 0076    <span class="keyword">end</span>

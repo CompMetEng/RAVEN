@@ -6,7 +6,8 @@ function [model, removedRxns, idxDuplRxns]=replaceMets(model,metabolite,replacem
 % already in the model. If this results in duplicate metabolites, the S matrix
 % is updated to use one of them. With identifiers true the replacement
 % metabolite is kept; by name, the metabolite with the lowest index among those
-% of the same name and compartment is kept. At the end, contractModel is run to remove
+% of the same name and compartment is kept. Names that differ only in upper or
+% lower case are different metabolites (CO and Co). At the end, contractModel is run to remove
 % duplicate reactions that this creates.
 %
 % Parameters
@@ -34,9 +35,10 @@ function [model, removedRxns, idxDuplRxns]=replaceMets(model,metabolite,replacem
 % model : struct
 %     model structure with the selected metabolites replaced.
 % removedRxns : cell
-%     not assigned by the function; requesting this output raises an error.
-% idxDuplRxns : double
-%     not assigned by the function; requesting this output raises an error.
+%     ids of the duplicate reactions that contractModel removed.
+% idxDuplRxns : cell
+%     one entry per reaction of the returned model, with the ids of the duplicates
+%     removed into that reaction, separated by semicolons (see contractModel).
 %
 % Examples
 % --------
@@ -89,97 +91,38 @@ end
 % restricted to the metabolite that is left.
 repMetIds = [repMetIds; model.mets(metIdx)];
 
-rxnsWithMet = find(model.S(metIdx,:));
 if verbose==true
+    rxnsWithMet = find(any(model.S(metIdx,:),1));
     fprintf('\n\nThe following reactions contain the to-be-replaced metabolite as reactant:\n')
     %Reaction ids are arbitrary text and may contain "%"; print as
     %literal data rather than as an fprintf format string.
     fprintf('%s\n', strjoin(model.rxns(rxnsWithMet),newline))
 end
 
-model.metNames(metIdx) = model.metNames(repIdx(1));
-if isfield(model,'metFormulas')
-    model.metFormulas(metIdx) = model.metFormulas(repIdx(1));
-end
-if isfield(model,'metMiriams')
-    model.metMiriams(metIdx) = model.metMiriams(repIdx(1));
-end
-if isfield(model,'metCharges')
-    model.metCharges(metIdx) = model.metCharges(repIdx(1));
-end
-if isfield(model,'metDeltaG')
-    model.metDeltaG(metIdx) = model.metDeltaG(repIdx(1));
-end
-if isfield(model,'inchis')
-    model.inchis(metIdx) = model.inchis(repIdx(1));
-end
-if isfield(model,'metSmiles')
-    model.metSmiles(metIdx) = model.metSmiles(repIdx(1));
+for f={'metNames','metFormulas','metMiriams','metCharges','metDeltaG','inchis','metSmiles'}
+    if isfield(model,f{1})
+        model.(f{1})(metIdx) = model.(f{1})(repIdx(1));
+    end
 end
 
-idxDelete=[];
 if identifiers
-    originalStoch = model.S(metIdx,rxnsWithMet);
     % Add rather than overwrite: a reaction where the replacement
     % metabolite is already itself a participant must keep that
     % contribution, not have it clobbered by the replaced metabolite's
-    model.S(repIdx,rxnsWithMet) = model.S(repIdx,rxnsWithMet) + originalStoch;
-    model.S(metIdx,rxnsWithMet) = 0;
+    model.S(repIdx,:) = model.S(repIdx,:) + model.S(metIdx,:);
     idxDelete = metIdx;
 else
-    % Run through replacement metabolites and their compartments. If any of the
-    % to-be-replaced metabolites is already present (checked by
-    % metaboliteName[compartment], then the replacement metabolite is kept and
-    % the to-be-replace metabolite ID deleted.
-    
-    % Build list of metaboliteName[compartment]
-    metCompsN =cellstr(num2str(model.metComps));
-    map = containers.Map(cellstr(num2str(transpose(1:length(model.comps)))),model.comps);
-    metCompsN = map.values(metCompsN);
-    metCompsN = strcat(lower(model.metNames),'[',metCompsN,']');
-    
-    for i = 1:length(repIdx)
-        metCompsNidx=find(strcmp(metCompsN(repIdx(i)), metCompsN));
-        if length(metCompsNidx)>1
-            for j = 2:length(metCompsNidx)
-                model.S(metCompsNidx(1),:) = model.S(metCompsNidx(1),:) + model.S(metCompsNidx(j),:);
-                idxDelete=[idxDelete; metCompsNidx(j)]; % Make list of metabolite IDs to delete
-            end
-        end
+    % Merge all metabolites with the replacement name in the same compartment
+    % into the first of them
+    idxDelete = [];
+    metCompsN = strcat(model.metNames,'[',model.comps(model.metComps),']');
+    for name = unique(metCompsN(repIdx),'stable')'
+        sameMet = find(strcmp(name{1},metCompsN));
+        model.S(sameMet(1),:) = sum(model.S(sameMet,:),1);
+        idxDelete = [idxDelete; sameMet(2:end)]; %#ok<AGROW>
     end
 end
-
-if ~isempty(idxDelete)
-    model.S(idxDelete,:) =[];
-    model.mets(idxDelete) = [];
-    model.metNames(idxDelete) = [];
-    model.metComps(idxDelete) = [];
-    model.b(idxDelete,:) = [];
-    if isfield(model,'metFormulas')
-        model.metFormulas(idxDelete) = [];
-    end
-    if isfield(model,'unconstrained')
-        model.unconstrained(idxDelete) = [];
-    end
-    if isfield(model,'metMiriams')
-        model.metMiriams(idxDelete) = [];
-    end
-    if isfield(model,'metCharges')
-        model.metCharges(idxDelete) = [];
-    end
-    if isfield(model,'metDeltaG')
-        model.metDeltaG(idxDelete) = [];
-    end
-    if isfield(model,'inchis')
-        model.inchis(idxDelete) = [];
-    end
-    if isfield(model,'metSmiles')
-        model.metSmiles(idxDelete) = [];
-    end
-    if isfield(model,'metFrom')
-        model.metFrom(idxDelete) = [];
-    end
-end
+model = removeMets(model,idxDelete);
 
 % This could now have created duplicate reactions. Contract model.
 % repIdx may point past the end, or at the wrong row, once idxDelete has
@@ -188,8 +131,10 @@ end
 % distReverse is passed by name rather than positionally as [], which
 % parseRAVENargs would take literally instead of falling back to its
 % documented default of true.
+removedRxns = {};
+idxDuplRxns = {};
 repIdx = find(ismember(model.mets, repMetIds));
 if ~isempty(repIdx)
-    model=contractModel(model,'mets',repIdx);
+    [model, removedRxns, idxDuplRxns] = contractModel(model,'mets',repIdx);
 end
 end

@@ -1,0 +1,292 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of writeLipidConfig</title>
+  <meta name="keywords" content="writeLipidConfig">
+  <meta name="description" content="writeLipidConfig  Write the lipids: section into a config.yml and the tables beside it.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">lipids</a> &gt; writeLipidConfig.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for lipids&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>writeLipidConfig
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>writeLipidConfig  Write the lipids: section into a config.yml and the tables beside it.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function writeLipidConfig(config, configYml) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> writeLipidConfig  Write the lipids: section into a config.yml and the tables beside it.
+
+ The section replaces an existing lipids: section of the file in place, and is appended when
+ there is none. Every other line of the file, such as the lipid_conversion: section, stays
+ as it is. Every string of the section is written in double quotes, so that a reader that
+ resolves plain scalars (a chain label such as 16:0, an id such as 1e5) keeps it as text.
+ The tables are written as tab-delimited files, with a field quoted as the csv module of
+ Python quotes it. The Python counterpart is raven_toolbox.lipids.write_config.
+
+ Parameters
+ ----------
+ config : struct
+     lipid config, as readLipidConfig returns it.
+ configYml : char
+     path to config.yml. The folder for the tables is config.tables, relative to the folder
+     of config.yml.
+
+ See also
+ --------
+ <a href="readLipidConfig.html" class="code" title="function config = readLipidConfig(configYml)">readLipidConfig</a>, <a href="unslimer.html" class="code" title="function [model, config] = unslimer(model, profile, varargin)">unslimer</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function out = column(s, name)</a></li><li><a href="#_sub2" class="code">function s = q(text)</a></li><li><a href="#_sub3" class="code">function s = flow(items)</a></li><li><a href="#_sub4" class="code">function writeTsv(path, header, rows)</a></li><li><a href="#_sub5" class="code">function f = field(value)</a></li><li><a href="#_sub6" class="code">function writeAbundance(path, label, values)</a></li><li><a href="#_sub7" class="code">function s = shortest(x)</a></li><li><a href="#_sub8" class="code">function writeText(path, text)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function writeLipidConfig(config, configYml)</a>
+0002 <span class="comment">% writeLipidConfig  Write the lipids: section into a config.yml and the tables beside it.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% The section replaces an existing lipids: section of the file in place, and is appended when</span>
+0005 <span class="comment">% there is none. Every other line of the file, such as the lipid_conversion: section, stays</span>
+0006 <span class="comment">% as it is. Every string of the section is written in double quotes, so that a reader that</span>
+0007 <span class="comment">% resolves plain scalars (a chain label such as 16:0, an id such as 1e5) keeps it as text.</span>
+0008 <span class="comment">% The tables are written as tab-delimited files, with a field quoted as the csv module of</span>
+0009 <span class="comment">% Python quotes it. The Python counterpart is raven_toolbox.lipids.write_config.</span>
+0010 <span class="comment">%</span>
+0011 <span class="comment">% Parameters</span>
+0012 <span class="comment">% ----------</span>
+0013 <span class="comment">% config : struct</span>
+0014 <span class="comment">%     lipid config, as readLipidConfig returns it.</span>
+0015 <span class="comment">% configYml : char</span>
+0016 <span class="comment">%     path to config.yml. The folder for the tables is config.tables, relative to the folder</span>
+0017 <span class="comment">%     of config.yml.</span>
+0018 <span class="comment">%</span>
+0019 <span class="comment">% See also</span>
+0020 <span class="comment">% --------</span>
+0021 <span class="comment">% readLipidConfig, unslimer</span>
+0022 
+0023 lines = {<span class="string">'lipids:'</span>};
+0024 lines{end+1} = [<span class="string">'  tables: '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(config.tables)];
+0025 lines{end+1} = [<span class="string">'  default_condition: '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(config.defaultCondition)];
+0026 lines{end+1} = [<span class="string">'  pooled_biomass_rxn: '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(config.pooledBiomassRxn)];
+0027 lines{end+1} = <span class="string">'  slime_layer:'</span>;
+0028 <span class="keyword">for</span> key = {<span class="string">'backbone_rxn'</span>, <span class="string">'chain_rxn'</span>, <span class="string">'merge_rxn'</span>, <span class="string">'backbone_exchange'</span>, <span class="string">'chain_exchange'</span>, <span class="keyword">...</span>
+0029         <span class="string">'backbone_met'</span>, <span class="string">'chain_met'</span>, <span class="string">'lipid_met'</span>}
+0030     <span class="keyword">if</span> isfield(config.slimeLayer, key{1})
+0031         lines{end+1} = [<span class="string">'    '</span> key{1} <span class="string">': '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(config.slimeLayer.(key{1}))]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0032     <span class="keyword">end</span>
+0033 <span class="keyword">end</span>
+0034 lines{end+1} = <span class="string">'  chains:'</span>;
+0035 <span class="keyword">for</span> i = 1:numel(config.chains)
+0036     c = config.chains(i);
+0037     lines{end+1} = [<span class="string">'    - label: '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(c.label)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0038     lines{end+1} = [<span class="string">'      formula: '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(c.formula)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0039     lines{end+1} = [<span class="string">'      chain_met: '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(c.chainMet)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0040     lines{end+1} = [<span class="string">'      acyl_coa: '</span> <a href="#_sub3" class="code" title="subfunction s = flow(items)">flow</a>(c.acylCoa)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0041     lines{end+1} = [<span class="string">'      fatty_acid: '</span> <a href="#_sub3" class="code" title="subfunction s = flow(items)">flow</a>(c.fattyAcid)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0042     <span class="keyword">if</span> ~isempty(c.code)
+0043         lines{end+1} = [<span class="string">'      code: '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(c.code)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0044     <span class="keyword">end</span>
+0045 <span class="keyword">end</span>
+0046 <span class="keyword">if</span> isempty(config.chains)
+0047     lines{end} = <span class="string">'  chains: []'</span>;
+0048 <span class="keyword">end</span>
+0049 <span class="keyword">if</span> isempty(config.excludedClasses)
+0050     lines{end+1} = <span class="string">'  excluded_classes: []'</span>;
+0051 <span class="keyword">else</span>
+0052     lines{end+1} = <span class="string">'  excluded_classes:'</span>;
+0053     <span class="keyword">for</span> i = 1:numel(config.excludedClasses)
+0054         lines{end+1} = [<span class="string">'    - '</span> <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(config.excludedClasses{i})]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0055     <span class="keyword">end</span>
+0056 <span class="keyword">end</span>
+0057 <span class="keyword">if</span> isempty(config.pools)
+0058     lines{end+1} = <span class="string">'  pools: {}'</span>;
+0059 <span class="keyword">else</span>
+0060     lines{end+1} = <span class="string">'  pools:'</span>;
+0061     kinds = unique({config.pools.kind});
+0062     <span class="keyword">for</span> k = 1:numel(kinds)
+0063         lines{end+1} = [<span class="string">'    '</span> kinds{k} <span class="string">':'</span>]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0064         pools = config.pools(strcmp({config.pools.kind}, kinds{k}));
+0065         [~, order] = sort({pools.comp});
+0066         <span class="keyword">for</span> p = pools(order)
+0067             lines{end+1} = sprintf(<span class="string">'      %s: {met: %s, rxn: %s}'</span>, p.comp, <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(p.met), <a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>(p.rxn)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0068         <span class="keyword">end</span>
+0069     <span class="keyword">end</span>
+0070 <span class="keyword">end</span>
+0071 section = [strjoin(lines, newline) newline];
+0072 
+0073 <span class="comment">% replace the section in place</span>
+0074 text = <span class="string">''</span>;
+0075 <span class="keyword">if</span> isfile(configYml)
+0076     text = fileread(configYml, <span class="string">'Encoding'</span>, <span class="string">'UTF-8'</span>);
+0077 <span class="keyword">end</span>
+0078 existing = splitlines(string(text));
+0079 existing = cellstr(existing);
+0080 <span class="keyword">if</span> ~isempty(existing) &amp;&amp; isempty(existing{end})
+0081     existing(end) = [];
+0082 <span class="keyword">end</span>
+0083 first = find(strcmp(existing, <span class="string">'lipids:'</span>) | startsWith(existing, <span class="string">'lipids:'</span>), 1);
+0084 <span class="keyword">if</span> isempty(first)
+0085     kept = existing;
+0086     out = strjoin([kept(:); strsplit(strtrim(section), newline)'], newline);
+0087 <span class="keyword">else</span>
+0088     last = first;
+0089     <span class="keyword">for</span> i = first+1:numel(existing)
+0090         l = existing{i};
+0091         <span class="keyword">if</span> ~isempty(strtrim(l)) &amp;&amp; ~isspace(l(1)) &amp;&amp; l(1) ~= <span class="string">'#'</span>
+0092             <span class="keyword">break</span>;
+0093         <span class="keyword">end</span>
+0094         last = i;
+0095     <span class="keyword">end</span>
+0096     out = strjoin([existing(1:first-1); strsplit(strtrim(section), newline)'; existing(last+1:end)], newline);
+0097 <span class="keyword">end</span>
+0098 [folder, ~] = fileparts(configYml);
+0099 <span class="keyword">if</span> ~isempty(folder) &amp;&amp; ~isfolder(folder)
+0100     mkdir(folder);
+0101 <span class="keyword">end</span>
+0102 <a href="#_sub8" class="code" title="subfunction writeText(path, text)">writeText</a>(configYml, [out newline]);
+0103 
+0104 tables = fullfile(folder, config.tables);
+0105 <span class="keyword">if</span> ~isfolder(tables)
+0106     mkdir(tables);
+0107 <span class="keyword">end</span>
+0108 c = @(s, name) <a href="#_sub1" class="code" title="subfunction out = column(s, name)">column</a>(s, name);
+0109 cls = config.classes;
+0110 <a href="#_sub4" class="code" title="subfunction writeTsv(path, header, rows)">writeTsv</a>(fullfile(tables, <span class="string">'classes.tsv'</span>), <span class="keyword">...</span>
+0111     {<span class="string">'class'</span>, <span class="string">'positions'</span>, <span class="string">'name_style'</span>, <span class="string">'formula'</span>, <span class="string">'split_comp'</span>, <span class="string">'backbone_met'</span>, <span class="keyword">...</span>
+0112      <span class="string">'backbone_formula'</span>, <span class="string">'transport_rxn'</span>, <span class="string">'biomass_met'</span>}, <span class="keyword">...</span>
+0113     [c(cls, <span class="string">'name'</span>), cellfun(@(x) sprintf(<span class="string">'%d'</span>, x), num2cell([cls.positions]'), <span class="string">'UniformOutput'</span>, false), <span class="keyword">...</span>
+0114     c(cls, <span class="string">'nameStyle'</span>), c(cls, <span class="string">'formula'</span>), c(cls, <span class="string">'splitComp'</span>), c(cls, <span class="string">'backboneMet'</span>), <span class="keyword">...</span>
+0115     c(cls, <span class="string">'backboneFormula'</span>), c(cls, <span class="string">'transportRxn'</span>), c(cls, <span class="string">'biomassMet'</span>)]);
+0116 sp = config.species;
+0117 chainTexts = cell(numel(sp), 1);
+0118 <span class="keyword">for</span> i = 1:numel(sp)
+0119     chainTexts{i} = strjoin(sp(i).chains, <span class="string">';'</span>);
+0120 <span class="keyword">end</span>
+0121 <a href="#_sub4" class="code" title="subfunction writeTsv(path, header, rows)">writeTsv</a>(fullfile(tables, <span class="string">'species.tsv'</span>), <span class="keyword">...</span>
+0122     {<span class="string">'class'</span>, <span class="string">'comp'</span>, <span class="string">'chains'</span>, <span class="string">'parent_met'</span>, <span class="string">'met_id'</span>, <span class="string">'name'</span>, <span class="string">'formula'</span>, <span class="string">'split_rxn_id'</span>}, <span class="keyword">...</span>
+0123     [c(sp, <span class="string">'lipidClass'</span>), c(sp, <span class="string">'comp'</span>), chainTexts, c(sp, <span class="string">'parentMet'</span>), c(sp, <span class="string">'metId'</span>), <span class="keyword">...</span>
+0124     c(sp, <span class="string">'name'</span>), c(sp, <span class="string">'formula'</span>), c(sp, <span class="string">'splitRxnId'</span>)]);
+0125 rx = config.reactions;
+0126 <a href="#_sub4" class="code" title="subfunction writeTsv(path, header, rows)">writeTsv</a>(fullfile(tables, <span class="string">'reactions.tsv'</span>), <span class="keyword">...</span>
+0127     {<span class="string">'parent_rxn'</span>, <span class="string">'chains'</span>, <span class="string">'rxn_id'</span>, <span class="string">'name'</span>, <span class="string">'gpr'</span>, <span class="string">'note'</span>, <span class="string">'participants'</span>}, <span class="keyword">...</span>
+0128     [c(rx, <span class="string">'parentRxn'</span>), c(rx, <span class="string">'chains'</span>), c(rx, <span class="string">'rxnId'</span>), c(rx, <span class="string">'name'</span>), c(rx, <span class="string">'gpr'</span>), c(rx, <span class="string">'note'</span>), <span class="keyword">...</span>
+0129     c(rx, <span class="string">'participants'</span>)]);
+0130 ex = config.exceptions;
+0131 <a href="#_sub4" class="code" title="subfunction writeTsv(path, header, rows)">writeTsv</a>(fullfile(tables, <span class="string">'exceptions.tsv'</span>), {<span class="string">'parent_rxn'</span>, <span class="string">'action'</span>, <span class="string">'mapping'</span>}, <span class="keyword">...</span>
+0132     [c(ex, <span class="string">'parentRxn'</span>), c(ex, <span class="string">'action'</span>), c(ex, <span class="string">'mapping'</span>)]);
+0133 un = config.unexpanded;
+0134 <a href="#_sub4" class="code" title="subfunction writeTsv(path, header, rows)">writeTsv</a>(fullfile(tables, <span class="string">'unexpanded.tsv'</span>), {<span class="string">'class'</span>, <span class="string">'comp'</span>, <span class="string">'met'</span>}, <span class="keyword">...</span>
+0135     [c(un, <span class="string">'lipidClass'</span>), c(un, <span class="string">'comp'</span>), c(un, <span class="string">'met'</span>)]);
+0136 <a href="#_sub6" class="code" title="subfunction writeAbundance(path, label, values)">writeAbundance</a>(fullfile(tables, <span class="string">'class_abundance.tsv'</span>), <span class="string">'class'</span>, config.classAbundance);
+0137 <a href="#_sub6" class="code" title="subfunction writeAbundance(path, label, values)">writeAbundance</a>(fullfile(tables, <span class="string">'chain_abundance.tsv'</span>), <span class="string">'chain'</span>, config.chainAbundance);
+0138 <span class="keyword">end</span>
+0139 
+0140 <a name="_sub1" href="#_subfunctions" class="code">function out = column(s, name)</a>
+0141 <span class="comment">% the values of one field of a struct array as a column cell; empty when there are none</span>
+0142 <span class="keyword">if</span> isempty(s)
+0143     out = cell(0, 1);
+0144 <span class="keyword">elseif</span> ~isfield(s, name)
+0145     out = repmat({<span class="string">''</span>}, numel(s), 1);
+0146 <span class="keyword">else</span>
+0147     out = {s.(name)}';
+0148 <span class="keyword">end</span>
+0149 <span class="keyword">end</span>
+0150 
+0151 <a name="_sub2" href="#_subfunctions" class="code">function s = q(text)</a>
+0152 <span class="comment">% a double-quoted YAML string</span>
+0153 text = strrep(strrep(char(text), <span class="string">'\'</span>, <span class="string">'\\'</span>), <span class="string">'&quot;'</span>, <span class="string">'\&quot;'</span>);
+0154 s = [<span class="string">'&quot;'</span> text <span class="string">'&quot;'</span>];
+0155 <span class="keyword">end</span>
+0156 
+0157 <a name="_sub3" href="#_subfunctions" class="code">function s = flow(items)</a>
+0158 <span class="keyword">if</span> isempty(items)
+0159     s = <span class="string">'[]'</span>;
+0160 <span class="keyword">else</span>
+0161     s = [<span class="string">'['</span> strjoin(cellfun(@<a href="#_sub2" class="code" title="subfunction s = q(text)">q</a>, items(:)', <span class="string">'UniformOutput'</span>, false), <span class="string">', '</span>) <span class="string">']'</span>];
+0162 <span class="keyword">end</span>
+0163 <span class="keyword">end</span>
+0164 
+0165 <a name="_sub4" href="#_subfunctions" class="code">function writeTsv(path, header, rows)</a>
+0166 cells = [header; rows];
+0167 <span class="keyword">if</span> isempty(rows)
+0168     cells = header;
+0169 <span class="keyword">end</span>
+0170 lines = cell(size(cells, 1), 1);
+0171 <span class="keyword">for</span> i = 1:size(cells, 1)
+0172     lines{i} = strjoin(cellfun(@<a href="#_sub5" class="code" title="subfunction f = field(value)">field</a>, cells(i, :), <span class="string">'UniformOutput'</span>, false), sprintf(<span class="string">'\t'</span>));
+0173 <span class="keyword">end</span>
+0174 <a href="#_sub8" class="code" title="subfunction writeText(path, text)">writeText</a>(path, [strjoin(lines, newline) newline]);
+0175 <span class="keyword">end</span>
+0176 
+0177 <a name="_sub5" href="#_subfunctions" class="code">function f = field(value)</a>
+0178 f = char(value);
+0179 <span class="keyword">if</span> any(f == sprintf(<span class="string">'\t'</span>)) || any(f == <span class="string">'&quot;'</span>) || any(f == newline) || any(f == sprintf(<span class="string">'\r'</span>))
+0180     f = [<span class="string">'&quot;'</span> strrep(f, <span class="string">'&quot;'</span>, <span class="string">'&quot;&quot;'</span>) <span class="string">'&quot;'</span>];
+0181 <span class="keyword">end</span>
+0182 <span class="keyword">end</span>
+0183 
+0184 <a name="_sub6" href="#_subfunctions" class="code">function writeAbundance(path, label, values)</a>
+0185 <span class="keyword">if</span> isempty(values)
+0186     keys = {};
+0187     conditions = {};
+0188 <span class="keyword">else</span>
+0189     keys = unique({values.key}, <span class="string">'stable'</span>);
+0190     conditions = sort(unique({values.condition}));
+0191 <span class="keyword">end</span>
+0192 cells = cell(numel(keys), 1 + numel(conditions));
+0193 <span class="keyword">for</span> i = 1:numel(keys)
+0194     cells{i, 1} = keys{i};
+0195     <span class="keyword">for</span> j = 1:numel(conditions)
+0196         k = find(strcmp({values.key}, keys{i}) &amp; strcmp({values.condition}, conditions{j}), 1);
+0197         <span class="keyword">if</span> isempty(k)
+0198             cells{i, j+1} = <span class="string">''</span>;
+0199         <span class="keyword">else</span>
+0200             cells{i, j+1} = <a href="#_sub7" class="code" title="subfunction s = shortest(x)">shortest</a>(values(k).value);
+0201         <span class="keyword">end</span>
+0202     <span class="keyword">end</span>
+0203 <span class="keyword">end</span>
+0204 <a href="#_sub4" class="code" title="subfunction writeTsv(path, header, rows)">writeTsv</a>(path, [{label}, conditions], cells);
+0205 <span class="keyword">end</span>
+0206 
+0207 <a name="_sub7" href="#_subfunctions" class="code">function s = shortest(x)</a>
+0208 <span class="comment">% the shortest text that reads back as the same double</span>
+0209 <span class="keyword">for</span> digits = 1:17
+0210     s = sprintf(<span class="string">'%.*g'</span>, digits, x);
+0211     <span class="keyword">if</span> str2double(s) == x
+0212         <span class="keyword">return</span>;
+0213     <span class="keyword">end</span>
+0214 <span class="keyword">end</span>
+0215 <span class="keyword">end</span>
+0216 
+0217 <a name="_sub8" href="#_subfunctions" class="code">function writeText(path, text)</a>
+0218 fid = fopen(path, <span class="string">'w'</span>, <span class="string">'n'</span>, <span class="string">'UTF-8'</span>);
+0219 <span class="keyword">if</span> fid &lt; 0
+0220     error(<span class="string">'writeLipidConfig:cannotWrite'</span>, <span class="string">'cannot write %s'</span>, path);
+0221 <span class="keyword">end</span>
+0222 fwrite(fid, unicode2native(text, <span class="string">'UTF-8'</span>), <span class="string">'uint8'</span>);
+0223 fclose(fid);
+0224 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

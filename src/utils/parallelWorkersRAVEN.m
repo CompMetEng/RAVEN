@@ -8,11 +8,11 @@ function nW = parallelWorkersRAVEN(runParallel)
 %         ...
 %     end
 %
-% The function leaves the global parallel pool unchanged. With nW == 0, parfor
-% runs as a plain for loop. With nW == Inf, the Parallel Computing Toolbox
-% manages the pool size and creates a pool when none exists. When
-% runParallel is true but the Parallel Computing Toolbox is not installed, the
-% function prints a message and returns 0.
+% With nW == 0, parfor runs as a plain for loop and no pool is created. With
+% nW == Inf, the Parallel Computing Toolbox manages the pool size. The pool is
+% then created here if none exists, and its workers get the solver of the
+% current session. When runParallel is true but the Parallel Computing Toolbox
+% is not installed, the function prints a message and returns 0.
 %
 % Parameters
 % ----------
@@ -36,5 +36,21 @@ if isempty(ver('parallel'))
     nW = 0;
 else
     nW = Inf;
+    shareSolver();
 end
+end
+
+function shareSolver()
+%Workers do not see the global variable that holds the solver of the client
+if isempty(getCurrentTask)
+    pool = gcp;
+    if ~isempty(pool)
+        wait(parfevalOnAll(pool,@useSolver,0,getRavenSolver()));
+    end
+end
+end
+
+function useSolver(solver)
+global RAVENSOLVER
+RAVENSOLVER = solver;
 end

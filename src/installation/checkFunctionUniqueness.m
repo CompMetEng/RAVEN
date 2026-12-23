@@ -21,7 +21,7 @@ altDirs=p.altDirs;
 
 if isempty(altDirs)
     %Get the RAVEN path
-    ravenDir=findRAVENroot();
+    ravenDir=fileparts(fileparts(fileparts(mfilename('fullpath'))));
     
     %Now getting all RAVEN functions recursively;
     temp_res1=dir([ravenDir '/*/*.m']);
@@ -57,11 +57,12 @@ end
 
 overlapPath={};
 overlapFunctions={};
-multiRaven=false;
-multiFunction=false;
 
+%The folders of the checked functions, without folders that only start with
+%the same text, such as RAVEN_old next to RAVEN
+isChecked=ismember(matlabPaths,ravenDir) | startsWith(matlabPaths,strcat(ravenDir,filesep));
 for i=1:numel(matlabPaths)
-    if ~startsWith(matlabPaths{i},ravenDir)
+    if ~isChecked(i)
         temp_res=dir([matlabPaths{i} '/*.m']);
         if ~isempty(temp_res)
             pathFunctions={temp_res.name}';
@@ -69,30 +70,37 @@ for i=1:numel(matlabPaths)
             pathFunctions='';
         end
         if ~isempty(pathFunctions) && ~any(ismember('Contents.m',pathFunctions))
-            if any(ismember(ravenFunctions,pathFunctions))
-                if sum(ismember(ravenFunctions,pathFunctions))>(numel(ravenFunctions)/4)
-                    multiRaven=true;
-                else
-                    multiFunction=true;
-                    overlapPath = [overlapPath, matlabPaths(i)];
-                    overlapFunctions = [overlapFunctions, {ravenFunctions(ismember(ravenFunctions,pathFunctions))}];
-                end
+            isOverlap=ismember(ravenFunctions,pathFunctions);
+            if any(isOverlap)
+                overlapPath = [overlapPath, matlabPaths(i)];
+                overlapFunctions = [overlapFunctions, {ravenFunctions(isOverlap)}];
             end
         end
     end
 end
 
-if multiRaven==true || multiFunction == true
+%Another RAVEN installation is spread over many folders
+multiRaven=numel(unique(vertcat(cell(0,1),overlapFunctions{:})))>numel(ravenFunctions)/4;
+otherRaven=struct('folder',{},'version',{});
+if isempty(altDirs)
+    otherRaven=findOtherRaven(ravenDir);
+end
+multiRaven=multiRaven || ~isempty(otherRaven);
+if ~isempty(overlapPath) || multiRaven
         if nargout > 0
             status = false;
         else
             fprintf('Fail\n')
         end
     if multiRaven==true && isempty(altDirs)
-        error(['Multiple RAVEN versions detected in MATLAB path. Remove all ',...
-               'RAVEN directories from the MATLAB path with removeRavenFromPath(), ',...
-               'or manually remove them. Afterwards, re-run checkRaven']);
-    elseif multiFunction == true
+        if isempty(otherRaven)
+            found=strjoin(overlapPath,', ');
+        else
+            found=strjoin(strcat({'RAVEN '},{otherRaven.version},{' in '},{otherRaven.folder}),', ');
+        end
+        error('RAVEN:multipleVersions',['Another RAVEN version is on the MATLAB path: %s. ',...
+               'Run checkRaven for the steps to keep one version on the path.'],found);
+    else
         for i=1:numel(overlapPath)
             fprintf(['   Duplicate functions in ',regexprep(overlapPath{i},'(\\)','\\$1'),'\n']);
             fprintf(['     ' strjoin(overlapFunctions{i},'\n     ') '\n']);

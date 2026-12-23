@@ -55,11 +55,14 @@
  Returns
  -------
  growthRates : double
-     a matrix of maximum growth rates.
+     a matrix of maximum objective values (growth rates, if the objective of
+     the model is the growth reaction). 0 where the problem has no solution.
  shadowPrices1 : double
-     a matrix with shadow prices for reaction 1.
+     a matrix with shadow prices for the metabolite of reaction 1. NaN if
+     the reaction has several metabolites or if the solver returns no shadow
+     prices, and 0 where the problem has no solution.
  shadowPrices2 : double
-     a matrix with shadow prices for reaction 2.
+     as shadowPrices1, for reaction 2.
 
  Examples
  --------
@@ -81,7 +84,9 @@ This function is called by:
 </ul>
 <!-- crossreference -->
 
-
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function price=shadowPrice(sol,metID)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [growthRates, shadowPrices1, shadowPrices2] = runPhenotypePhasePlane(model, controlRxn1, controlRxn2, varargin)</a>
@@ -113,77 +118,88 @@ This function is called by:
 0027 <span class="comment">% Returns</span>
 0028 <span class="comment">% -------</span>
 0029 <span class="comment">% growthRates : double</span>
-0030 <span class="comment">%     a matrix of maximum growth rates.</span>
-0031 <span class="comment">% shadowPrices1 : double</span>
-0032 <span class="comment">%     a matrix with shadow prices for reaction 1.</span>
-0033 <span class="comment">% shadowPrices2 : double</span>
-0034 <span class="comment">%     a matrix with shadow prices for reaction 2.</span>
-0035 <span class="comment">%</span>
-0036 <span class="comment">% Examples</span>
-0037 <span class="comment">% --------</span>
-0038 <span class="comment">%     [growthRates, shadowPrices1, shadowPrices2] = ...</span>
-0039 <span class="comment">%         runPhenotypePhasePlane(model, controlRxn1, controlRxn2, nPts, ...</span>
-0040 <span class="comment">%         range1, range2);</span>
-0041 <span class="comment">%</span>
-0042 <span class="comment">% Notes</span>
-0043 <span class="comment">% -----</span>
-0044 <span class="comment">% Modified from COBRA Toolbox phenotypePhasePlane.m.</span>
-0045 close all force <span class="comment">% Close all existing figure windows (if open)</span>
-0046 p=parseRAVENargs(varargin, {<span class="string">'nPts'</span>,50; <span class="string">'range1'</span>,20; <span class="string">'range2'</span>,20});
-0047 nPts=p.nPts;
-0048 range1=p.range1;
-0049 range2=p.range2;
-0050 
-0051 rxnID1 = getIndexes(model,controlRxn1,<span class="string">'rxns'</span>,true);
-0052 metID1 = find(model.S(:,rxnID1));
-0053 rxnID2 = getIndexes(model,controlRxn2,<span class="string">'rxns'</span>,true);
-0054 metID2 = find(model.S(:,rxnID2));
-0055 
-0056 <span class="comment">% Create empty vectors for the results</span>
-0057 ind1 = linspace(0,range1,nPts);
-0058 ind2 = linspace(0,range2,nPts);
-0059 growthRates = zeros(nPts);
-0060 shadowPrices1 = zeros(nPts);
-0061 shadowPrices2 = zeros(nPts);
-0062 [~,hsSol] = solveLP(model);
-0063 <span class="comment">% Calulate points</span>
-0064 PB = progressReport(nPts,<span class="string">'Running PhPP analysis'</span>);
-0065 <span class="keyword">for</span> i = 1:nPts <span class="comment">%ind1</span>
-0066     <span class="keyword">for</span> j = 1:nPts <span class="comment">%ind2</span>
-0067         model1 = setParam(model,<span class="string">'eq'</span>,controlRxn1,-1*ind1(i));
-0068         model1 = setParam(model1,<span class="string">'eq'</span>,controlRxn2,-1*ind2(j));
-0069         [fbasol,hsSol] = solveLP(model1,0,[],hsSol);
-0070         <span class="keyword">try</span>
-0071             growthRates(j,i) = fbasol.x(logical(model1.c));
-0072             shadowPrices1(j,i) = fbasol.sPrice(metID1);
-0073             shadowPrices2(j,i) = fbasol.sPrice(metID2);   
-0074         <span class="keyword">end</span>
-0075     <span class="keyword">end</span>
-0076     count(PB);
-0077 <span class="keyword">end</span>
-0078 
-0079 <span class="comment">% Plot the points</span>
-0080 figure(2);
-0081 pcolor(ind1,ind2,shadowPrices1);
-0082 xlabel(strrep(strcat(controlRxn1,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), ylabel(strrep(strcat(controlRxn2,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), zlabel(<span class="string">'growth rate (1/hr)'</span>);
-0083 title([<span class="string">'Shadow price '</span> strrep(model.mets{metID1},<span class="string">'_'</span>,<span class="string">'-'</span>)]);
-0084 colorbar();
-0085 xticklabels(sprintfc(<span class="string">'%d'</span>, -xticks))
-0086 yticklabels(sprintfc(<span class="string">'%d'</span>, -yticks))
-0087 figure(3);
-0088 pcolor(ind1,ind2,shadowPrices2);
-0089 xlabel(strrep(strcat(controlRxn1,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), ylabel(strrep(strcat(controlRxn2,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), zlabel(<span class="string">'growth rate (1/hr)'</span>);
-0090 title([<span class="string">'Shadow price '</span> strrep(model.mets{metID2},<span class="string">'_'</span>,<span class="string">'-'</span>)]);
-0091 colorbar();
-0092 xticklabels(sprintfc(<span class="string">'%d'</span>, -xticks))
-0093 yticklabels(sprintfc(<span class="string">'%d'</span>, -yticks))
-0094 figure(1);
-0095 surfl(ind1,ind2,growthRates);
-0096 xlabel(strrep(strcat(controlRxn1,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), ylabel(strrep(strcat(controlRxn2,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), zlabel(<span class="string">'growth rate (1/hr)'</span>);
-0097 colormap(hsv(17));
-0098 xticklabels(sprintfc(<span class="string">'%d'</span>, -xticks))
-0099 yticklabels(sprintfc(<span class="string">'%d'</span>, -yticks))
-0100 <span class="keyword">end</span></pre></div>
+0030 <span class="comment">%     a matrix of maximum objective values (growth rates, if the objective of</span>
+0031 <span class="comment">%     the model is the growth reaction). 0 where the problem has no solution.</span>
+0032 <span class="comment">% shadowPrices1 : double</span>
+0033 <span class="comment">%     a matrix with shadow prices for the metabolite of reaction 1. NaN if</span>
+0034 <span class="comment">%     the reaction has several metabolites or if the solver returns no shadow</span>
+0035 <span class="comment">%     prices, and 0 where the problem has no solution.</span>
+0036 <span class="comment">% shadowPrices2 : double</span>
+0037 <span class="comment">%     as shadowPrices1, for reaction 2.</span>
+0038 <span class="comment">%</span>
+0039 <span class="comment">% Examples</span>
+0040 <span class="comment">% --------</span>
+0041 <span class="comment">%     [growthRates, shadowPrices1, shadowPrices2] = ...</span>
+0042 <span class="comment">%         runPhenotypePhasePlane(model, controlRxn1, controlRxn2, nPts, ...</span>
+0043 <span class="comment">%         range1, range2);</span>
+0044 <span class="comment">%</span>
+0045 <span class="comment">% Notes</span>
+0046 <span class="comment">% -----</span>
+0047 <span class="comment">% Modified from COBRA Toolbox phenotypePhasePlane.m.</span>
+0048 close all force <span class="comment">% Close all existing figure windows (if open)</span>
+0049 p=parseRAVENargs(varargin, {<span class="string">'nPts'</span>,50; <span class="string">'range1'</span>,20; <span class="string">'range2'</span>,20});
+0050 nPts=p.nPts;
+0051 range1=p.range1;
+0052 range2=p.range2;
+0053 
+0054 rxnID1 = getIndexes(model,controlRxn1,<span class="string">'rxns'</span>,true);
+0055 metID1 = find(model.S(:,rxnID1));
+0056 rxnID2 = getIndexes(model,controlRxn2,<span class="string">'rxns'</span>,true);
+0057 metID2 = find(model.S(:,rxnID2));
+0058 
+0059 <span class="comment">% Create empty vectors for the results</span>
+0060 ind1 = linspace(0,range1,nPts);
+0061 ind2 = linspace(0,range2,nPts);
+0062 growthRates = zeros(nPts);
+0063 shadowPrices1 = zeros(nPts);
+0064 shadowPrices2 = zeros(nPts);
+0065 [~,hsSol] = solveLP(model);
+0066 <span class="comment">% Calulate points</span>
+0067 PB = progressReport(nPts,<span class="string">'Running PhPP analysis'</span>);
+0068 <span class="keyword">for</span> i = 1:nPts <span class="comment">%ind1</span>
+0069     <span class="keyword">for</span> j = 1:nPts <span class="comment">%ind2</span>
+0070         model1 = setParam(model,<span class="string">'eq'</span>,controlRxn1,-1*ind1(i));
+0071         model1 = setParam(model1,<span class="string">'eq'</span>,controlRxn2,-1*ind2(j));
+0072         [fbasol,hsSol] = solveLP(model1,0,[],hsSol);
+0073         <span class="keyword">if</span> ~isempty(fbasol.f)
+0074             growthRates(j,i) = fbasol.f;
+0075             shadowPrices1(j,i) = <a href="#_sub1" class="code" title="subfunction price=shadowPrice(sol,metID)">shadowPrice</a>(fbasol,metID1);
+0076             shadowPrices2(j,i) = <a href="#_sub1" class="code" title="subfunction price=shadowPrice(sol,metID)">shadowPrice</a>(fbasol,metID2);
+0077         <span class="keyword">end</span>
+0078     <span class="keyword">end</span>
+0079     count(PB);
+0080 <span class="keyword">end</span>
+0081 
+0082 <span class="comment">% Plot the points</span>
+0083 figure(2);
+0084 pcolor(ind1,ind2,shadowPrices1);
+0085 xlabel(strrep(strcat(controlRxn1,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), ylabel(strrep(strcat(controlRxn2,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), zlabel(<span class="string">'growth rate (1/hr)'</span>);
+0086 title([<span class="string">'Shadow price '</span> strrep(strjoin(model.mets(metID1),<span class="string">', '</span>),<span class="string">'_'</span>,<span class="string">'-'</span>)]);
+0087 colorbar();
+0088 xticklabels(sprintfc(<span class="string">'%d'</span>, -xticks))
+0089 yticklabels(sprintfc(<span class="string">'%d'</span>, -yticks))
+0090 figure(3);
+0091 pcolor(ind1,ind2,shadowPrices2);
+0092 xlabel(strrep(strcat(controlRxn1,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), ylabel(strrep(strcat(controlRxn2,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), zlabel(<span class="string">'growth rate (1/hr)'</span>);
+0093 title([<span class="string">'Shadow price '</span> strrep(strjoin(model.mets(metID2),<span class="string">', '</span>),<span class="string">'_'</span>,<span class="string">'-'</span>)]);
+0094 colorbar();
+0095 xticklabels(sprintfc(<span class="string">'%d'</span>, -xticks))
+0096 yticklabels(sprintfc(<span class="string">'%d'</span>, -yticks))
+0097 figure(1);
+0098 surfl(ind1,ind2,growthRates);
+0099 xlabel(strrep(strcat(controlRxn1,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), ylabel(strrep(strcat(controlRxn2,<span class="string">' (mmol/g DW-hr)'</span>),<span class="string">'_'</span>,<span class="string">'\_'</span>)), zlabel(<span class="string">'growth rate (1/hr)'</span>);
+0100 colormap(hsv(17));
+0101 xticklabels(sprintfc(<span class="string">'%d'</span>, -xticks))
+0102 yticklabels(sprintfc(<span class="string">'%d'</span>, -yticks))
+0103 <span class="keyword">end</span>
+0104 
+0105 <a name="_sub1" href="#_subfunctions" class="code">function price=shadowPrice(sol,metID)</a>
+0106 <span class="keyword">if</span> isscalar(metID) &amp;&amp; ~isempty(sol.sPrice)
+0107     price=sol.sPrice(metID);
+0108 <span class="keyword">else</span>
+0109     price=NaN;
+0110 <span class="keyword">end</span>
+0111 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

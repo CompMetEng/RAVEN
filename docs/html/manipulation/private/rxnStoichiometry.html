@@ -1,0 +1,185 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of rxnStoichiometry</title>
+  <meta name="keywords" content="rxnStoichiometry">
+  <meta name="description" content="rxnStoichiometry  Get the columns of S for reactions given as equations or coefficients.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../../index.html">Home</a> &gt;  <a href="../index.html">manipulation</a> &gt; <a href="index.html">private</a> &gt; rxnStoichiometry.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../../index.html"><img alt="<" border="0" src="../../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for manipulation/private&nbsp;<img alt=">" border="0" src="../../right.png"></a></td></tr></table>-->
+
+<h1>rxnStoichiometry
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>rxnStoichiometry  Get the columns of S for reactions given as equations or coefficients.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>function [model,S,reversible]=rxnStoichiometry(model,rxns,eqnType,compartment,allowNewMets) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> rxnStoichiometry  Get the columns of S for reactions given as equations or coefficients.
+
+ rxns is a struct with the field rxns and either equations, or mets, stoichCoeffs and lb
+ (optionally ub), as in addRxns. Metabolites that are not in the model are added to it if
+ allowNewMets is true or a prefix for their ids. S has one row per metabolite of the
+ returned model.</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<ul style="list-style-image:url(../../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function [S,mets,hasRepeats]=readCoefficients(metLists,coeffLists,nRxns)</a></li><li><a href="#_sub2" class="code">function [names,comps]=splitCompartment(mets,modelComps)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [model,S,reversible]=rxnStoichiometry(model,rxns,eqnType,compartment,allowNewMets)</a>
+0002 <span class="comment">% rxnStoichiometry  Get the columns of S for reactions given as equations or coefficients.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% rxns is a struct with the field rxns and either equations, or mets, stoichCoeffs and lb</span>
+0005 <span class="comment">% (optionally ub), as in addRxns. Metabolites that are not in the model are added to it if</span>
+0006 <span class="comment">% allowNewMets is true or a prefix for their ids. S has one row per metabolite of the</span>
+0007 <span class="comment">% returned model.</span>
+0008 <span class="keyword">if</span> ischar(eqnType) || isstring(eqnType)
+0009     [isAlias,eqnTypeNumber]=ismember(lower(char(eqnType)),{<span class="string">'id'</span>,<span class="string">'name'</span>,<span class="string">'name[comp]'</span>});
+0010     <span class="keyword">if</span> ~isAlias
+0011         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, [<span class="string">'Unknown eqnType string &quot;'</span> char(eqnType) <span class="string">'&quot;. Use ''id'', ''name'', or ''name[comp]''.'</span>]);
+0012     <span class="keyword">end</span>
+0013     eqnType=eqnTypeNumber;
+0014 <span class="keyword">end</span>
+0015 <span class="keyword">if</span> ~isnumeric(eqnType) || ~isscalar(eqnType) || ~ismember(eqnType,[1 2 3])
+0016     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'eqnType must be 1, 2, or 3, or one of the string aliases ''id'', ''name'', ''name[comp]'''</span>);
+0017 <span class="keyword">end</span>
+0018 prefix=<span class="string">'m_'</span>;
+0019 <span class="keyword">if</span> ischar(allowNewMets) || isstring(allowNewMets)
+0020     prefix=char(allowNewMets);
+0021     allowNewMets=~isempty(prefix);
+0022 <span class="keyword">end</span>
+0023 allowNewMets=~isempty(allowNewMets) &amp;&amp; allowNewMets~=0;
+0024 compartment=char(compartment);
+0025 <span class="keyword">if</span> (eqnType==2 || (eqnType==1 &amp;&amp; allowNewMets)) &amp;&amp; ~ismember(compartment,model.comps)
+0026     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'compartment must match one of the compartments in model.comps'</span>);
+0027 <span class="keyword">end</span>
+0028 
+0029 <span class="comment">%Get the coefficients, with one row per metabolite in mets</span>
+0030 nRxns=numel(rxns.rxns);
+0031 <span class="keyword">if</span> isfield(rxns,<span class="string">'equations'</span>)
+0032     equations=convertCharArray(rxns.equations);
+0033     <span class="keyword">if</span> numel(equations)~=nRxns
+0034         error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'rxnsToAdd.equations must have the same number of elements as rxnsToAdd.rxns'</span>);
+0035     <span class="keyword">end</span>
+0036     [S, mets, hasRepeats, reversible]=constructS(equations);
+0037 <span class="keyword">elseif</span> isfield(rxns,<span class="string">'mets'</span>) &amp;&amp; isfield(rxns,<span class="string">'stoichCoeffs'</span>)
+0038     [S, mets, hasRepeats]=<a href="#_sub1" class="code" title="subfunction [S,mets,hasRepeats]=readCoefficients(metLists,coeffLists,nRxns)">readCoefficients</a>(rxns.mets,rxns.stoichCoeffs,nRxns);
+0039     <span class="keyword">if</span> ~isnumeric(rxns.lb) || numel(rxns.lb)~=nRxns
+0040         error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'rxnsToAdd.lb must be a vector with the same number of elements as rxnsToAdd.rxns'</span>);
+0041     <span class="keyword">end</span>
+0042     reversible=rxns.lb(:)&lt;0;
+0043     <span class="keyword">if</span> isfield(rxns,<span class="string">'ub'</span>)
+0044         reversible=reversible &amp; rxns.ub(:)&gt;0;
+0045     <span class="keyword">end</span>
+0046 <span class="keyword">else</span>
+0047     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'Either &quot;equations&quot; or &quot;mets&quot;+&quot;stoichCoeffs&quot; are required fields in rxnsToAdd'</span>);
+0048 <span class="keyword">end</span>
+0049 <span class="keyword">if</span> any(hasRepeats)
+0050     EM=<span class="string">'The following equations have one or more metabolites both as substrate and product. Only the net equations will be added:'</span>;
+0051     warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, ravenList(EM, rxns.rxns(hasRepeats)));
+0052 <span class="keyword">end</span>
+0053 
+0054 <span class="comment">%Match the metabolites to the model</span>
+0055 names=mets(:);
+0056 comps=repmat({compartment},numel(mets),1);
+0057 <span class="keyword">if</span> eqnType==3
+0058     [names,comps]=<a href="#_sub2" class="code" title="subfunction [names,comps]=splitCompartment(mets,modelComps)">splitCompartment</a>(names,model.comps);
+0059 <span class="keyword">end</span>
+0060 <span class="keyword">if</span> eqnType==1
+0061     [found,index]=ismember(names,model.mets);
+0062 <span class="keyword">else</span>
+0063     [found,index]=ismember(strcat(names,<span class="string">'***'</span>,comps),strcat(model.metNames,<span class="string">'***'</span>,model.comps(model.metComps)));
+0064 <span class="keyword">end</span>
+0065 <span class="keyword">if</span> ~all(found)
+0066     <span class="keyword">if</span> ~allowNewMets
+0067         fieldNames={<span class="string">'mets'</span>,<span class="string">'metNames'</span>,<span class="string">'metNames'</span>};
+0068         EM=[<span class="string">'One or more equations contain metabolites that are not in model.'</span> fieldNames{eqnType} <span class="string">'. Set allowNewMets to true to allow this function to add metabolites or use addMets to add them before calling this function'</span>];
+0069         <span class="keyword">if</span> eqnType==1
+0070             EM=[EM <span class="string">'. Are you sure that eqnType=1?'</span>];
+0071         <span class="keyword">end</span>
+0072         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0073     <span class="keyword">end</span>
+0074     metsToAdd.metNames=names(~found);
+0075     <span class="keyword">if</span> eqnType==1
+0076         metsToAdd.mets=names(~found);
+0077     <span class="keyword">end</span>
+0078     metsToAdd.compartments=comps(~found);
+0079     index(~found)=numel(model.mets)+(1:nnz(~found));
+0080     model=addMets(model,metsToAdd,true,prefix);
+0081 <span class="keyword">end</span>
+0082 [row,column,coefficient]=find(S);
+0083 index=index(:);
+0084 S=sparse(index(row(:)),column(:),coefficient(:),numel(model.mets),nRxns);
+0085 <span class="keyword">end</span>
+0086 
+0087 <a name="_sub1" href="#_subfunctions" class="code">function [S,mets,hasRepeats]=readCoefficients(metLists,coeffLists,nRxns)</a>
+0088 <span class="comment">%One reaction can be given as a plain list of metabolites and a vector</span>
+0089 <span class="keyword">if</span> ischar(metLists) || isstring(metLists) || (iscell(metLists) &amp;&amp; all(cellfun(@(x) ischar(x) || (isstring(x) &amp;&amp; isscalar(x)),metLists(:))))
+0090     metLists={metLists};
+0091 <span class="keyword">end</span>
+0092 <span class="keyword">if</span> isnumeric(coeffLists)
+0093     coeffLists={coeffLists};
+0094 <span class="keyword">end</span>
+0095 <span class="keyword">if</span> ~iscell(metLists) || ~iscell(coeffLists) || numel(metLists)~=nRxns || numel(coeffLists)~=nRxns
+0096     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'rxnsToAdd.mets and rxnsToAdd.stoichCoeffs must have the same number of elements as rxnsToAdd.rxns'</span>);
+0097 <span class="keyword">end</span>
+0098 metLists=metLists(:);
+0099 isEmpty=cellfun(@isempty,metLists);
+0100 metLists(isEmpty)={cell(0,1)};
+0101 metLists(~isEmpty)=cellfun(@(x) reshape(convertCharArray(x),[],1),metLists(~isEmpty),<span class="string">'UniformOutput'</span>,false);
+0102 coeffLists=cellfun(@(x) full(double(x(:))),coeffLists(:),<span class="string">'UniformOutput'</span>,false);
+0103 nPerRxn=cellfun(@numel,metLists);
+0104 <span class="keyword">if</span> ~isequal(nPerRxn,cellfun(@numel,coeffLists))
+0105     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'Each reaction must have the same number of elements in rxnsToAdd.mets and rxnsToAdd.stoichCoeffs'</span>);
+0106 <span class="keyword">end</span>
+0107 column=reshape(repelem((1:nRxns)',nPerRxn),[],1);
+0108 coefficients=vertcat(zeros(0,1),coeffLists{:});
+0109 names=vertcat(cell(0,1),metLists{:});
+0110 used=coefficients~=0;
+0111 [mets,~,row]=unique(strtrim(names(used)));
+0112 S=sparse(row(:),column(used),coefficients(used),numel(mets),nRxns);
+0113 hasRepeats=full(any(sparse(row(:),column(used),1,numel(mets),nRxns)&gt;1,1))';
+0114 <span class="keyword">end</span>
+0115 
+0116 <a name="_sub2" href="#_subfunctions" class="code">function [names,comps]=splitCompartment(mets,modelComps)</a>
+0117 <span class="comment">%Split metNames[comps]. The name can contain brackets as well</span>
+0118 names=mets;
+0119 comps=mets;
+0120 <span class="keyword">for</span> i=1:numel(mets)
+0121     starts=find(mets{i}==<span class="string">'['</span>,1,<span class="string">'last'</span>);
+0122     <span class="keyword">if</span> isempty(starts) || mets{i}(end)~=<span class="string">']'</span>
+0123         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, [<span class="string">'The metabolite '</span> mets{i} <span class="string">' is not correctly formatted for eqnType=3'</span>]);
+0124     <span class="keyword">end</span>
+0125     names{i}=mets{i}(1:starts-1);
+0126     comps{i}=mets{i}(starts+1:end-1);
+0127     <span class="keyword">if</span> ~ismember(comps{i},modelComps)
+0128         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, [<span class="string">'The metabolite '</span> mets{i} <span class="string">' has a compartment that is not in model.comps'</span>]);
+0129     <span class="keyword">end</span>
+0130 <span class="keyword">end</span>
+0131 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

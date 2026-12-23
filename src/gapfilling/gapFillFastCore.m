@@ -2,8 +2,8 @@ function activeRxns = gapFillFastCore(model, coreRxns, epsilon)
 % gapFillFastCore  L1-norm LP subroutine for fastGapFill.
 %
 % Finds the minimum-L1-flux extension of the model that activates all
-% reactions in the core set. Any reaction with a flux of at least
-% epsilon / 2 in the solution is "consistent" with the core. gapFillFastLP
+% reactions in the core set. Any reaction with a flux above the error of the
+% solver (1e-7) in the solution is "consistent" with the core. gapFillFastLP
 % calls this function.
 %
 % Based on FASTCORE (Vlassis et al. 2014, PLoS Comput Biol 10:e1003424).
@@ -29,7 +29,7 @@ function activeRxns = gapFillFastCore(model, coreRxns, epsilon)
 %
 % See also
 % --------
-% gapFillSwiftCore, gapFillFastLP
+% gapFillFastLP
 
 if nargin < 3 || isempty(epsilon)
     epsilon = 1e-4;
@@ -95,28 +95,37 @@ prob.vartype = repmat('C', 1, nIrrev);
 forceCopy   = {fwdCoreCopy, revCoreCopy};
 disableCopy = {revCoreCopy, fwdCoreCopy};
 nPasses     = 1 + ~isempty(fwdCoreCopy);   % a second pass only differs when a reversible core rxn exists
+isFeasible  = false;
 for pass = 1:nPasses
     lb = irrevModel.lb;
     lb(irrCoreCopy)         = max(lb(irrCoreCopy), epsilon);
     lb(forceCopy{pass})     = max(lb(forceCopy{pass}), epsilon);
     ub = irrevModel.ub;
     ub(disableCopy{pass})   = 0;
+    if any(lb > ub)
+        % The bounds do not allow this direction
+        continue;
+    end
     prob.lb = lb;
     prob.ub = ub;
 
     sol = optimizeProb(prob, [], false);
-    if checkSolution(sol)
+    isFeasible = checkSolution(sol);
+    if isFeasible
         break;
     end
 end
 
-if ~checkSolution(sol)
+if ~isFeasible
     activeRxns = false(numel(model.rxns), 1);
     return;
 end
 
 % ---- Map solution back to original model ----
-irrevActive = sol.full(1:nIrrev) >= epsilon / 2;
+%A supporting reaction can carry less than epsilon, for example when it makes a
+%metabolite with a small coefficient. The LP minimises the fluxes, so a flux above
+%the error of the solver is needed
+irrevActive = sol.full(1:nIrrev) > 1e-7;
 activeRxns  = false(numel(model.rxns), 1);
 for k = 1:nIrrev
     if irrevActive(k)

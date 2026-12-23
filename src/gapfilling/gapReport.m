@@ -19,8 +19,8 @@ function [noFluxRxns, noFluxRxnsRelaxed, subGraphs, notProducedMets, minToConnec
 %
 % Name-Value Arguments
 % --------------------
-% templateModels : cell
-%     a cell array of template models used for gap filling. If omitted, the
+% templateModels : cell or struct
+%     a cell array of template models, or one model structure, used for gap filling. If omitted, the
 %     automated gap-filling section is skipped.
 %
 % Returns
@@ -34,8 +34,8 @@ function [noFluxRxns, noFluxRxnsRelaxed, subGraphs, notProducedMets, minToConnec
 % subGraphs : struct
 %     the metabolites in each of the isolated sub-networks.
 % notProducedMets : cell
-%     the metabolites that could not have net production.
-% minToConnect : struct
+%     ids of the metabolites that could not have net production.
+% minToConnect : cell
 %     the minimal number of metabolites that need to be connected in
 %     order to be able to produce all other metabolites, and which
 %     metabolites each of them connects.
@@ -80,6 +80,8 @@ if isempty(templateModels)
     templateModels=[];
     connectedFromTemplates=[];
     addedFromTemplates=[];
+elseif ~iscell(templateModels)
+    templateModels={templateModels};
 end
 
 %Escapes model text before it is spliced into an fprintf template, since
@@ -102,7 +104,7 @@ requireFeasible(model,'under its own bounds');
 requireFeasible(closedModel,'once its boundary reactions are closed');
 
 model2=model;
-model2.b=[model2.b inf(numel(model2.mets),1)];
+model2.b=[model2.b(:,1) inf(numel(model2.mets),1)];
 I=haveFlux(model);
 noFluxRxns=model.rxns(~I);
 J=haveFlux(model2);
@@ -124,6 +126,7 @@ end
 
 fprintf('\n***Metabolite connectivity\n');
 [notProducedMets, ~, neededForProductionMat,minToConnect]=checkProduction(model,true,model.comps,false);
+notProducedMets=model.mets(notProducedMets);
 fprintf(['To enable net production of all metabolites, a total of ' num2str(numel(minToConnect)) ' metabolites must be connected\n']);
 fprintf('Top 10 metabolites to connect:\n');
 for i=1:min(10,numel(minToConnect))

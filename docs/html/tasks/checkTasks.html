@@ -239,213 +239,223 @@ This function is called by:
 0126         <span class="comment">%Check that all metabolites are either real metabolites or</span>
 0127         <span class="comment">%ALLMETS/ALLMETSIN</span>
 0128         <span class="keyword">if</span> ~all(I|K|L)
-0129             fprintf([<span class="string">'ERROR: Could not find all inputs in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot;\n'</span>]);
-0130             ok(i)=false;
-0131             <span class="keyword">continue</span>;
-0132         <span class="keyword">end</span>
-0133         <span class="keyword">if</span> numel(J)~=numel(unique(J))
-0134             EM=[<span class="string">'The constraints on some input(s) in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; are defined more than one time'</span>];
-0135             error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0136         <span class="keyword">end</span>
-0137         <span class="comment">%If all metabolites should be added</span>
-0138         <span class="keyword">if</span> any(K)
-0139             <span class="comment">%Check if ALLMETS is the first metabolite. Otherwise print a</span>
-0140             <span class="comment">%warning since it will write over any other constraints that</span>
-0141             <span class="comment">%are set</span>
-0142             <span class="keyword">if</span> K(1)==0
-0143                 EM=[<span class="string">'ALLMETS is used as an input in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; but it it not the first metabolite in the list. Constraints defined for the metabolites before it will be over-written'</span>];
-0144                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0145             <span class="keyword">end</span>
-0146             <span class="comment">%Use the first match of ALLMETS. There should only be one, but</span>
-0147             <span class="comment">%still..</span>
-0148             tModel.b(:,1)=taskStructure(i).UBin(find(K,1))*-1;
-0149         <span class="keyword">end</span>
-0150         <span class="comment">%If metabolites in a specific compartment should be used</span>
-0151         <span class="keyword">if</span> any(L)
-0152             L=find(L);
-0153             <span class="keyword">for</span> j=1:numel(L)
-0154                 <span class="comment">%The compartment defined</span>
-0155                 compartment=upper(taskStructure(i).inputs{L(j)}(11:end-1));
-0156                 <span class="comment">%Check if it exists in the model</span>
-0157                 C=find(ismember(upper(model.comps),compartment));
-0158                 <span class="keyword">if</span> any(C)
-0159                     <span class="comment">%Match to metabolites</span>
-0160                     tModel.b(model.metComps==C,1)=taskStructure(i).UBin(L(j))*-1;
-0161                 <span class="keyword">else</span>
-0162                     EM=[<span class="string">'The compartment defined for ALLMETSIN in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; does not exist'</span>];
-0163                     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0164                 <span class="keyword">end</span>
-0165             <span class="keyword">end</span>
-0166         <span class="keyword">end</span>
-0167         <span class="comment">%Then add the normal constraints</span>
-0168         <span class="keyword">if</span> any(J)
-0169             tModel.b(J,1)=taskStructure(i).UBin(I)*-1;
-0170             tModel.b(J,2)=taskStructure(i).LBin(I)*-1;
-0171         <span class="keyword">end</span>
-0172     <span class="keyword">end</span>
-0173     <span class="comment">%Set the outputs</span>
-0174     <span class="keyword">if</span> ~isempty(taskStructure(i).outputs)
-0175         [I, J]=ismember(upper(taskStructure(i).outputs),modelMets);
-0176         J=J(I); <span class="comment">%Only keep the ones with matches</span>
-0177         <span class="comment">%Several model metabolites can share a name[comp]. Only the first</span>
-0178         <span class="comment">%one is constrained, so tell the user when that happens</span>
-0179         dupMets=<a href="#_sub1" class="code" title="subfunction dupMets = duplicateMetNames(names,modelMets)">duplicateMetNames</a>(taskStructure(i).outputs(I),modelMets);
-0180         <span class="keyword">if</span> ~isempty(dupMets)
-0181             EM=[<span class="string">'Several model metabolites match output(s) in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot;: '</span> strjoin(dupMets,<span class="string">', '</span>) <span class="string">'. Only the first match is constrained'</span>];
-0182             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0183         <span class="keyword">end</span>
-0184         K=ismember(upper(taskStructure(i).outputs),<span class="string">'ALLMETS'</span>);
-0185         L=~cellfun(<span class="string">'isempty'</span>,strfind(upper(taskStructure(i).outputs),<span class="string">'ALLMETSIN'</span>));
-0186         <span class="comment">%Check that all metabolites are either real metabolites or</span>
-0187         <span class="comment">%ALLMETS/ALLMETSIN</span>
-0188         <span class="keyword">if</span> ~all(I|K|L)
-0189             fprintf([<span class="string">'ERROR: Could not find all outputs in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot;\n'</span>]);
-0190             ok(i)=false;
-0191             <span class="keyword">continue</span>;
-0192         <span class="keyword">end</span>
-0193         <span class="keyword">if</span> numel(J)~=numel(unique(J))
-0194             EM=[<span class="string">'The constraints on some output(s) in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; are defined more than one time'</span>];
-0195             error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0129             <span class="keyword">if</span> printOutput==true
+0130                 fprintf(<span class="string">'%s\n'</span>,[<span class="string">'ERROR: Could not find all inputs in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot;'</span>]);
+0131             <span class="keyword">end</span>
+0132             ok(i)=false;
+0133             <span class="keyword">continue</span>;
+0134         <span class="keyword">end</span>
+0135         <span class="keyword">if</span> numel(J)~=numel(unique(J))
+0136             EM=[<span class="string">'The constraints on some input(s) in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; are defined more than one time'</span>];
+0137             error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0138         <span class="keyword">end</span>
+0139         <span class="comment">%If all metabolites should be added</span>
+0140         <span class="keyword">if</span> any(K)
+0141             <span class="comment">%Check if ALLMETS is the first metabolite. Otherwise print a</span>
+0142             <span class="comment">%warning since it will write over any other constraints that</span>
+0143             <span class="comment">%are set</span>
+0144             <span class="keyword">if</span> K(1)==0
+0145                 EM=[<span class="string">'ALLMETS is used as an input in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; but it it not the first metabolite in the list. Constraints defined for the metabolites before it will be over-written'</span>];
+0146                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0147             <span class="keyword">end</span>
+0148             <span class="comment">%Use the first match of ALLMETS. There should only be one, but</span>
+0149             <span class="comment">%still..</span>
+0150             tModel.b(:,1)=taskStructure(i).UBin(find(K,1))*-1;
+0151         <span class="keyword">end</span>
+0152         <span class="comment">%If metabolites in a specific compartment should be used</span>
+0153         <span class="keyword">if</span> any(L)
+0154             L=find(L);
+0155             <span class="keyword">for</span> j=1:numel(L)
+0156                 <span class="comment">%The compartment defined</span>
+0157                 compartment=upper(taskStructure(i).inputs{L(j)}(11:end-1));
+0158                 <span class="comment">%Check if it exists in the model</span>
+0159                 C=find(ismember(upper(model.comps),compartment));
+0160                 <span class="keyword">if</span> any(C)
+0161                     <span class="comment">%Match to metabolites</span>
+0162                     tModel.b(model.metComps==C,1)=taskStructure(i).UBin(L(j))*-1;
+0163                 <span class="keyword">else</span>
+0164                     EM=[<span class="string">'The compartment defined for ALLMETSIN in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; does not exist'</span>];
+0165                     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0166                 <span class="keyword">end</span>
+0167             <span class="keyword">end</span>
+0168         <span class="keyword">end</span>
+0169         <span class="comment">%Then add the normal constraints</span>
+0170         <span class="keyword">if</span> any(J)
+0171             tModel.b(J,1)=taskStructure(i).UBin(I)*-1;
+0172             tModel.b(J,2)=taskStructure(i).LBin(I)*-1;
+0173         <span class="keyword">end</span>
+0174     <span class="keyword">end</span>
+0175     <span class="comment">%Set the outputs</span>
+0176     <span class="keyword">if</span> ~isempty(taskStructure(i).outputs)
+0177         [I, J]=ismember(upper(taskStructure(i).outputs),modelMets);
+0178         J=J(I); <span class="comment">%Only keep the ones with matches</span>
+0179         <span class="comment">%Several model metabolites can share a name[comp]. Only the first</span>
+0180         <span class="comment">%one is constrained, so tell the user when that happens</span>
+0181         dupMets=<a href="#_sub1" class="code" title="subfunction dupMets = duplicateMetNames(names,modelMets)">duplicateMetNames</a>(taskStructure(i).outputs(I),modelMets);
+0182         <span class="keyword">if</span> ~isempty(dupMets)
+0183             EM=[<span class="string">'Several model metabolites match output(s) in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot;: '</span> strjoin(dupMets,<span class="string">', '</span>) <span class="string">'. Only the first match is constrained'</span>];
+0184             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0185         <span class="keyword">end</span>
+0186         K=ismember(upper(taskStructure(i).outputs),<span class="string">'ALLMETS'</span>);
+0187         L=~cellfun(<span class="string">'isempty'</span>,strfind(upper(taskStructure(i).outputs),<span class="string">'ALLMETSIN'</span>));
+0188         <span class="comment">%Check that all metabolites are either real metabolites or</span>
+0189         <span class="comment">%ALLMETS/ALLMETSIN</span>
+0190         <span class="keyword">if</span> ~all(I|K|L)
+0191             <span class="keyword">if</span> printOutput==true
+0192                 fprintf(<span class="string">'%s\n'</span>,[<span class="string">'ERROR: Could not find all outputs in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot;'</span>]);
+0193             <span class="keyword">end</span>
+0194             ok(i)=false;
+0195             <span class="keyword">continue</span>;
 0196         <span class="keyword">end</span>
-0197         <span class="comment">%If all metabolites should be added</span>
-0198         <span class="keyword">if</span> any(K)
-0199             <span class="comment">%Check if ALLMETS is the first metabolite. Otherwise print a</span>
-0200             <span class="comment">%warning since it will write over any other constraints that</span>
-0201             <span class="comment">%are set</span>
-0202             <span class="keyword">if</span> K(1)==0
-0203                 EM=[<span class="string">'ALLMETS is used as an output in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; but it it not the first metabolite in the list. Constraints defined for the metabolites before it will be over-written'</span>];
-0204                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0205             <span class="keyword">end</span>
-0206             <span class="comment">%Use the first match of ALLMETS. There should only be one, but</span>
-0207             <span class="comment">%still..</span>
-0208             tModel.b(:,2)=taskStructure(i).UBout(find(K,1));
-0209         <span class="keyword">end</span>
-0210         <span class="comment">%If metabolites in a specific compartment should be used</span>
-0211         <span class="keyword">if</span> any(L)
-0212             L=find(L);
-0213             <span class="keyword">for</span> j=1:numel(L)
-0214                 <span class="comment">%The compartment defined</span>
-0215                 compartment=upper(taskStructure(i).outputs{L(j)}(11:end-1));
-0216                 <span class="comment">%Check if it exists in the model</span>
-0217                 C=find(ismember(upper(model.comps),compartment));
-0218                 <span class="keyword">if</span> any(C)
-0219                     <span class="comment">%Match to metabolites</span>
-0220                     tModel.b(model.metComps==C,2)=taskStructure(i).UBout(L(j));
-0221                 <span class="keyword">else</span>
-0222                     EM=[<span class="string">'The compartment defined for ALLMETSIN in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; does not exist'</span>];
-0223                     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0224                 <span class="keyword">end</span>
-0225             <span class="keyword">end</span>
-0226         <span class="keyword">end</span>
-0227         <span class="comment">%Then add the normal constraints</span>
-0228         <span class="keyword">if</span> any(J)
-0229             <span class="comment">%Verify that IN and OUT bounds are consistent. Cannot require</span>
-0230             <span class="comment">%that a metabolite is simultaneously input AND output at some</span>
-0231             <span class="comment">%nonzero flux.</span>
-0232             I = find(I);  <span class="comment">% otherwise indexing becomes confusing</span>
-0233             nonzero_LBin = tModel.b(J,2) &lt; 0;
-0234             nonzero_LBout = taskStructure(i).LBout(I) &gt; 0;
-0235             <span class="keyword">if</span> any(nonzero_LBin &amp; nonzero_LBout)
-0236                 EM=[<span class="string">'The IN LB and OUT LB in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; cannot be nonzero for the same metabolite'</span>];
-0237                 error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0238             <span class="keyword">end</span>
-0239             tModel.b(J(nonzero_LBout),1)=taskStructure(i).LBout(I(nonzero_LBout));
-0240             tModel.b(J,2)=taskStructure(i).UBout(I);
-0241         <span class="keyword">end</span>
-0242     <span class="keyword">end</span>
-0243     <span class="comment">%Add new rxns</span>
-0244     <span class="keyword">if</span> ~isempty(taskStructure(i).equations)
-0245         <span class="comment">% num2str on the whole column right-aligns every row to a common</span>
-0246         <span class="comment">% width, embedding a leading space in &quot;TEMPORARY_ 1&quot; once any id</span>
-0247         <span class="comment">% reaches two digits (&quot;TEMPORARY_10&quot;); format each one independently.</span>
-0248         rxnIds=arrayfun(@(x) sprintf(<span class="string">'TEMPORARY_%d'</span>,x), <span class="keyword">...</span>
-0249             (1:numel(taskStructure(i).equations))', <span class="string">'UniformOutput'</span>, false);
-0250         <span class="comment">% Built as a single struct() call, not incremental rxn.field=...</span>
-0251         <span class="comment">% assignments: parfor's variable classifier cannot establish that a</span>
-0252         <span class="comment">% variable built up via several dot-indexed assignments is a</span>
-0253         <span class="comment">% same-shape temporary in every iteration, and rejects it outright.</span>
-0254         rxn=struct(<span class="string">'equations'</span>,{taskStructure(i).equations}, <span class="keyword">...</span>
-0255             <span class="string">'lb'</span>,taskStructure(i).LBequ, <span class="string">'ub'</span>,taskStructure(i).UBequ, <span class="keyword">...</span>
-0256             <span class="string">'rxns'</span>,{rxnIds});
-0257         <span class="comment">%Allow for new metabolites to be added. This is because it should</span>
-0258         <span class="comment">%be possible to add, say, a whole new pathway</span>
-0259         tModel=addRxns(tModel,rxn,3,[],true);
-0260     <span class="keyword">end</span>
-0261     <span class="comment">%Add changed bounds</span>
-0262     <span class="keyword">if</span> ~isempty(taskStructure(i).changed)
-0263         <span class="comment">%NaN bounds mean &quot;leave unchanged&quot;</span>
-0264         lbSet=~isnan(taskStructure(i).LBrxn);
-0265         ubSet=~isnan(taskStructure(i).UBrxn);
-0266         tModel=setParam(tModel,<span class="string">'lb'</span>,taskStructure(i).changed(lbSet),taskStructure(i).LBrxn(lbSet));
-0267         tModel=setParam(tModel,<span class="string">'ub'</span>,taskStructure(i).changed(ubSet),taskStructure(i).UBrxn(ubSet));
-0268     <span class="keyword">end</span>
-0269     
-0270     <span class="comment">%Solve and print</span>
-0271     sol=solveLP(tModel);
-0272     <span class="keyword">if</span> ~isempty(sol.x)
-0273         <span class="comment">%assign the fluxes</span>
-0274         essentialFluxes(:,i) = sol.x(1:numel(model.rxns));
-0275         
-0276         <span class="keyword">if</span> ~taskStructure(i).shouldFail
-0277             ok(i)=true;
-0278             <span class="keyword">if</span> printOnlyFailed==false &amp;&amp; printOutput==true
-0279                 fprintf([<span class="string">'PASS: ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'\n'</span>]);
-0280             <span class="keyword">end</span>
-0281             <span class="comment">%Calculate the essential reactions</span>
-0282             <span class="keyword">if</span> getEssential==true
-0283                 [~, taskEssential]=getEssentialRxns(tModel);
-0284                 <span class="comment">%This is because there could be more reactions in tModel</span>
-0285                 <span class="comment">%than in model. Built as a full local column and written</span>
-0286                 <span class="comment">%with a plain ':' row index: parfor only accepts a sliced</span>
-0287                 <span class="comment">%output write when every subscript besides the loop</span>
-0288                 <span class="comment">%variable is ':', not a data-dependent index vector.</span>
-0289                 essentialCol=false(numel(model.rxns),1);
-0290                 essentialCol(taskEssential(taskEssential&lt;=numel(model.rxns)))=true;
-0291                 essentialRxns(:,i)=essentialCol;
-0292             <span class="keyword">end</span>
-0293         <span class="keyword">else</span>
-0294             ok(i)=false;
-0295             <span class="keyword">if</span> printOutput==true
-0296                 fprintf([<span class="string">'PASS (should fail): ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'\n'</span>]);
-0297             <span class="keyword">end</span>
-0298         <span class="keyword">end</span>
-0299     <span class="keyword">else</span>
-0300         <span class="keyword">if</span> ~taskStructure(i).shouldFail
-0301             ok(i)=false;
-0302             <span class="keyword">if</span> printOutput==true
-0303                 fprintf([<span class="string">'FAIL: ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'\n'</span>]);
-0304             <span class="keyword">end</span>
-0305         <span class="keyword">else</span>
-0306             ok(i)=true;
-0307             <span class="keyword">if</span> printOnlyFailed==false &amp;&amp; printOutput==true
-0308                 fprintf([<span class="string">'FAIL (should fail): ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'\n'</span>]);
-0309             <span class="keyword">end</span>
-0310         <span class="keyword">end</span>
-0311     <span class="keyword">end</span>
-0312     <span class="keyword">if</span> taskStructure(i).printFluxes &amp;&amp; ~isempty(sol.x)
-0313         sol=solveLP(tModel,1);
-0314         <span class="keyword">if</span> ~isempty(sol.x)
-0315             printFluxes(tModel,sol.x,false,10^-6,[],<span class="string">'%rxnID (%eqn):%flux\n'</span>);
-0316             fprintf(<span class="string">'\n'</span>);
-0317         <span class="keyword">end</span>
-0318     <span class="keyword">end</span>
-0319 <span class="keyword">end</span>
-0320 
-0321 taskReport.id=ids;
-0322 taskReport.description=descriptions;
-0323 taskReport.ok=ok;
-0324 
-0325 <span class="keyword">end</span>
-0326 
-0327 <a name="_sub1" href="#_subfunctions" class="code">function dupMets = duplicateMetNames(names,modelMets)</a>
-0328 <span class="comment">% Return the (upper-case) names that match more than one model metabolite.</span>
-0329 dupMets = unique(upper(names));
-0330 isDup = false(size(dupMets));
-0331 <span class="keyword">for</span> k = 1:numel(dupMets)
-0332     isDup(k) = sum(strcmp(modelMets,dupMets{k})) &gt; 1;
-0333 <span class="keyword">end</span>
-0334 dupMets = dupMets(isDup);
-0335 <span class="keyword">end</span></pre></div>
+0197         <span class="keyword">if</span> numel(J)~=numel(unique(J))
+0198             EM=[<span class="string">'The constraints on some output(s) in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; are defined more than one time'</span>];
+0199             error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0200         <span class="keyword">end</span>
+0201         <span class="comment">%If all metabolites should be added</span>
+0202         <span class="keyword">if</span> any(K)
+0203             <span class="comment">%Check if ALLMETS is the first metabolite. Otherwise print a</span>
+0204             <span class="comment">%warning since it will write over any other constraints that</span>
+0205             <span class="comment">%are set</span>
+0206             <span class="keyword">if</span> K(1)==0
+0207                 EM=[<span class="string">'ALLMETS is used as an output in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; but it it not the first metabolite in the list. Constraints defined for the metabolites before it will be over-written'</span>];
+0208                 warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0209             <span class="keyword">end</span>
+0210             <span class="comment">%Use the first match of ALLMETS. There should only be one, but</span>
+0211             <span class="comment">%still..</span>
+0212             tModel.b(:,2)=taskStructure(i).UBout(find(K,1));
+0213         <span class="keyword">end</span>
+0214         <span class="comment">%If metabolites in a specific compartment should be used</span>
+0215         <span class="keyword">if</span> any(L)
+0216             L=find(L);
+0217             <span class="keyword">for</span> j=1:numel(L)
+0218                 <span class="comment">%The compartment defined</span>
+0219                 compartment=upper(taskStructure(i).outputs{L(j)}(11:end-1));
+0220                 <span class="comment">%Check if it exists in the model</span>
+0221                 C=find(ismember(upper(model.comps),compartment));
+0222                 <span class="keyword">if</span> any(C)
+0223                     <span class="comment">%Match to metabolites</span>
+0224                     tModel.b(model.metComps==C,2)=taskStructure(i).UBout(L(j));
+0225                 <span class="keyword">else</span>
+0226                     EM=[<span class="string">'The compartment defined for ALLMETSIN in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; does not exist'</span>];
+0227                     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0228                 <span class="keyword">end</span>
+0229             <span class="keyword">end</span>
+0230         <span class="keyword">end</span>
+0231         <span class="comment">%Then add the normal constraints</span>
+0232         <span class="keyword">if</span> any(J)
+0233             <span class="comment">%Verify that IN and OUT bounds are consistent. Cannot require</span>
+0234             <span class="comment">%that a metabolite is simultaneously input AND output at some</span>
+0235             <span class="comment">%nonzero flux.</span>
+0236             I = find(I);  <span class="comment">% otherwise indexing becomes confusing</span>
+0237             nonzero_LBin = tModel.b(J,2) &lt; 0;
+0238             nonzero_LBout = taskStructure(i).LBout(I) &gt; 0;
+0239             <span class="keyword">if</span> any(nonzero_LBin &amp; nonzero_LBout)
+0240                 EM=[<span class="string">'The IN LB and OUT LB in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; cannot be nonzero for the same metabolite'</span>];
+0241                 error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0242             <span class="keyword">end</span>
+0243             tModel.b(J(nonzero_LBout),1)=taskStructure(i).LBout(I(nonzero_LBout));
+0244             tModel.b(J,2)=taskStructure(i).UBout(I);
+0245         <span class="keyword">end</span>
+0246     <span class="keyword">end</span>
+0247     <span class="comment">%Add new rxns</span>
+0248     <span class="keyword">if</span> ~isempty(taskStructure(i).equations)
+0249         <span class="comment">% num2str on the whole column right-aligns every row to a common</span>
+0250         <span class="comment">% width, embedding a leading space in &quot;TEMPORARY_ 1&quot; once any id</span>
+0251         <span class="comment">% reaches two digits (&quot;TEMPORARY_10&quot;); format each one independently.</span>
+0252         rxnIds=arrayfun(@(x) sprintf(<span class="string">'TEMPORARY_%d'</span>,x), <span class="keyword">...</span>
+0253             (1:numel(taskStructure(i).equations))', <span class="string">'UniformOutput'</span>, false);
+0254         <span class="comment">% Built as a single struct() call, not incremental rxn.field=...</span>
+0255         <span class="comment">% assignments: parfor's variable classifier cannot establish that a</span>
+0256         <span class="comment">% variable built up via several dot-indexed assignments is a</span>
+0257         <span class="comment">% same-shape temporary in every iteration, and rejects it outright.</span>
+0258         rxn=struct(<span class="string">'equations'</span>,{taskStructure(i).equations}, <span class="keyword">...</span>
+0259             <span class="string">'lb'</span>,taskStructure(i).LBequ, <span class="string">'ub'</span>,taskStructure(i).UBequ, <span class="keyword">...</span>
+0260             <span class="string">'rxns'</span>,{rxnIds});
+0261         <span class="comment">%Allow for new metabolites to be added. This is because it should</span>
+0262         <span class="comment">%be possible to add, say, a whole new pathway</span>
+0263         tModel=addRxns(tModel,rxn,3,[],true);
+0264     <span class="keyword">end</span>
+0265     <span class="comment">%Add changed bounds</span>
+0266     <span class="keyword">if</span> ~isempty(taskStructure(i).changed)
+0267         [inModel, J]=ismember(taskStructure(i).changed(:),tModel.rxns);
+0268         <span class="keyword">if</span> ~all(inModel)
+0269             EM=ravenList([<span class="string">'Reactions with changed bounds in &quot;['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description <span class="string">'&quot; are not in the model and are ignored:'</span>],taskStructure(i).changed(~inModel));
+0270             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0271         <span class="keyword">end</span>
+0272         <span class="comment">%NaN bounds mean &quot;leave unchanged&quot;. Both bounds are written before any</span>
+0273         <span class="comment">%check, since a lower bound can be above the old upper bound</span>
+0274         lbSet=inModel &amp; ~isnan(taskStructure(i).LBrxn(:));
+0275         ubSet=inModel &amp; ~isnan(taskStructure(i).UBrxn(:));
+0276         tModel.lb(J(lbSet))=taskStructure(i).LBrxn(lbSet);
+0277         tModel.ub(J(ubSet))=taskStructure(i).UBrxn(ubSet);
+0278     <span class="keyword">end</span>
+0279     
+0280     <span class="comment">%Solve and print</span>
+0281     sol=solveLP(tModel);
+0282     <span class="keyword">if</span> ~isempty(sol.x)
+0283         <span class="comment">%assign the fluxes</span>
+0284         essentialFluxes(:,i) = sol.x(1:numel(model.rxns));
+0285         
+0286         <span class="keyword">if</span> ~taskStructure(i).shouldFail
+0287             ok(i)=true;
+0288             <span class="keyword">if</span> printOnlyFailed==false &amp;&amp; printOutput==true
+0289                 fprintf(<span class="string">'%s\n'</span>,[<span class="string">'PASS: ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description]);
+0290             <span class="keyword">end</span>
+0291             <span class="comment">%Calculate the essential reactions</span>
+0292             <span class="keyword">if</span> getEssential==true
+0293                 [~, taskEssential]=getEssentialRxns(tModel);
+0294                 <span class="comment">%This is because there could be more reactions in tModel</span>
+0295                 <span class="comment">%than in model. Built as a full local column and written</span>
+0296                 <span class="comment">%with a plain ':' row index: parfor only accepts a sliced</span>
+0297                 <span class="comment">%output write when every subscript besides the loop</span>
+0298                 <span class="comment">%variable is ':', not a data-dependent index vector.</span>
+0299                 essentialCol=false(numel(model.rxns),1);
+0300                 essentialCol(taskEssential(taskEssential&lt;=numel(model.rxns)))=true;
+0301                 essentialRxns(:,i)=essentialCol;
+0302             <span class="keyword">end</span>
+0303         <span class="keyword">else</span>
+0304             ok(i)=false;
+0305             <span class="keyword">if</span> printOutput==true
+0306                 fprintf(<span class="string">'%s\n'</span>,[<span class="string">'PASS (should fail): ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description]);
+0307             <span class="keyword">end</span>
+0308         <span class="keyword">end</span>
+0309     <span class="keyword">else</span>
+0310         <span class="keyword">if</span> ~taskStructure(i).shouldFail
+0311             ok(i)=false;
+0312             <span class="keyword">if</span> printOutput==true
+0313                 fprintf(<span class="string">'%s\n'</span>,[<span class="string">'FAIL: ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description]);
+0314             <span class="keyword">end</span>
+0315         <span class="keyword">else</span>
+0316             ok(i)=true;
+0317             <span class="keyword">if</span> printOnlyFailed==false &amp;&amp; printOutput==true
+0318                 fprintf(<span class="string">'%s\n'</span>,[<span class="string">'FAIL (should fail): ['</span> taskStructure(i).id <span class="string">'] '</span> taskStructure(i).description]);
+0319             <span class="keyword">end</span>
+0320         <span class="keyword">end</span>
+0321     <span class="keyword">end</span>
+0322     <span class="keyword">if</span> taskStructure(i).printFluxes &amp;&amp; ~isempty(sol.x)
+0323         sol=solveLP(tModel,1);
+0324         <span class="keyword">if</span> ~isempty(sol.x)
+0325             printFluxes(tModel,sol.x,false,10^-6,[],<span class="string">'%rxnID (%eqn):%flux\n'</span>);
+0326             fprintf(<span class="string">'\n'</span>);
+0327         <span class="keyword">end</span>
+0328     <span class="keyword">end</span>
+0329 <span class="keyword">end</span>
+0330 
+0331 taskReport.id=ids;
+0332 taskReport.description=descriptions;
+0333 taskReport.ok=ok;
+0334 
+0335 <span class="keyword">end</span>
+0336 
+0337 <a name="_sub1" href="#_subfunctions" class="code">function dupMets = duplicateMetNames(names,modelMets)</a>
+0338 <span class="comment">% Return the (upper-case) names that match more than one model metabolite.</span>
+0339 dupMets = unique(upper(names));
+0340 isDup = false(size(dupMets));
+0341 <span class="keyword">for</span> k = 1:numel(dupMets)
+0342     isDup(k) = sum(strcmp(modelMets,dupMets{k})) &gt; 1;
+0343 <span class="keyword">end</span>
+0344 dupMets = dupMets(isDup);
+0345 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

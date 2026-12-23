@@ -1,0 +1,181 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of setLipidComposition</title>
+  <meta name="keywords" content="setLipidComposition">
+  <meta name="description" content="setLipidComposition  Set the lipid composition of a pooled model from the abundances of a condition.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">lipids</a> &gt; setLipidComposition.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for lipids&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>setLipidComposition
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>setLipidComposition  Set the lipid composition of a pooled model from the abundances of a condition.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function model = setLipidComposition(model, config, condition) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> setLipidComposition  Set the lipid composition of a pooled model from the abundances of a condition.
+
+ A new lipidomics dataset is a new column in class_abundance.tsv and chain_abundance.tsv of the
+ config; this writes it into the pooled model. Two things in the model depend on the condition:
+
+ - the pooling reactions: each converts the chain-specific acyl-CoA or fatty acid
+   metabolites of a compartment into the pooled one at the molar ratio of the chains in
+   chain_abundance.tsv, renormalised over the chains of which the config lists a metabolite in
+   the compartment;
+ - the lipid pseudoreaction: each class in biomass takes abundance / mean species molar mass
+   mmol per gDW. The mean species molar mass is the class formula without R plus one mean R
+   per acyl position, weighted by the molar chain ratio of all chains. A class without
+   chains (ergosterol) takes its abundance divided by its molar mass.
+
+ The Python counterpart is raven_toolbox.lipids.set_lipid_composition.
+
+ Parameters
+ ----------
+ model : struct
+     pooled RAVEN model.
+ config : struct
+     lipid config from readLipidConfig.
+ condition : char, optional
+     condition column of the abundance tables (default: config.defaultCondition).
+
+ Returns
+ -------
+ model : struct
+     the model with the pooling reactions and the lipid pseudoreaction of the condition.
+
+ Examples
+ --------
+     config = readLipidConfig('data/yeastgem/config.yml');
+     model = setLipidComposition(model, config, 'REF');
+
+ See also
+ --------
+ <a href="readLipidConfig.html" class="code" title="function config = readLipidConfig(configYml)">readLipidConfig</a>, <a href="chainFractions.html" class="code" title="function fraction = chainFractions(config, condition)">chainFractions</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="chainFractions.html" class="code" title="function fraction = chainFractions(config, condition)">chainFractions</a>	chainFractions  Molar fraction of each chain, from the chain abundances (g/gDW) of a condition.</li></ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function idx = findOne(ids, id, kind)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function model = setLipidComposition(model, config, condition)</a>
+0002 <span class="comment">% setLipidComposition  Set the lipid composition of a pooled model from the abundances of a condition.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% A new lipidomics dataset is a new column in class_abundance.tsv and chain_abundance.tsv of the</span>
+0005 <span class="comment">% config; this writes it into the pooled model. Two things in the model depend on the condition:</span>
+0006 <span class="comment">%</span>
+0007 <span class="comment">% - the pooling reactions: each converts the chain-specific acyl-CoA or fatty acid</span>
+0008 <span class="comment">%   metabolites of a compartment into the pooled one at the molar ratio of the chains in</span>
+0009 <span class="comment">%   chain_abundance.tsv, renormalised over the chains of which the config lists a metabolite in</span>
+0010 <span class="comment">%   the compartment;</span>
+0011 <span class="comment">% - the lipid pseudoreaction: each class in biomass takes abundance / mean species molar mass</span>
+0012 <span class="comment">%   mmol per gDW. The mean species molar mass is the class formula without R plus one mean R</span>
+0013 <span class="comment">%   per acyl position, weighted by the molar chain ratio of all chains. A class without</span>
+0014 <span class="comment">%   chains (ergosterol) takes its abundance divided by its molar mass.</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">% The Python counterpart is raven_toolbox.lipids.set_lipid_composition.</span>
+0017 <span class="comment">%</span>
+0018 <span class="comment">% Parameters</span>
+0019 <span class="comment">% ----------</span>
+0020 <span class="comment">% model : struct</span>
+0021 <span class="comment">%     pooled RAVEN model.</span>
+0022 <span class="comment">% config : struct</span>
+0023 <span class="comment">%     lipid config from readLipidConfig.</span>
+0024 <span class="comment">% condition : char, optional</span>
+0025 <span class="comment">%     condition column of the abundance tables (default: config.defaultCondition).</span>
+0026 <span class="comment">%</span>
+0027 <span class="comment">% Returns</span>
+0028 <span class="comment">% -------</span>
+0029 <span class="comment">% model : struct</span>
+0030 <span class="comment">%     the model with the pooling reactions and the lipid pseudoreaction of the condition.</span>
+0031 <span class="comment">%</span>
+0032 <span class="comment">% Examples</span>
+0033 <span class="comment">% --------</span>
+0034 <span class="comment">%     config = readLipidConfig('data/yeastgem/config.yml');</span>
+0035 <span class="comment">%     model = setLipidComposition(model, config, 'REF');</span>
+0036 <span class="comment">%</span>
+0037 <span class="comment">% See also</span>
+0038 <span class="comment">% --------</span>
+0039 <span class="comment">% readLipidConfig, chainFractions</span>
+0040 
+0041 <span class="keyword">if</span> nargin &lt; 3 || isempty(condition)
+0042     condition = config.defaultCondition;
+0043 <span class="keyword">end</span>
+0044 fraction = <a href="chainFractions.html" class="code" title="function fraction = chainFractions(config, condition)">chainFractions</a>(config, condition);
+0045 labels = {config.chains.label};
+0046 
+0047 <span class="keyword">for</span> p = 1:numel(config.pools)
+0048     pool = config.pools(p);
+0049     rxnIdx = <a href="#_sub1" class="code" title="subfunction idx = findOne(ids, id, kind)">findOne</a>(model.rxns, pool.rxn, <span class="string">'reaction'</span>);
+0050     pooledIdx = <a href="#_sub1" class="code" title="subfunction idx = findOne(ids, id, kind)">findOne</a>(model.mets, pool.met, <span class="string">'metabolite'</span>);
+0051     [members, chainIdx] = poolMembers(model, config.chains, pool);
+0052     unknown = setdiff(find(model.S(:, rxnIdx) &lt; 0), members);
+0053     <span class="keyword">if</span> ~isempty(unknown)
+0054         error(<span class="string">'setLipidComposition:unknownChainMet'</span>, <span class="keyword">...</span>
+0055             <span class="string">'metabolite %s of a pooling reaction is not a %s metabolite of any chain in [%s]'</span>, <span class="keyword">...</span>
+0056             model.mets{unknown(1)}, pool.kind, pool.comp);
+0057     <span class="keyword">end</span>
+0058     share = fraction(chainIdx);
+0059     model.S(:, rxnIdx) = 0;
+0060     model.S(members, rxnIdx) = -share / sum(share);
+0061     model.S(pooledIdx, rxnIdx) = 1;
+0062 <span class="keyword">end</span>
+0063 
+0064 layer = config.slimeLayer;
+0065 rxnIdx = <a href="#_sub1" class="code" title="subfunction idx = findOne(ids, id, kind)">findOne</a>(model.rxns, config.pooledBiomassRxn, <span class="string">'reaction'</span>);
+0066 lipidIdx = <a href="#_sub1" class="code" title="subfunction idx = findOne(ids, id, kind)">findOne</a>(model.mets, layer.lipid_met, <span class="string">'metabolite'</span>);
+0067 column = zeros(numel(model.mets), 1);
+0068 column(lipidIdx) = 1;
+0069 <span class="keyword">for</span> i = 1:numel(config.classes)
+0070     cls = config.classes(i);
+0071     <span class="keyword">if</span> isempty(cls.biomassMet)
+0072         <span class="keyword">continue</span>;
+0073     <span class="keyword">end</span>
+0074     value = abundanceValue(config.classAbundance, cls.name, condition);
+0075     <span class="keyword">if</span> isnan(value)
+0076         error(<span class="string">'setLipidComposition:missingAbundance'</span>, <span class="keyword">...</span>
+0077             <span class="string">'no abundance of class ''%s'' for condition ''%s'''</span>, cls.name, condition);
+0078     <span class="keyword">end</span>
+0079     counts = formulaCounts(cls.formula);
+0080     <span class="keyword">if</span> cls.positions == 0
+0081         mw = formulaMass(counts);
+0082     <span class="keyword">else</span>
+0083         mw = meanSpeciesMass(counts, labels, fraction);
+0084     <span class="keyword">end</span>
+0085     column(<a href="#_sub1" class="code" title="subfunction idx = findOne(ids, id, kind)">findOne</a>(model.mets, cls.biomassMet, <span class="string">'metabolite'</span>)) = -value / (mw / 1000);
+0086 <span class="keyword">end</span>
+0087 model.S(:, rxnIdx) = column;
+0088 <span class="keyword">end</span>
+0089 
+0090 <a name="_sub1" href="#_subfunctions" class="code">function idx = findOne(ids, id, kind)</a>
+0091 idx = find(strcmp(ids, id), 1);
+0092 <span class="keyword">if</span> isempty(idx)
+0093     error(<span class="string">'setLipidComposition:missingId'</span>, <span class="string">'the model has no %s ''%s'''</span>, kind, id);
+0094 <span class="keyword">end</span>
+0095 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

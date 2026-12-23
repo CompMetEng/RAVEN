@@ -4,7 +4,9 @@ function [elements, useMat, exitFlag, MW]=parseFormulas(formulas, varargin)
 % Parameters
 % ----------
 % formulas : cell
-%     a cell array with formulas.
+%     a cell array with formulas. A charge at the end, such as "+" or "-2", is
+%     ignored. In InChIs the components of a composition, which are separated
+%     by dots and can have a multiplier (".2H2O"), are added up.
 %
 % Name-Value Arguments
 % --------------------
@@ -102,7 +104,9 @@ exitFlag=zeros(numel(formulas),1);
 %to fit with how the rest of the compounds are written
 formulas=strrep(formulas,'p+1','H+');
 
-%Ignore charge to make the parsing easier
+%Ignore charge to make the parsing easier. The number after the sign belongs to
+%the charge
+formulas=regexprep(formulas,'[+-]\d*$','');
 formulas=strrep(formulas,'+','');
 formulas=strrep(formulas,'-','');
 
@@ -122,6 +126,12 @@ for i=1:numel(formulas)
                 formula=S{2};
             else
                 formula='';
+            end
+            %Write each component as often as its multiplier says
+            parts=regexp(formula,'(\d*)([^.]+)','tokens');
+            if ~isempty(parts)
+                formula=cellfun(@(x) repmat(x{2},1,max(1,str2double(x{1}))),parts,'UniformOutput',false);
+                formula=[formula{:}];
             end
         end
         %Only look at what's between the parantheses (polymers are not

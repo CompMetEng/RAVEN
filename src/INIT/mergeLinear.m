@@ -23,22 +23,14 @@ function [reducedModel,origRxnIds,groupIds,reversedRxns]=mergeLinear(model, noMe
 reducedModel=model;
 
 
-reducedModel.genes={};
+%The merged reactions have no gene association
+for field=ravenModelFields()
+    if strcmp(field.type,'gene') && isfield(reducedModel,field.name)
+        reducedModel.(field.name)(:)=[];
+    end
+end
 reducedModel.rxnGeneMat=sparse(numel(reducedModel.rxns),0);
 reducedModel.grRules(:)={''};
-
-if isfield(reducedModel,'geneShortNames')
-    reducedModel.geneShortNames={};
-end
-if isfield(reducedModel,'proteins')
-    reducedModel.proteins={};
-end
-if isfield(reducedModel,'geneMiriams')
-    reducedModel.geneMiriams={};
-end
-if isfield(reducedModel,'geneComps')
-    reducedModel.geneComps=[];
-end
 
 nextGroupId = 1;
 origRxnIds = reducedModel.rxns;
@@ -113,15 +105,16 @@ while 1
             %multiplied before being merged with the first
             stoichRatio=abs(reducedModel.S(twoNonZero(i),involvedRxns(1))/reducedModel.S(twoNonZero(i),involvedRxns(2)));
 
-            %Add the second to the first
-            reducedModel.S(:,involvedRxns(1))=reducedModel.S(:,involvedRxns(1))+reducedModel.S(:,involvedRxns(2))*stoichRatio;
+            %Add the second to the first. A metabolite that cancels must not
+            %keep a rounding residual as its coefficient
+            old=reducedModel.S(:,involvedRxns(1));
+            added=reducedModel.S(:,involvedRxns(2))*stoichRatio;
+            merged=old+added;
+            merged(abs(merged)<1e-10*max(abs(old),abs(added)))=0;
+            reducedModel.S(:,involvedRxns(1))=merged;
 
             %Clear the second reaction
             reducedModel.S(:,involvedRxns(2))=0;
-
-            %This is to prevent numerical issues. It should be 0
-            %already
-            reducedModel.S(twoNonZero(i),involvedRxns(1))=0;
 
             %At this point the second reaction is certain to be deleted
             %in a later step and can therefore be ignored
@@ -200,8 +193,8 @@ end
 
 %Number the groups in the order of their first reaction in origRxnIds, so
 %the numbers do not depend on the order in which the reactions were merged
-merged=groupIds~=0;
-[~,~,groupIds(merged)]=unique(groupIds(merged),'stable');
+isMerged=groupIds~=0;
+[~,~,groupIds(isMerged)]=unique(groupIds(isMerged),'stable');
 
 function [model1,reversedRxns1] = flipRxn(model1, rxnInd, groupIds1, reversedRxns1)
     model1.S(:,rxnInd) = model1.S(:,rxnInd)*-1;

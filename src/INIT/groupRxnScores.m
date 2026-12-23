@@ -30,18 +30,15 @@ origRxnScores(origRxnsToZero) = 0;
 %fill in original scores
 newRxnScores(ia) = origRxnScores(ib);
 
-for i = 1:length(model.rxns)
-    %for reactions that are not merged with anything, just keep score as it is
-    if grpIdsMerged(i) ~= 0
-        %find all original rxns in the group
-        sel = groupIds == grpIdsMerged(i);
-        newRxnScores(i) = sum(origRxnScores(sel));
-        if (newRxnScores(i) == 0 && any(origRxnScores(sel) ~= 0))
-           %special unfortunate case, where the reactions happen to sum to 0 while some of them are nonzero
-           %set to 0.01 in this case (proabably pretty unusual)
-           newRxnScores(i) = 0.01;
-        end
-    end
-end
+%Sum the scores per group. A sum of 0 from scores that are not all 0 becomes
+%0.01, since 0 means "excluded"
+inGroup = groupIds ~= 0;
+sz = [max([groupIds(:);1]) 1];
+groupScores = accumarray(reshape(groupIds(inGroup),[],1),reshape(origRxnScores(inGroup),[],1),sz);
+anyScored = accumarray(reshape(groupIds(inGroup),[],1),reshape(double(origRxnScores(inGroup) ~= 0),[],1),sz) > 0;
+groupScores(groupScores == 0 & anyScored) = 0.01;
+
+merged = grpIdsMerged > 0;
+newRxnScores(merged) = groupScores(grpIdsMerged(merged));
 
 end

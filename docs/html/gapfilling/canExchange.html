@@ -52,7 +52,8 @@
  mets : cell or logical or double
      either a cell array of metabolite IDs, a logical vector with the same
      number of elements as metabolites in the model, or a vector of
-     indexes to check for (default model.mets).
+     indexes to check for (default model.mets). An empty cell array or
+     mask selects none.
 
  Returns
  -------
@@ -108,46 +109,47 @@ This function is called by:
 0024 <span class="comment">% mets : cell or logical or double</span>
 0025 <span class="comment">%     either a cell array of metabolite IDs, a logical vector with the same</span>
 0026 <span class="comment">%     number of elements as metabolites in the model, or a vector of</span>
-0027 <span class="comment">%     indexes to check for (default model.mets).</span>
-0028 <span class="comment">%</span>
-0029 <span class="comment">% Returns</span>
-0030 <span class="comment">% -------</span>
-0031 <span class="comment">% canExchange : logical</span>
-0032 <span class="comment">%     vector with true if the corresponding metabolite could be produced</span>
-0033 <span class="comment">%     (direction 'produce') or consumed (direction 'consume').</span>
-0034 <span class="comment">%</span>
-0035 <span class="comment">% Examples</span>
-0036 <span class="comment">% --------</span>
-0037 <span class="comment">%     produced = canExchange(model, 'produce');</span>
-0038 <span class="comment">%     consumed = canExchange(model, 'consume', mets);</span>
-0039 <span class="comment">%</span>
-0040 <span class="comment">% See also</span>
-0041 <span class="comment">% --------</span>
-0042 <span class="comment">% checkProduction, findLeakMetabolite</span>
-0043 
-0044 direction=char(direction);
-0045 <span class="keyword">if</span> ~any(strcmp(direction,{<span class="string">'produce'</span>,<span class="string">'consume'</span>}))
-0046     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'direction must be ''produce'' or ''consume'''</span>);
-0047 <span class="keyword">end</span>
-0048 
-0049 p=parseRAVENargs(varargin, {<span class="string">'mets'</span>,[]});
-0050 mets=p.mets;
-0051 
-0052 <span class="keyword">if</span> isempty(mets)
-0053     mets=model.mets;
-0054 <span class="keyword">elseif</span> ~islogical(mets) &amp;&amp; ~isnumeric(mets)
-0055     mets=convertCharArray(mets);
-0056 <span class="keyword">end</span>
-0057 
-0058 <span class="keyword">if</span> strcmp(direction,<span class="string">'produce'</span>)
-0059     exchangeDir=<span class="string">'out'</span>;
-0060 <span class="keyword">else</span>
-0061     exchangeDir=<span class="string">'in'</span>;
-0062 <span class="keyword">end</span>
-0063 
-0064 [model, rxns]=addExchangeRxns(model,exchangeDir,mets);
-0065 <a href="canExchange.html" class="code" title="function canExchange=canExchange(model,direction,varargin)">canExchange</a>=haveFlux(model,10^-5,rxns);
-0066 <span class="keyword">end</span></pre></div>
+0027 <span class="comment">%     indexes to check for (default model.mets). An empty cell array or</span>
+0028 <span class="comment">%     mask selects none.</span>
+0029 <span class="comment">%</span>
+0030 <span class="comment">% Returns</span>
+0031 <span class="comment">% -------</span>
+0032 <span class="comment">% canExchange : logical</span>
+0033 <span class="comment">%     vector with true if the corresponding metabolite could be produced</span>
+0034 <span class="comment">%     (direction 'produce') or consumed (direction 'consume').</span>
+0035 <span class="comment">%</span>
+0036 <span class="comment">% Examples</span>
+0037 <span class="comment">% --------</span>
+0038 <span class="comment">%     produced = canExchange(model, 'produce');</span>
+0039 <span class="comment">%     consumed = canExchange(model, 'consume', mets);</span>
+0040 <span class="comment">%</span>
+0041 <span class="comment">% See also</span>
+0042 <span class="comment">% --------</span>
+0043 <span class="comment">% checkProduction, findLeakMetabolite</span>
+0044 
+0045 direction=char(direction);
+0046 <span class="keyword">if</span> ~any(strcmp(direction,{<span class="string">'produce'</span>,<span class="string">'consume'</span>}))
+0047     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'direction must be ''produce'' or ''consume'''</span>);
+0048 <span class="keyword">end</span>
+0049 
+0050 p=parseRAVENargs(varargin, {<span class="string">'mets'</span>,[]});
+0051 mets=p.mets;
+0052 
+0053 <span class="keyword">if</span> isequal(mets,[])
+0054     mets=model.mets;
+0055 <span class="keyword">elseif</span> ~islogical(mets) &amp;&amp; ~isnumeric(mets)
+0056     mets=convertCharArray(mets);
+0057 <span class="keyword">end</span>
+0058 
+0059 <span class="keyword">if</span> strcmp(direction,<span class="string">'produce'</span>)
+0060     exchangeDir=<span class="string">'out'</span>;
+0061 <span class="keyword">else</span>
+0062     exchangeDir=<span class="string">'in'</span>;
+0063 <span class="keyword">end</span>
+0064 
+0065 [model, rxns]=addExchangeRxns(model,exchangeDir,mets);
+0066 <a href="canExchange.html" class="code" title="function canExchange=canExchange(model,direction,varargin)">canExchange</a>=haveFlux(model,10^-5,rxns);
+0067 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

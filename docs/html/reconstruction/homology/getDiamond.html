@@ -67,7 +67,8 @@
  -----
  This function calls DIAMOND to perform a bidirectional homology search
  between the organism of interest and a set of other organisms using the
- &quot;--more-sensitive&quot; setting from DIAMOND. getBlast() gives the most
+ &quot;--more-sensitive&quot; setting from DIAMOND, with at most 500 hits per
+ protein, as BLAST+. getBlast() gives the most
  sensitive results; getDiamond() is &gt;15x faster. The blastStructure is in
  the same format as that obtained from getBlast().
 
@@ -135,148 +136,50 @@ This function is called by:
 0040 <span class="comment">% -----</span>
 0041 <span class="comment">% This function calls DIAMOND to perform a bidirectional homology search</span>
 0042 <span class="comment">% between the organism of interest and a set of other organisms using the</span>
-0043 <span class="comment">% &quot;--more-sensitive&quot; setting from DIAMOND. getBlast() gives the most</span>
-0044 <span class="comment">% sensitive results; getDiamond() is &gt;15x faster. The blastStructure is in</span>
-0045 <span class="comment">% the same format as that obtained from getBlast().</span>
-0046 <span class="comment">%</span>
-0047 <span class="comment">% Examples</span>
-0048 <span class="comment">% --------</span>
-0049 <span class="comment">%     [blastStructure,diamondReport] = getDiamond(organismID,fastaFile,...</span>
-0050 <span class="comment">%        modelIDs,refFastaFiles,developMode,hideVerbose);</span>
-0051 <span class="comment">%</span>
-0052 <span class="comment">% See also</span>
-0053 <span class="comment">% --------</span>
-0054 <span class="comment">% getModelFromHomology, getBlast, runSuppOrth</span>
-0055 
-0056 p=parseRAVENargs(varargin, {<span class="string">'developMode'</span>,false; <span class="string">'hideVerbose'</span>,false});
-0057 developMode=p.developMode;
-0058 hideVerbose=p.hideVerbose;
-0059 
-0060 <span class="comment">%Everything should be cell arrays</span>
-0061 organismID=convertCharArray(organismID);
-0062 fastaFile=convertCharArray(fastaFile);
-0063 modelIDs=convertCharArray(modelIDs);
-0064 refFastaFiles=convertCharArray(refFastaFiles);
-0065 
-0066 <span class="comment">%Create blank structures for results</span>
-0067 blastStructure=[];
-0068 diamondReport.dbHashes={};
-0069 diamondReport.diamondTxtOutput={};
-0070 
-0071 <span class="comment">%Get the directory for RAVEN Toolbox.</span>
-0072 ravenPath=findRAVENroot();
+0043 <span class="comment">% &quot;--more-sensitive&quot; setting from DIAMOND, with at most 500 hits per</span>
+0044 <span class="comment">% protein, as BLAST+. getBlast() gives the most</span>
+0045 <span class="comment">% sensitive results; getDiamond() is &gt;15x faster. The blastStructure is in</span>
+0046 <span class="comment">% the same format as that obtained from getBlast().</span>
+0047 <span class="comment">%</span>
+0048 <span class="comment">% Examples</span>
+0049 <span class="comment">% --------</span>
+0050 <span class="comment">%     [blastStructure,diamondReport] = getDiamond(organismID,fastaFile,...</span>
+0051 <span class="comment">%        modelIDs,refFastaFiles,developMode,hideVerbose);</span>
+0052 <span class="comment">%</span>
+0053 <span class="comment">% See also</span>
+0054 <span class="comment">% --------</span>
+0055 <span class="comment">% getModelFromHomology, getBlast, runSuppOrth</span>
+0056 
+0057 p=parseRAVENargs(varargin, {<span class="string">'developMode'</span>,false; <span class="string">'hideVerbose'</span>,false});
+0058 developMode=p.developMode;
+0059 hideVerbose=p.hideVerbose;
+0060 
+0061 <span class="comment">%Identify the operating system</span>
+0062 <span class="keyword">if</span> ispc
+0063     binEnd=<span class="string">'.exe'</span>;
+0064 <span class="keyword">elseif</span> ismac
+0065     binEnd=<span class="string">'.mac'</span>;
+0066 <span class="keyword">else</span>
+0067     binEnd=<span class="string">''</span>;
+0068 <span class="keyword">end</span>
+0069 
+0070 <span class="comment">%Find the DIAMOND binary, which is downloaded if it is not present</span>
+0071 binaries=downloadRavenBinaries(<span class="string">'diamond'</span>,<span class="string">'errorOnFailure'</span>,true);
+0072 diamond=fullfile(binaries.folder,[<span class="string">'diamond'</span> binEnd]);
 0073 
-0074 <span class="comment">%Generate temporary names for DIAMOND databases and output files</span>
-0075 tmpDB=tempname;
-0076 outFile=tempname;
-0077 
-0078 <span class="comment">%Check for existence of files. If no full path is specified for a file,</span>
-0079 <span class="comment">%assume that it is in the current folder</span>
-0080 <span class="keyword">if</span> isrow(refFastaFiles)
-0081     files=horzcat(fastaFile,refFastaFiles);
-0082 <span class="keyword">else</span>
-0083     files=vertcat(fastaFile,refFastaFiles);
-0084 <span class="keyword">end</span>
-0085 
-0086 files=checkFileExistence(files,2); <span class="comment">%Copy files to temp dir</span>
-0087 fastaFile = files(1);
-0088 refFastaFiles = files(2:end);
-0089 
-0090 <span class="comment">%Identify the operating system</span>
-0091 <span class="keyword">if</span> ispc
-0092     binEnd=<span class="string">'.exe'</span>;
-0093 <span class="keyword">elseif</span> ismac
-0094     binEnd=<span class="string">'.mac'</span>;
-0095 <span class="keyword">elseif</span> isunix
-0096     binEnd=<span class="string">''</span>;
-0097 <span class="keyword">else</span>
-0098     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, <span class="string">'Unknown OS, exiting.'</span>)
-0099     <span class="keyword">return</span>
-0100 <span class="keyword">end</span>
-0101 
-0102 <span class="comment">%Fetch the DIAMOND binary on demand if it is not already present</span>
-0103 <span class="keyword">if</span> ~exist(fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'diamond'</span>,[<span class="string">'diamond'</span> binEnd]),<span class="string">'file'</span>)
-0104     downloadRavenBinaries({<span class="string">'diamond'</span>});
-0105 <span class="keyword">end</span>
-0106 
-0107 <span class="comment">%Run DIAMOND multi-threaded to use all logical cores assigned to MATLAB.</span>
-0108 cores = evalc(<span class="string">'feature(''numcores'')'</span>);
-0109 cores = strsplit(cores, <span class="string">'MATLAB was assigned: '</span>);
-0110 cores = regexp(cores{2},<span class="string">'^\d*'</span>,<span class="string">'match'</span>);
-0111 cores = cores{1};
-0112 
-0113 <span class="comment">%Create a database for the new organism and blast each of the refFastaFiles</span>
-0114 <span class="comment">%against it</span>
-0115 [status, message]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'diamond'</span>,[<span class="string">'diamond'</span> binEnd]) <span class="string">'&quot; makedb --in &quot;'</span> fastaFile{1} <span class="string">'&quot; --db &quot;'</span> fullfile(tmpDB) <span class="string">'&quot;'</span>]);
-0116 <span class="keyword">if</span> developMode
-0117     diamondReport.dbHashes{numel(diamondReport.dbHashes)+1} = char(regexp(message,<span class="string">'[a-f0-9]{32}'</span>,<span class="string">'match'</span>));
-0118 <span class="keyword">end</span>
-0119 <span class="keyword">if</span> status~=0
-0120     error(<span class="string">'DIAMOND makedb did not run successfully, error:\n%s'</span>,strip(message))
-0121 <span class="keyword">end</span>
-0122 
-0123 <span class="keyword">for</span> i=1:numel(refFastaFiles)
-0124     <span class="keyword">if</span> ~hideVerbose
-0125         fprintf([<span class="string">'Running DIAMOND blastp with &quot;'</span> modelIDs{i} <span class="string">'&quot; against &quot;'</span> organismID{1} <span class="string">'&quot;..\n'</span>]);
-0126     <span class="keyword">end</span>
-0127     [status, message]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'diamond'</span>,[<span class="string">'diamond'</span> binEnd]) <span class="string">'&quot; blastp --query &quot;'</span> refFastaFiles{i} <span class="string">'&quot; --out &quot;'</span> outFile <span class="string">'_'</span> num2str(i) <span class="string">'&quot; --db &quot;'</span> fullfile(tmpDB) <span class="string">'&quot; --more-sensitive --outfmt 6 qseqid sseqid evalue pident length bitscore ppos --threads '</span> cores ]);
-0128     <span class="keyword">if</span> developMode
-0129         diamondReport.diamondTxtOutput{numel(diamondReport.diamondTxtOutput)+1}=importdata([outFile <span class="string">'_'</span> num2str(i)]);
-0130     <span class="keyword">end</span>
-0131     <span class="keyword">if</span> status~=0
-0132         error(<span class="string">'DIAMOND blastp did not run successfully, error:\n%s'</span>,strip(message))
-0133     <span class="keyword">end</span>
-0134 <span class="keyword">end</span>
-0135 delete([tmpDB filesep <span class="string">'tmpDB*'</span>]);
-0136 
-0137 <span class="comment">%Then create a database for each of the reference organisms and blast the</span>
-0138 <span class="comment">%new organism against them</span>
-0139 <span class="keyword">for</span> i=1:numel(refFastaFiles)
-0140     <span class="keyword">if</span> ~hideVerbose
-0141         fprintf([<span class="string">'Running DIAMOND blastp with &quot;'</span> organismID{1} <span class="string">'&quot; against &quot;'</span> modelIDs{i} <span class="string">'&quot;..\n'</span>]);
-0142     <span class="keyword">end</span>
-0143     [status, message1]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'diamond'</span>,[<span class="string">'diamond'</span> binEnd]) <span class="string">'&quot; makedb --in &quot;'</span> refFastaFiles{i} <span class="string">'&quot; --db &quot;'</span> fullfile(tmpDB) <span class="string">'&quot;'</span>]);
-0144     <span class="keyword">if</span> status~=0
-0145         error(<span class="string">'DIAMOND makedb did not run successfully, error:\n%s'</span>,strip(message1))
-0146     <span class="keyword">end</span>
-0147     [status, message]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'diamond'</span>,[<span class="string">'diamond'</span> binEnd]) <span class="string">'&quot; blastp --query &quot;'</span> fastaFile{1} <span class="string">'&quot; --out &quot;'</span> outFile <span class="string">'_r'</span> num2str(i) <span class="string">'&quot; --db &quot;'</span> fullfile(tmpDB) <span class="string">'&quot; --more-sensitive --outfmt 6 qseqid sseqid evalue pident length bitscore ppos --threads '</span> cores]);
-0148     <span class="keyword">if</span> developMode
-0149         diamondReport.dbHashes{numel(diamondReport.dbHashes)+1} = char(regexp(message1,<span class="string">'[a-f0-9]{32}'</span>,<span class="string">'match'</span>));
-0150         diamondReport.diamondTxtOutput{numel(diamondReport.diamondTxtOutput)+1}=importdata([outFile <span class="string">'_r'</span> num2str(i)]);
-0151     <span class="keyword">end</span>
-0152     <span class="keyword">if</span> status~=0
-0153         error(<span class="string">'DIAMOND blastp did not run successfully, error:\n%s'</span>,strip(message))
-0154     <span class="keyword">end</span>
-0155     delete([tmpDB filesep <span class="string">'tmpDB*'</span>]);
-0156 <span class="keyword">end</span>
-0157 
-0158 <span class="comment">%Done with the DIAMOND blastp, do the parsing of the text files</span>
-0159 <span class="keyword">for</span> i=1:numel(refFastaFiles)*2
-0160     tempStruct=[];
-0161     <span class="keyword">if</span> i&lt;=numel(refFastaFiles)
-0162         tempStruct.fromId=modelIDs{i};
-0163         tempStruct.toId=organismID{1};
-0164         A=readtable([outFile <span class="string">'_'</span> num2str(i)],<span class="string">'Delimiter'</span>,<span class="string">'\t'</span>,<span class="string">'Format'</span>,<span class="string">'%s%s%f%f%f%f%f'</span>);
-0165     <span class="keyword">else</span>
-0166         tempStruct.fromId=organismID{1};
-0167         tempStruct.toId=modelIDs{i-numel(refFastaFiles)};
-0168         A=readtable([outFile <span class="string">'_r'</span> num2str(i-numel(refFastaFiles))],<span class="string">'Delimiter'</span>,<span class="string">'\t'</span>,<span class="string">'Format'</span>,<span class="string">'%s%s%f%f%f%f%f'</span>);
-0169     <span class="keyword">end</span>
-0170     tempStruct.fromGenes=A{:,1};
-0171     tempStruct.toGenes=A{:,2};
-0172     tempStruct.evalue=table2array(A(:,3));
-0173     tempStruct.identity=table2array(A(:,4));
-0174     tempStruct.aligLen=table2array(A(:,5));
-0175     tempStruct.bitscore=table2array(A(:,6));
-0176     tempStruct.ppos=table2array(A(:,7));
-0177     blastStructure=[blastStructure tempStruct];
-0178 <span class="keyword">end</span>
-0179 
-0180 <span class="comment">%Remove the old tempfiles</span>
-0181 delete([outFile <span class="string">'*'</span>]);
-0182 <span class="comment">%Remove the temp fasta files</span>
-0183 delete(files{:})
-0184 <span class="keyword">end</span></pre></div>
+0074 tool.name=<span class="string">'DIAMOND'</span>;
+0075 tool.message=<span class="string">'Running DIAMOND blastp with &quot;%s&quot; against &quot;%s&quot;..\n'</span>;
+0076 tool.delimiter=<span class="string">'\t'</span>;
+0077 tool.makeDb=@(fasta,db) [<span class="string">'&quot;'</span> diamond <span class="string">'&quot; makedb --in &quot;'</span> fasta <span class="string">'&quot; --db &quot;'</span> db <span class="string">'&quot;'</span>];
+0078 <span class="comment">%The DIAMOND default of 25 targets per query cuts off large gene families</span>
+0079 tool.search=@(query,db,out,cores) [<span class="string">'&quot;'</span> diamond <span class="string">'&quot; blastp --query &quot;'</span> query <span class="string">'&quot; --out &quot;'</span> out <span class="keyword">...</span>
+0080     <span class="string">'&quot; --db &quot;'</span> db <span class="string">'&quot; --more-sensitive --max-target-seqs 500 --outfmt 6 qseqid sseqid evalue '</span> <span class="keyword">...</span>
+0081     <span class="string">'pident length bitscore ppos --threads '</span> cores];
+0082 tool.hash=@(db,message) char(regexp(message,<span class="string">'[a-f0-9]{32}'</span>,<span class="string">'match'</span>));
+0083 
+0084 [blastStructure,diamondReport.dbHashes,diamondReport.diamondTxtOutput]=<span class="keyword">...</span>
+0085     bidirectionalSearch(organismID,fastaFile,modelIDs,refFastaFiles,tool,developMode,hideVerbose);
+0086 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

@@ -12,6 +12,26 @@ classdef tConditions < RavenTestCase
             testCase.verifyEqual(m2.lb(idx), 0);
         end
 
+        function applyConditionCopiesSetsBoundsOnEnzymeConstrainedCopies(testCase)
+            m = testCase.model;
+            rxn = m.rxns{1};
+            extra = {[rxn '_REV']; [rxn '_EXP_1']; [rxn '_REV_EXP_2']; [rxn '_EXPORT']};
+            nOld = numel(m.rxns);
+            m.rxns = [m.rxns; extra];
+            m.S = [m.S, sparse(size(m.S,1), numel(extra))];
+            m.lb = [m.lb; zeros(numel(extra),1)];
+            m.ub = [m.ub; 1000*ones(numel(extra),1)];
+            condition.bounds = {struct('rxn', rxn, 'lb', 0, 'ub', 0, 'copies', true)};
+            evalc('m2 = applyCondition(m, condition);');
+            testCase.verifyEqual(m2.ub(nOld+1:nOld+3), zeros(3,1));
+            testCase.verifyEqual(m2.ub(nOld+4), 1000);
+            condition.bounds = {struct('rxn', rxn, 'lb', 0, 'ub', 0)};
+            evalc('m3 = applyCondition(m, condition);');
+            testCase.verifyEqual(m3.ub(nOld+1), 1000);
+            condition.bounds = {struct('rxn', rxn, 'ub', 0, 'copies', 'yes')};
+            testCase.verifyError(@() applyCondition(m, condition), 'applyCondition:invalidCopies');
+        end
+
         function applyConditionResetExchangesZeroesUptake(testCase)
             % The prelude reopens exchanges to (0, 1000), i.e. no uptake.
             m = testCase.model;
@@ -61,6 +81,14 @@ classdef tConditions < RavenTestCase
             testCase.verifyEqual(full(m2.S(strcmp(m2.mets,'atp_c'), 2)), before - 0.5);
         end
 
+
+        function applyConditionRefusesUnknownChargeBalanceMetabolite(testCase)
+            m = tConditions.cofactorModel();
+            condition.cofactor_pseudoreaction = struct('rxn_id', 'R_cofactor', ...
+                'remove_mets', {{struct('met', 'nadh_c')}}, ...
+                'charge_balance_met', 'h[c]');
+            testCase.verifyError(@() applyCondition(m, condition), ?MException);
+        end
     end
 
     methods (Static, Access = private)

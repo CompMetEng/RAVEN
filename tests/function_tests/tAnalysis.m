@@ -269,8 +269,7 @@ classdef tAnalysis < RavenTestCase
         end
 
         function randomSamplingRuns(testCase)
-            % Bare call exercises the default method (ACHR).
-            evalc('sols = randomSampling(testCase.model, 5);');
+            evalc('sols = randomSampling(testCase.model, 5, ''method'', ''achr'');');
             testCase.verifyEqual(size(sols, 1), numel(testCase.model.rxns));
         end
 
@@ -526,6 +525,9 @@ classdef tAnalysis < RavenTestCase
             evalc(['c = runDynamicFBA(testCase.model, subRxn, 10, 0.1, 0.1, 2, ' ...
                 'subRxn, {});']);
             testCase.verifyNotEmpty(c);
+            % Without a reaction to plot, the figure has the biomass only
+            evalc('c = runDynamicFBA(testCase.model, subRxn, 10, 0.1, 0.1, 2, {}, {});');
+            testCase.verifyNotEmpty(c);
         end
 
         function getMinimalMediumReturnsMedium(testCase)
@@ -558,5 +560,279 @@ classdef tAnalysis < RavenTestCase
             testCase.verifyClass(out, 'struct');
         end
 
+
+        function getAllowedBoundsAcceptsLogicalMask(testCase)
+            m = analysisToy({'IN','R1','R2'}, {'A'}, [1 -1 -1], [0 0 0], [10 3 20], [0 0 0]);
+            [~, mx] = getAllowedBounds(m, true(3,1), false);
+            testCase.verifyEqual(mx, [10; 3; 10], 'AbsTol', 1e-6);
+            [~, mx] = getAllowedBounds(m, [false; true; false], false);
+            testCase.verifyEqual(mx, 3, 'AbsTol', 1e-6);
+        end
+
+        function getAllowedBoundsGivesInfForFluxWithoutLimit(testCase)
+            % A <=> B by two reactions without bounds, fed by at most 10.
+            m = analysisToy({'IN','R1','R2','OUT'}, {'A','B'}, [1 -1 -1 0; 0 1 1 -1], ...
+                [0 -Inf -Inf 0], [10 Inf Inf Inf], [0 0 0 0]);
+            for verifyEnds = [false true]
+                [mn, mx] = getAllowedBounds(m, 'runParallel', false, 'verifyEnds', verifyEnds);
+                testCase.verifyEqual(mn, [0; -Inf; -Inf; 0], 'AbsTol', 1e-6);
+                testCase.verifyEqual(mx, [10; Inf; Inf; 10], 'AbsTol', 1e-6);
+            end
+        end
+
+        function haveFluxFindsBackwardsReaction(testCase)
+            % T1 only runs backwards and has rev=0. T2 is an alternative, so
+            % no other reaction needs T1.
+            m = analysisToy({'EX','T1','T2','BIO'}, {'S','P'}, [1 1 -1 0; 0 -1 1 -1], ...
+                [0 -1000 0 0], [10 0 1000 1000], [0 0 0 1]);
+            testCase.verifyTrue(all(haveFlux(m)));
+            [~, deleted] = simplifyModel(m, true, false, false, false, true);
+            testCase.verifyEmpty(deleted);
+        end
+
+        function haveFluxAgreesWithFluxRanges(testCase)
+            % The flux ranges are the reference. Closing uptakes and some
+            % reactions gives blocked reactions of all types.
+            m = testCase.model;
+            [~, exch] = getExchangeRxns(m);
+            closed = {[], exch(1:2:end), exch, 1:7:numel(m.rxns)};
+            for i = 1:numel(closed)
+                m2 = m;
+                m2.lb(m2.lb>0) = 0;
+                m2.lb(closed{i}) = 0;
+                m2.ub(closed{i}) = 0;
+                [mn, mx] = getAllowedBounds(m2, [], false);
+                testCase.verifyEqual(haveFlux(m2,'seed',i), mx>1e-6 | mn<-1e-6);
+            end
+            % net production of all metabolites allowed
+            m2.b = [m2.b(:,1) inf(numel(m2.mets),1)];
+            [mn, mx] = getAllowedBounds(m2, [], false);
+            testCase.verifyEqual(haveFlux(m2,'seed',1), mx>1e-6 | mn<-1e-6);
+        end
+
+        function haveFluxKeepsCutOff(testCase)
+            % Twelve routes, each limited to 1e-5. The last reactions of
+            % the routes have wide bounds, and their sum exceeds the cut-off
+            % of 2e-5, but no single one does.
+            n = 12;
+            id = @(s) arrayfun(@(i) sprintf('%s%d',s,i), 1:n, 'UniformOutput', false);
+            m = analysisToy([{'EX'} id('R') id('D')], [{'A'} id('b')], ...
+                [1 -ones(1,n) zeros(1,n); zeros(n,1) eye(n) -eye(n)], zeros(1,2*n+1), ...
+                [1000 1e-5*ones(1,n) 1000*ones(1,n)], zeros(1,2*n+1));
+            testCase.verifyEqual(haveFlux(m,2e-5), [true; false(2*n,1)]);
+            testCase.verifyTrue(all(haveFlux(m,1e-6)));
+        end
+
+        function getMinNrFluxesReportsReactionsThatCarryFlux(testCase)
+            % A backwards reaction with rev=0, and a model with ids that
+            % end with _REV.
+            testCase.assumeMILPSolver();
+            m = analysisToy({'EX_s','BIO'}, {'S'}, [-1 -1], [-1000 10], [0 10], [0 0]);
+            for formulation = {'irrev','reversible'}
+                [x, I] = getMinNrFluxes(m, m.rxns, 'formulation', formulation{1});
+                testCase.verifyEqual(x, [-10; 10], 'AbsTol', 1e-6);
+                testCase.verifyEqual(logical(I(:)), [true; true]);
+            end
+            m = analysisToy({'UP','R1','R1_REV','BIO'}, {'S','P'}, [0 -1 1 -1; 1 1 -1 0], ...
+                [0 0 0 5], [10 1000 1000 10], [0 0 0 0]);
+            [x, I] = getMinNrFluxes(m, m.rxns);
+            testCase.verifyEqual(logical(I(:)), [true; false; true; true]);
+            testCase.verifyEqual(abs(x)>1e-6, logical(I(:)));
+        end
+
+        function getEssentialRxnsHandlesInfiniteBounds(testCase)
+            testCase.assumeMILPSolver(); %Gurobi returns no point for an unbounded problem
+            m = analysisToy({'UPT','BIO'}, {'A'}, [1 -1], [0 1], [Inf Inf], [0 0]);
+            testCase.verifyEqual(getEssentialRxns(m), {'UPT'});
+        end
+
+        function runDynamicFBAConservesMass(testCase)
+            % 10 glucose per unit of biomass and a growth rate of 1.
+            m = analysisToy({'EX_glc','BIO','EX_x'}, {'glc','x'}, [-1 -10 0; 0 1 -1], ...
+                [-10 0 0], [1000 1000 1000], [0 1 0]);
+            evalc(['[conc, rxns, ~, biomass] = runDynamicFBA(m, {''EX_glc''}, 100, 0.1, 0.5, 2, ' ...
+                '{''EX_glc''}, {''EX_x''});']);
+            glucose = conc(strcmp(rxns,'EX_glc'),:);
+            testCase.verifyEqual(biomass, 0.1*exp([0 0.5 1]), 'RelTol', 1e-6);
+            testCase.verifyEqual(-diff(glucose), 10*diff(biomass), 'RelTol', 1e-4);
+        end
+
+        function getMinimalMediumKeepsTraceNutrients(testCase)
+            % The uptake of the trace nutrients is below the integer
+            % tolerance times the bound of 1000.
+            testCase.assumeMILPSolver();
+            m = analysisToy({'EX_glc','EX_mobd','EX_btn','EX_x','BIO'}, {'glc','mobd','btn','x'}, ...
+                [-1 0 0 0 -10; 0 -1 0 0 -7e-6; 0 0 -1 0 -2e-6; 0 0 0 -1 0], ...
+                [-10 -1000 -1000 -1000 0], 1000*ones(1,5), [0 0 0 0 1]);
+            medium = getMinimalMedium(m, 'verbose', false);
+            testCase.verifyEqual(sort(medium), {'EX_btn'; 'EX_glc'; 'EX_mobd'});
+        end
+
+        function getMinimalMediumChoosesBetweenTraceNutrients(testCase)
+            % One of two trace nutrients is enough, so none is essential.
+            testCase.assumeMILPSolver();
+            m = analysisToy({'EX_glc','EX_a','EX_b','A','B','BIO'}, {'glc','a','b','t'}, ...
+                [-1 0 0 0 0 -10; 0 -1 0 -1 0 0; 0 0 -1 0 -1 0; 0 0 0 1 1 -7e-6], ...
+                [-10 -1000 -1000 0 0 0], 1000*ones(1,6), [0 0 0 0 0 1]);
+            medium = getMinimalMedium(m, 'verbose', false);
+            testCase.verifyNumElements(medium, 2);
+            testCase.verifyTrue(ismember('EX_glc', medium));
+        end
+
+        function reporterMetabolitesRanksZeroPValueHighest(testCase)
+            m = struct();
+            m.mets = {'A';'B';'C'}; m.metNames = m.mets;
+            m.genes = {'g1';'g2';'g3';'g4'}; m.S = sparse(eye(3));
+            m.rxnGeneMat = sparse([1 0 0 0; 0 1 0 0; 0 0 1 1]);
+            rm = reporterMetabolites(m, m.genes, [0; 1e-100; 0.2; 0.8]);
+            testCase.verifyEqual(rm.mets(1:2), {'A';'B'});
+        end
+
+        function reporterMetabolitesAcceptsFoldChangesOfOneSign(testCase)
+            m = struct();
+            m.mets = {'A';'B'}; m.metNames = m.mets; m.genes = {'g1';'g2';'g3'};
+            m.S = sparse(eye(2)); m.rxnGeneMat = sparse([1 1 0; 0 0 1]);
+            outFile = string([tempname '.txt']);
+            c = onCleanup(@() delete(outFile));
+            rm = reporterMetabolites(m, m.genes, [0.01; 0.2; 0.5], ...
+                'geneFoldChanges', [1; 2; 0.5], 'outputFile', outFile);
+            testCase.verifyEqual({rm.test}, {'all','only up','only down'});
+            testCase.verifyEqual(arrayfun(@(r) numel(r.mets), rm(:)'), [2 2 0]);
+            testCase.verifyTrue(isfile(outFile));
+        end
+
+        function runSimpleOptKnockReportsGuaranteedProduction(testCase)
+            % Without RESP the by-product C leaves by EX_P1 or by EX_P2, so
+            % neither is coupled to growth until the other one is closed.
+            m = analysisToy({'UPT','RESP','FERM','BIO','EX_P1','EX_P2'}, {'S','X','C'}, ...
+                [1 -1 -1 0 0 0; 0 1 0.5 -1 0 0; 0 0 1 0 -1 -1], zeros(1,6), [10 1000*ones(1,5)], [0 0 0 1 0 0]);
+            for target = {'EX_P1','EX_P2'}
+                evalc('out = runSimpleOptKnock(m, target{1}, ''BIO'', {''RESP''});');
+                testCase.verifyEmpty(out.score, target{1});
+            end
+            evalc('out = runSimpleOptKnock(m, ''EX_P1'', ''BIO'', {''RESP'';''EX_P2''}, ''rxns'', 2);');
+            testCase.verifyEqual(out.KO, {'RESP','EX_P2'});
+            testCase.verifyEqual(out.prodRate, 10, 'AbsTol', 1e-3);
+        end
+
+        function runSimpleOptKnockDoesNotDependOnOrder(testCase)
+            % X and Y are equivalent single deletions, N is neutral.
+            m = analysisToy({'UPT','X','Y','FERM','BIO','EX_P','N','EX_W'}, {'S','M','E','P','W'}, ...
+                [1 -1 0 -1 0 0 -1 0; 0 1 -1 0 0 0 0 0; 0 0 1 0.5 -1 0 0 0; 0 0 0 1 0 -1 0 0; 0 0 0 0 0 0 1 -1], ...
+                zeros(1,8), [10 1000*ones(1,7)], [0 0 0 0 1 0 0 0]);
+            m.genes = {'gX';'gY';'gN'};
+            m.grRules([2 3 7]) = m.genes;
+            m.rxnGeneMat = sparse([2 3 7], 1:3, 1, 8, 3);
+            evalc('o1 = runSimpleOptKnock(m, ''EX_P'', ''BIO'', {''X'';''Y'';''N''}, ''rxns'', 2);');
+            evalc('o2 = runSimpleOptKnock(m, ''EX_P'', ''BIO'', {''N'';''Y'';''X''}, ''rxns'', 2);');
+            testCase.verifyEqual(sort(o1.KO(:,2)), {'X';'Y'});
+            testCase.verifyEqual(sort(o2.KO(:,2)), {'X';'Y'});
+            testCase.verifyTrue(all(cellfun(@isempty,[o1.KO(:,1); o2.KO(:,1)])));
+            % all genes are tested by default
+            evalc('o3 = runSimpleOptKnock(m, ''EX_P'', ''BIO'', ''genesOrRxns'', ''genes'');');
+            testCase.verifyEqual(sort(o3.KO), {'gX';'gY'});
+        end
+
+        function analyzeSamplingScoresReversedFluxAsOpposed(testCase)
+            % The flux goes from 1 to -3 while the expression decreases.
+            A = 1+0.01*[-1 1 -1 1];
+            B = -3+0.01*[-1 1 -1 1];
+            evalc('scores = analyzeSampling(-8, 20, A, B, true);');
+            testCase.verifyEqual(scores, [0 0 1], 'AbsTol', 1e-6);
+        end
+
+        function traceFluxPathSplitsFluxOverAllConsumers(testCase)
+            % PCK takes 10 % of oaa. CS, where the path starts, takes 90 %.
+            m = analysisToy({'CS','L','ANA','MDH','PCK','EX'}, {'oaa','cit','mal','pep'}, ...
+                [-1 0 0 1 -1 0; 1 -1 0 0 0 0; 0 1 1 -1 0 0; 0 0 0 0 1 -1], ...
+                zeros(1,6), 1000*ones(1,6), zeros(1,6));
+            [path, ~, fraction] = traceFluxPath(m, [90 90 10 100 10 10], 'CS', 'PCK', 'verbose', false);
+            testCase.verifyEqual(path(:)', {'CS','L','MDH','PCK'});
+            testCase.verifyEqual(fraction, 0.1, 'AbsTol', 1e-12);
+        end
+
+        function traceFluxPathCarbonOnlySkipsChloride(testCase)
+            m = analysisToy({'R1','R2'}, {'x'}, [1 -1], [0 0], [10 10], [0 0]);
+            m.metFormulas = {'Cl'};
+            path = traceFluxPath(m, [1; 1], 'R1', 'R2', 'verbose', false, 'carbonOnly', true);
+            testCase.verifyEmpty(path);
+            m.metFormulas = {'CCl4'};
+            path = traceFluxPath(m, [1; 1], 'R1', 'R2', 'verbose', false, 'carbonOnly', true);
+            testCase.verifyNumElements(path, 2);
+        end
+
+        function getAllSubGraphsConnectsMetsWithOpposedSigns(testCase)
+            % A and B are on opposite sides of R1 and on one side of R2.
+            m = analysisToy({'R1','R2','R3'}, {'A','B','C','D'}, ...
+                [-1 -1 0; 1 -1 0; 0 0 -1; 0 0 1], [0 0 0], [10 10 10], [0 0 0]);
+            testCase.verifyEqual(getAllSubGraphs(m), logical([1 0; 1 0; 0 1; 0 1]));
+            m = analysisToy({'IN','OUT'}, {'A'}, [1 -1], [0 0], [10 10], [0 0]);
+            testCase.verifyEqual(getAllSubGraphs(m), true);
+        end
+
+        function scansAcceptObjectiveOfTwoReactions(testCase)
+            % The objective value is the uptake of S.
+            m = analysisToy({'EX_s','EX_o','B1','B2'}, {'S','O'}, [-1 0 -1 -1; 0 -1 -1 0], ...
+                [-10 -10 0 0], 1000*ones(1,4), [0 0 1 1]);
+            evalc('growth = runPhenotypePhasePlane(m, ''EX_s'', ''EX_o'', 3, 4, 4);');
+            % rows are O uptake 0, 2 and 4; there is no solution with more O than S
+            testCase.verifyEqual(growth, [0 2 4; 0 2 4; 0 0 4], 'AbsTol', 1e-6);
+            evalc('[~, objective] = runRobustnessAnalysis(m, ''EX_s'', 3);');
+            testCase.verifyEqual(objective, [10; 5; 0], 'AbsTol', 1e-6);
+        end
+
+        function findGeneDeletionsPairsOfOneOrTwoGenes(testCase)
+            m = analysisToy({'EX','R1','R2','BIO'}, {'a','b'}, [1 -1 -1 0; 0 1 1 -1], ...
+                [0 0 0 0], [10 1000 1000 1000], [0 0 0 1]);
+            m.genes = {'g1';'g2'}; m.grRules = {'';'g1';'g2';''};
+            m.rxnGeneMat = sparse([0 0; 1 0; 0 1; 0 0]);
+            evalc('[genes, fluxes, ~, status, ratio] = findGeneDeletions(m, ''dgd'');');
+            testCase.verifyEqual(genes, [1 2]);
+            testCase.verifySize(fluxes, [4 1]);
+            testCase.verifyEqual(status, [1; 1]);
+            testCase.verifyEqual(ratio, 0, 'AbsTol', 1e-9);
+            m.genes = {'g1'}; m.grRules = {'';'g1';'';''}; m.rxnGeneMat = sparse([0; 1; 0; 0]);
+            evalc('[genes, fluxes, ~, ~, ratio] = findGeneDeletions(m, ''dgd'');');
+            testCase.verifySize(genes, [0 2]);
+            testCase.verifySize(fluxes, [4 0]);
+            testCase.verifyEmpty(ratio);
+        end
+
+        function findGeneDeletionsAgreesWithSeparateDeletions(testCase)
+            % Growth ratios and fluxes are compared with one LP per deletion.
+            m = testCase.model;
+            evalc('[genes, fluxes, ~, status, ratio] = findGeneDeletions(m);');
+            wt = solveLP(m);
+            for i = 1:numel(genes)
+                m2 = removeGenes(m, m.genes(genes(i)), false, false, false);
+                sol = solveLP(m2);
+                if status(genes(i)) == 1
+                    testCase.verifyEqual(ratio(i), sol.f/wt.f, 'AbsTol', 1e-5);
+                    testCase.verifyLessThan(max(abs(m2.S*fluxes(:,i))), 1e-5);
+                    testCase.verifyTrue(all(fluxes(:,i)>=m2.lb-1e-6 & fluxes(:,i)<=m2.ub+1e-6));
+                else
+                    testCase.verifyNotEqual(sol.stat, 1);
+                end
+            end
+        end
+
+        function FSEOFWorksWithoutOptionalFields(testCase)
+            m = analysisToy({'IN','BIO','P'}, {'A'}, [1 -1 -1], [0 0 0], [10 1000 1000], [0 1 0]);
+            m = rmfield(m, {'rxnNames','grRules'});
+            evalc('targets = FSEOF(m, ''BIO'', ''P'');');
+            testCase.verifyEqual(targets.amplify, [false; false; true]);
+            testCase.verifyEqual(targets.knockdown, [false; true; false]);
+        end
     end
+end
+
+function m = analysisToy(rxns, mets, S, lb, ub, c)
+% A model without genes that has the given stoichiometry, bounds and objective
+m = struct();
+m.id = 'toy'; m.name = 'toy';
+m.rxns = rxns(:); m.rxnNames = rxns(:); m.mets = mets(:); m.metNames = mets(:);
+m.comps = {'c'}; m.compNames = {'c'}; m.metComps = ones(numel(mets),1);
+m.S = sparse(S); m.lb = lb(:); m.ub = ub(:); m.c = c(:);
+m.rev = double(m.lb<0 & m.ub>0); m.b = zeros(numel(mets),1);
+m.genes = cell(0,1); m.grRules = repmat({''},numel(rxns),1); m.rxnGeneMat = sparse(numel(rxns),0);
 end

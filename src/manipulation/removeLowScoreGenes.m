@@ -74,8 +74,8 @@ if any(contains(grRules,{'&','|'}))
 else
     symbolicRules = false;
 end
-grRules = regexprep(grRules,' and ',' & ');
-grRules = regexprep(grRules,' or ',' | ');
+grRules = regexprep(grRules,' and ',' & ','ignorecase');
+grRules = regexprep(grRules,' or ',' | ','ignorecase');
 
 % get unique list of grRules
 [uRules,~,rule_ind] = unique(grRules);
@@ -118,26 +118,13 @@ newModel.genes = model.genes(~remInd);
 [~,reorderInd] = ismember(newModel.genes,genes);
 newModel.rxnGeneMat = rxnGeneMat(:,reorderInd);
 
-if isfield(newModel,'geneShortNames')
-    newModel.geneShortNames(remInd) = [];
+reg = ravenModelFields();
+for f = {reg(strcmp({reg.type},'gene')).name}
+    if isfield(newModel,f{1}) && ~strcmp(f{1},'genes')
+        newModel.(f{1})(remInd) = [];
+    end
 end
-if isfield(newModel,'proteins')
-    newModel.proteins(remInd) = [];
 end
-if isfield(newModel,'geneMiriams')
-    newModel.geneMiriams(remInd) = [];
-end
-if isfield(newModel,'geneFrom')
-    newModel.geneFrom(remInd) = [];
-end
-if isfield(newModel,'geneComps')
-    newModel.geneComps(remInd) = [];
-end
-
-
-end
-
-
 
 function [updatedRule,rScore] = processSimpleRule(rule,genes,gScores,isozymeScoring,complexScoring)
 % Either score or modify a reaction gene rule containig only ANDs or ORs.

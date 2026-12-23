@@ -35,7 +35,7 @@ end
 
 %Parse header and all data columns (RNA files are always TSV)
 fid=fopen(fileName,'r');
-headers=strsplit(fgetl(fid), sprintf('\t'));
+headers=strtrim(strrep(strsplit(fgetl(fid), sprintf('\t')),'"',''));
 fmtStr=strip(repmat('%q ',1,numel(headers)));
 hpa=textscan(fid, fmtStr, 'Delimiter','\t');
 fclose(fid);

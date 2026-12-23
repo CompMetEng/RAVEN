@@ -67,8 +67,16 @@ for i = 1:length(stoichCoeffs)
     if stoich == 1
         stoich = '';
     else
-        stoich = [num2str(stoich) ' '];
+        stoich = [coefficientText(full(stoich)) ' '];
     end
     eqn = [eqn plusString stoich mets{i}];
+end
+end
+
+function txt = coefficientText(value)
+%The shortest of 15 and 17 digits that gives the same number when it is read
+txt = sprintf('%.15g',value);
+if str2double(txt) ~= value
+    txt = sprintf('%.17g',value);
 end
 end

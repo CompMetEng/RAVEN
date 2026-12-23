@@ -1,6 +1,11 @@
 function exportModel(model,varargin)
 % exportModel  Export a constraint-based model to an SBML file (L3V1 FBCv2).
 %
+% The file has no place for b, metSmiles, metNotes, rxnFrom, metFrom,
+% geneFrom, geneComps and some less used fields: a warning names those that
+% are not empty. Subsystems are written as groups. An objective with several
+% reactions is written as one objective with several terms.
+%
 % Parameters
 % ----------
 % model : struct
@@ -28,6 +33,9 @@ function exportModel(model,varargin)
 
 p=parseRAVENargs(varargin, {'fileName',[]; 'neverPrefix',[]; 'supressWarnings',[]; 'sortIds',[]});
 fileName=p.fileName; neverPrefix=p.neverPrefix; supressWarnings=p.supressWarnings; sortIds=p.sortIds;
+if isempty(which('raven_sbml.TranslateSBML'))
+    downloadRavenBinaries('libsbml','errorOnFailure',true);
+end
 if isempty(fileName)
     [fileName, pathName] = uiputfile({'*.xml;*.sbml'}, 'Select file for model export',[model.id '.xml']);
     if fileName == 0
@@ -55,11 +63,8 @@ if isfield(model,'ec')
 end
 
 %If no subSystems are defined, then no need to use groups package
-if isfield(model,'subSystems')
-    modelHasSubsystems=true;
-else
-    modelHasSubsystems=false;
-end
+[subSystemNames,subSystemRxns]=listSubsystems(model);
+modelHasSubsystems=~isempty(subSystemNames);
 
 %The default SBML format settings, which are used as input for appropriate
 %libSBML functions to generate the blank SBML model structure before using
@@ -93,18 +98,40 @@ end
 % Add prefixes if required
 if ~neverPrefix
     [model,hasChanged] = addIdentifierPrefix(model);
-    warning('RAVEN:warning', '%s', ravenList(['The following fields have one or more entries that do not start '...
-        'with a letter or _ (conflicting with SBML specifications). Prefixes '...
-        'are added to all entries in those fields:'],hasChanged))
+    if ~isempty(hasChanged) && ~supressWarnings
+        warning('RAVEN:warning', '%s', ravenList(['The following fields have one or more entries that do not start '...
+            'with a letter or _ (conflicting with SBML specifications). Prefixes '...
+            'are added to all entries in those fields:'],hasChanged))
+    end
 end
 
 %Check the model structure
 if supressWarnings==false
     checkModelStruct(model);
+    warnLostFields(model,'SBML',{'rxns','lb','ub','c','grRules','rxnNames','eccodes',...
+        'subSystems','rxnNotes','rxnReferences','rxnComps','rxnConfidenceScores',...
+        'rxnDeltaG','rxnMiriams','mets','metComps','metNames','metFormulas','inchis',...
+        'metCharges','metDeltaG','unconstrained','metMiriams','genes','geneShortNames',...
+        'proteins','geneMiriams','comps','compNames','compMiriams'});
 end
 
 %Add several blank fields, if they do not exist already. This is to reduce
 %the number of conditions below
+if ~isfield(model,'compNames')
+    model.compNames=model.comps;
+end
+if ~isfield(model,'metNames')
+    model.metNames=model.mets;
+end
+if ~isfield(model,'rxnNames')
+    model.rxnNames=cell(numel(model.rxns),1);
+end
+%libSBML ends the MATLAB session if one of these is empty but not text
+for textField={'compNames','metNames','rxnNames','grRules'}
+    if isfield(model,textField{1})
+        model.(textField{1})(cellfun(@isempty,model.(textField{1})))={''};
+    end
+end
 if ~isfield(model,'compMiriams')
     model.compMiriams=cell(numel(model.comps),1);
 end
@@ -125,9 +152,6 @@ if ~isfield(model,'geneShortNames') && isfield(model,'genes')
 end
 if ~isfield(model,'proteins') && isfield(model,'genes')
     model.proteins=cell(numel(model.genes),1);
-end
-if ~isfield(model,'subSystems')
-    model.subSystems=cell(numel(model.rxns),1);
 end
 if ~isfield(model,'eccodes')
     model.eccodes=cell(numel(model.rxns),1);
@@ -159,16 +183,8 @@ if isfield(model,'genes')
     originalGenes=model.genes(problemGenes);
     replacedGenes=regexprep(model.genes(problemGenes),'([^0-9_a-zA-Z])','__${num2str($1+0)}__');
     model.genes(problemGenes)=replacedGenes;
-    for i=1:numel(problemGenes)
-        %originalGenes are by definition the identifiers containing
-        %characters outside [0-9_a-zA-Z], so they are also the ones that can
-        %contain regular-expression metacharacters: an unescaped "." in
-        %ENSG00000141510.16 matches any character, and an unescaped "(" makes
-        %the pattern itself invalid. The replacement needs no escaping, as
-        %replacedGenes only contains word characters by construction.
-        model.grRules = regexprep(model.grRules, ...
-            ['(^|\s|\()' regexptranslate('escape',originalGenes{i}) '($|\s|\))'], ...
-            ['$1' replacedGenes{i} '$2']);
+    if isfield(model,'grRules')
+        model.grRules=mapRuleGenes(model.grRules,originalGenes,replacedGenes);
     end
 end
 
@@ -176,11 +192,16 @@ end
 modelSBML=getSBMLStructure(sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
 modelSBML.metaid=model.id;
 modelSBML.id=regexprep(model.id,'([^0-9_a-zA-Z])','__${num2str($1+0)}__');
-modelSBML.name=model.name;
+modelSBML.name=char(model.name);
 
 if isfield(model,'annotation')
     if isfield(model.annotation,'note')
-        modelSBML.notes=['<notes><body xmlns="http://www.w3.org/1999/xhtml"><p>',regexprep(model.annotation.note,'<p>|</p>',''),'</p></body></notes>'];
+        note=regexprep(model.annotation.note,'<p>|</p>','');
+        %A note with tags is XHTML already
+        if isempty(regexp(note,'</\w+>|/>','once'))
+            note=xmlEscape(note);
+        end
+        modelSBML.notes=['<notes><body xmlns="http://www.w3.org/1999/xhtml"><p>',note,'</p></body></notes>'];
     end
 else
     modelSBML.notes='<notes><body xmlns="http://www.w3.org/1999/xhtml"><p>This file was generated using the exportModel function in RAVEN Toolbox 2 and OutputSBML in libSBML </p></body></notes>';
@@ -190,28 +211,28 @@ if isfield(model,'annotation')
     nameString='';
     if isfield(model.annotation,'familyName')
         if ~isempty(model.annotation.familyName)
-            nameString=['<vCard:Family>' model.annotation.familyName '</vCard:Family>'];
+            nameString=['<vCard:Family>' xmlEscape(model.annotation.familyName) '</vCard:Family>'];
         end
     end
     if isfield(model.annotation,'givenName')
         if ~isempty(model.annotation.givenName)
-            nameString=[nameString '<vCard:Given>' model.annotation.givenName '</vCard:Given>'];
+            nameString=[nameString '<vCard:Given>' xmlEscape(model.annotation.givenName) '</vCard:Given>'];
         end
     end
     email='';
     if isfield(model.annotation,'email')
         if ~isempty(model.annotation.email)
-            email=['<vCard:EMAIL>' model.annotation.email '</vCard:EMAIL>'];
+            email=['<vCard:EMAIL>' xmlEscape(model.annotation.email) '</vCard:EMAIL>'];
         end
     end
     org='';
     if isfield(model.annotation,'organization')
         if ~isempty(model.annotation.organization)
-            org=['<vCard:ORG rdf:parseType="Resource"><vCard:Orgname>' model.annotation.organization '</vCard:Orgname></vCard:ORG>'];
+            org=['<vCard:ORG rdf:parseType="Resource"><vCard:Orgname>' xmlEscape(model.annotation.organization) '</vCard:Orgname></vCard:ORG>'];
         end
     end
     if ~isempty(nameString) || ~isempty(email) || ~isempty(org) % Only fill .annotation if ownership data is provided
-        modelSBML.annotation=['<annotation><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:vCard="http://www.w3.org/2001/vcard-rdf/3.0#" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/" xmlns:bqmodel="http://biomodels.net/model-qualifiers/"><rdf:Description rdf:about="#meta_' model.id '">'];
+        modelSBML.annotation=['<annotation><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:vCard="http://www.w3.org/2001/vcard-rdf/3.0#" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/" xmlns:bqmodel="http://biomodels.net/model-qualifiers/"><rdf:Description rdf:about="#meta_' xmlEscape(model.id) '">'];
         modelSBML.annotation=[modelSBML.annotation '<dc:creator><rdf:Bag><rdf:li rdf:parseType="Resource">'];
         if ~isempty(nameString)
             modelSBML.annotation=[modelSBML.annotation '<vCard:N rdf:parseType="Resource">' nameString '</vCard:N>'];
@@ -227,7 +248,8 @@ if isfield(model,'annotation')
     end
 end
 
-%Prepare compartments
+%The first compartment, species, gene product and reaction get the values that all share,
+%and are then copied, before the values of each are filled in
 for i=1:numel(model.comps)
     %Add the default values, as these will be the same in all entries
     if i==1
@@ -249,11 +271,7 @@ for i=1:numel(model.comps)
         if isfield(modelSBML.compartment, 'isSetSpatialDimensions')
             modelSBML.compartment(i).isSetSpatialDimensions=1;
         end
-    end
-    %Copy the default values to the next entry as long as it is not the
-    %last one
-    if i<numel(model.comps)
-        modelSBML.compartment(i+1)=modelSBML.compartment(i);
+        modelSBML.compartment=repmat(modelSBML.compartment,1,numel(model.comps));
     end
 
     if isfield(modelSBML.compartment,'metaid')
@@ -299,11 +317,7 @@ for i=1:numel(model.mets)
         if isfield(modelSBML.species, 'isSetInitialConcentration')
             modelSBML.species(i).isSetInitialConcentration=1;
         end
-    end
-    %Copy the default values to the next entry as long as it is not the
-    %last one
-    if i<numel(model.mets)
-        modelSBML.species(i+1)=modelSBML.species(i);
+        modelSBML.species=repmat(modelSBML.species,1,numel(model.mets));
     end
 
     if isfield(modelSBML.species,'metaid')
@@ -337,32 +351,19 @@ for i=1:numel(model.mets)
             modelSBML.species(i).sboTerm=sboTerm;
         end
     end
-    if isfield(modelSBML.species,'annotation')
-        if ~isempty(model.metMiriams{i}) || ~isempty(model.metFormulas{i})
-            hasInchi=false;
-            if ~isempty(model.metFormulas{i})
-                %Only export formula if there is no InChI. This is because
-                %the metFormulas field is populated by InChIs if available
-                if ~isempty(model.inchis{i})
-                    hasInchi=true;
-                end
-                if hasInchi==false
-                    modelSBML.species(i).fbc_chemicalFormula=model.metFormulas{i};
-                end
-            end
-            if ~isempty(model.metMiriams{i}) || hasInchi==true
-                modelSBML.species(i).annotation=rdfAnnotationHeader(model.mets{i});
-                modelSBML.species(i).annotation=[modelSBML.species(i).annotation '<bqbiol:is><rdf:Bag>'];
-                if ~isempty(model.metMiriams{i})
-                    modelSBML.species(i).annotation=[modelSBML.species(i).annotation getMiriam(model.metMiriams{i})];
-                end
-                if hasInchi==true
-                    modelSBML.species(i).annotation=[modelSBML.species(i).annotation '<rdf:li rdf:resource="https://identifiers.org/inchi/InChI=' regexprep(model.inchis{i},'^InChI=','') '"/>'];
-                    modelSBML.species(i).fbc_chemicalFormula=char(regexp(model.inchis{i}, '/(\w+)/', 'tokens', 'once'));
-                end
-                modelSBML.species(i).annotation=[modelSBML.species(i).annotation '</rdf:Bag></bqbiol:is></rdf:Description></rdf:RDF></annotation>'];
-            end
+    %The formula is that of the model: the one in an InChI is for the neutral molecule
+    if ~isempty(model.metFormulas{i})
+        modelSBML.species(i).fbc_chemicalFormula=model.metFormulas{i};
+    end
+    if ~isempty(model.metMiriams{i}) || ~isempty(model.inchis{i})
+        annotation=[rdfAnnotationHeader(model.mets{i}) '<bqbiol:is><rdf:Bag>'];
+        if ~isempty(model.metMiriams{i})
+            annotation=[annotation getMiriam(model.metMiriams{i})]; %#ok<AGROW>
         end
+        if ~isempty(model.inchis{i})
+            annotation=[annotation '<rdf:li rdf:resource="https://identifiers.org/inchi/InChI=' xmlEscape(regexprep(model.inchis{i},'^InChI=','')) '"/>']; %#ok<AGROW>
+        end
+        modelSBML.species(i).annotation=[annotation '</rdf:Bag></bqbiol:is></rdf:Description></rdf:RDF></annotation>'];
     end
     if isfield(modelSBML.species,'notes') && isfield(model,'metDeltaG') && ~isnan(model.metDeltaG(i))
         % Key and format match exportModel's own rxnDeltaG handling and
@@ -380,11 +381,7 @@ if isfield(model,'genes')
             if isfield(modelSBML.fbc_geneProduct, 'sboTerm')
                 modelSBML.fbc_geneProduct(i).sboTerm=243;
             end
-        end
-        %Copy the default values to the next index as long as it is not the
-        %last one
-        if i<numel(model.genes)
-            modelSBML.fbc_geneProduct(i+1)=modelSBML.fbc_geneProduct(i);
+            modelSBML.fbc_geneProduct=repmat(modelSBML.fbc_geneProduct,1,numel(model.genes));
         end
 
         if isfield(modelSBML.fbc_geneProduct,'metaid')
@@ -420,16 +417,12 @@ if isfield(model,'genes')
 end
 
 %Generate a list of unique fbc_bound names
-totalValues=[model.lb; model.ub];
-totalNames=cell(size(totalValues,1),1);
-
-listUniqueValues=unique(totalValues);
-
+[listUniqueValues,~,valueIndex]=unique([model.lb(:); model.ub(:)]);
+listUniqueNames=cell(numel(listUniqueValues),1);
 for i=1:length(listUniqueValues)
-    listUniqueNames{i,1}=['FB',num2str(i),'N',num2str(abs(round(listUniqueValues(i))))]; % create unique flux bound IDs.
-    ind=find(ismember(totalValues,listUniqueValues(i)));
-    totalNames(ind)=listUniqueNames(i,1);
+    listUniqueNames{i}=['FB',num2str(i),'N',num2str(abs(round(listUniqueValues(i))))]; % create unique flux bound IDs.
 end
+totalNames=listUniqueNames(valueIndex);
 
 for i=1:length(listUniqueNames)
     %Add the default values, as these will be the same in all entries
@@ -459,11 +452,9 @@ for i=1:numel(model.rxns)
         if isfield(modelSBML.reaction, 'isSetFast')
             modelSBML.reaction(i).isSetFast=1;
         end
-    end
-    %Copy the default values to the next index as long as it is not the
-    %last one
-    if i<numel(model.rxns)
-        modelSBML.reaction(i+1)=modelSBML.reaction(i);
+        reactantTemplate=modelSBML.reaction.reactant;
+        productTemplate=modelSBML.reaction.product;
+        modelSBML.reaction=repmat(modelSBML.reaction,1,numel(model.rxns));
     end
 
     if isfield(modelSBML.reaction,'metaid')
@@ -477,10 +468,10 @@ for i=1:numel(model.rxns)
             modelSBML.reaction(i).notes=[modelSBML.reaction(i).notes '<p>Confidence Level: ' num2str(model.rxnConfidenceScores(i)) '</p>'];
         end
         if ~isempty(model.rxnReferences{i})
-            modelSBML.reaction(i).notes=[modelSBML.reaction(i).notes '<p>AUTHORS: ' model.rxnReferences{i} '</p>'];
+            modelSBML.reaction(i).notes=[modelSBML.reaction(i).notes '<p>AUTHORS: ' xmlEscape(model.rxnReferences{i}) '</p>'];
         end
         if ~isempty(model.rxnNotes{i})
-            modelSBML.reaction(i).notes=[modelSBML.reaction(i).notes '<p>NOTES: ' model.rxnNotes{i} '</p>'];
+            modelSBML.reaction(i).notes=[modelSBML.reaction(i).notes '<p>NOTES: ' xmlEscape(model.rxnNotes{i}) '</p>'];
         end
         if ~isnan(model.rxnDeltaG(i))
             % Key and format match how raven-toolbox writes
@@ -508,7 +499,7 @@ for i=1:numel(model.rxns)
         if ~isempty(model.eccodes{i})
             eccodes=regexp(model.eccodes{i},';','split');
             for j=1:numel(eccodes)
-                modelSBML.reaction(i).annotation=[modelSBML.reaction(i).annotation  '<rdf:li rdf:resource="https://identifiers.org/ec-code/' regexprep(eccodes{j},'ec-code/|EC','') '"/>'];
+                modelSBML.reaction(i).annotation=[modelSBML.reaction(i).annotation  '<rdf:li rdf:resource="https://identifiers.org/ec-code/' xmlEscape(regexprep(eccodes{j},'ec-code/|EC','')) '"/>'];
             end
         end
         modelSBML.reaction(i).annotation=[modelSBML.reaction(i).annotation getMiriam(model.rxnMiriams{i}) '</rdf:Bag></bqbiol:is></rdf:Description></rdf:RDF></annotation>'];
@@ -522,37 +513,17 @@ for i=1:numel(model.rxns)
     end
 
     %Add the information about reactants and products
-    involvedMets=addReactantsProducts(model,modelSBML,i);
-    for j=1:numel(involvedMets.reactant)
-        if j<numel(involvedMets.reactant)
-            modelSBML.reaction(i).reactant(j+1)=modelSBML.reaction(i).reactant(j);
-        end
-        modelSBML.reaction(i).reactant(j).species=involvedMets.reactant(j).species;
-        modelSBML.reaction(i).reactant(j).stoichiometry=involvedMets.reactant(j).stoichiometry;
-        modelSBML.reaction(i).reactant(j).isSetStoichiometry=involvedMets.reactant(j).isSetStoichiometry;
-        modelSBML.reaction(i).reactant(j).constant=involvedMets.reactant(j).constant;
-    end
-    if numel(involvedMets.reactant)==0
-        modelSBML.reaction(i).reactant='';
-    end
-    for j=1:numel(involvedMets.product)
-        if j<numel(involvedMets.product)
-            modelSBML.reaction(i).product(j+1)=modelSBML.reaction(i).product(j);
-        end
-        modelSBML.reaction(i).product(j).species=involvedMets.product(j).species;
-        modelSBML.reaction(i).product(j).stoichiometry=involvedMets.product(j).stoichiometry;
-        modelSBML.reaction(i).product(j).isSetStoichiometry=involvedMets.product(j).isSetStoichiometry;
-        modelSBML.reaction(i).product(j).constant=involvedMets.product(j).constant;
-    end
-    if numel(involvedMets.product)==0
-        modelSBML.reaction(i).product='';
-    end
+    metIndex=find(model.S(:,i));
+    coefficients=full(model.S(metIndex,i));
+    isReactant=coefficients<0;
+    modelSBML.reaction(i).reactant=speciesReferences(reactantTemplate,model.mets(metIndex(isReactant)),-coefficients(isReactant));
+    modelSBML.reaction(i).product=speciesReferences(productTemplate,model.mets(metIndex(~isReactant)),coefficients(~isReactant));
     %Export reversibility information. Reactions are irreversible by
     %default
     if model.rev(i)==1
         modelSBML.reaction(i).reversible=1;
     end
-    if isfield(model, 'rxnComps')
+    if isfield(model, 'rxnComps') && ~isnan(model.rxnComps(i))
         modelSBML.reaction(i).compartment=model.comps{model.rxnComps(i)};
     end
     if isfield(model, 'grRules')
@@ -568,29 +539,9 @@ if modelHasSubsystems
     modelSBML.groups_group.sboTerm     = 633;
     grpTemplate = modelSBML.groups_group;
 
-    % Normalize: make every entry a cell array of chars
-    isChar = cellfun(@ischar, model.subSystems);
-    model.subSystems(isChar)  = cellfun(@(s){s}, model.subSystems(isChar),  'UniformOutput', false);
-    model.subSystems(cellfun(@isempty, model.subSystems)) = {{}};
-
-    % If some entries contain string scalars by mistake, coerce them:
-    model.subSystems = cellfun(@(c) cellfun(@char, c, 'UniformOutput', false), model.subSystems, 'UniformOutput', false);
-
-    % Flatten: names and their reaction indices
-    flatNames = vertcat(model.subSystems{:});                    % 1×M cellstr of all subsystem labels
-    if isempty(flatNames)
-        % Nothing to do: no subsystems present
-        return
-    end
-
-    counts   = cellfun(@numel, model.subSystems);         % reactions -> how many subsystems
-    % For each reaction r, repeat r exactly counts(r) times
-    flatIdx  = arrayfun(@(r,c) repmat(r, c, 1), (1:numel(model.subSystems)).', counts, 'UniformOutput', false);
-    flatIdx  = vertcat(flatIdx{:});           % M×1 vector of reaction indices
-
     % Group: unique subsystems and members per subsystem
-    [subSystems, ~, g] = unique(flatNames, 'stable');          % stable preserves first appearance
-    membersIdx = accumarray(g, flatIdx, [], @(v){v});          % cell: one vector of r-idx per group
+    [subSystems, ~, g] = unique(subSystemNames, 'stable');     % stable preserves first appearance
+    membersIdx = accumarray(g, subSystemRxns, [], @(v){v});    % cell: one vector of r-idx per group
     nSubs = numel(subSystems);
 
     % Preallocate and build SBML groups
@@ -628,26 +579,23 @@ end
 
 modelSBML.fbc_objective.fbc_type='maximize';
 modelSBML.fbc_objective.fbc_id='obj';
+modelSBML.fbc_activeObjective='obj';
 
 ind=find(model.c);
 
 if isempty(ind)
     modelSBML.fbc_objective.fbc_fluxObjective.fbc_coefficient=0;
 else
-    for i=1:length(ind)
-        %Copy the default values to the next index as long as it is not the
-        %last one
-        if i<numel(ind)
-            modelSBML.reaction(i+1)=modelSBML.reaction(i);
-        end
-        values=model.c(model.c~=0);
-        modelSBML.fbc_objective(i).fbc_fluxObjective.fbc_reaction=modelSBML.reaction(ind(i)).id;
-        modelSBML.fbc_objective(i).fbc_fluxObjective.fbc_coefficient=values(i);
-        modelSBML.fbc_objective(i).fbc_fluxObjective.isSetfbc_coefficient=1;
+    %One objective with a term per reaction. libSBML ends the MATLAB session if a struct
+    %array has elements with unset fields, so each term is a copy of the complete template
+    terms=repmat(modelSBML.fbc_objective.fbc_fluxObjective,1,numel(ind));
+    for i=1:numel(ind)
+        terms(i).fbc_reaction=model.rxns{ind(i)};
+        terms(i).fbc_coefficient=full(model.c(ind(i)));
+        terms(i).isSetfbc_coefficient=1;
     end
+    modelSBML.fbc_objective.fbc_fluxObjective=terms;
 end
-
-modelSBML.fbc_activeObjective=modelSBML.fbc_objective.fbc_id;
 
 fbcStr=['http://www.sbml.org/sbml/level', num2str(sbmlLevel), '/version', num2str(sbmlVersion), '/fbc/version',num2str(sbmlPackageVersions(1))];
 if modelHasSubsystems
@@ -669,10 +617,9 @@ end
 modelSBML.rule=[];
 modelSBML.constraint=[];
 
-[ravenDir,prevDir]=findRAVENroot();
 fileName=checkFileExistence(fileName,1,true,false);
 
-OutputSBML_RAVEN(modelSBML,fileName,1,0,[1,0]);
+raven_sbml.OutputSBML(modelSBML,fileName,1,0,[1,0]);
 end
 
 
@@ -680,18 +627,18 @@ function modelSBML=getSBMLStructure(sbmlLevel,sbmlVersion,sbmlPackages,sbmlPacka
 %Returns the blank SBML model structure by using appropriate libSBML
 %functions. This creates structure by considering three levels
 
-sbmlFieldNames=getStructureFieldnames('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-sbmlDefaultValues=getDefaultValues('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+sbmlFieldNames=raven_sbml.getStructureFieldnames('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+sbmlDefaultValues=raven_sbml.getDefaultValues('model',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
 
 for i=1:numel(sbmlFieldNames)
     modelSBML.(sbmlFieldNames{1,i})=sbmlDefaultValues{1,i};
-    sbmlSubfieldNames=getStructureFieldnames(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-    sbmlSubfieldValues=getDefaultValues(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+    sbmlSubfieldNames=raven_sbml.getStructureFieldnames(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+    sbmlSubfieldValues=raven_sbml.getDefaultValues(sbmlFieldNames{1,i},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
     if ~strcmp(sbmlFieldNames{1,i},'event') && ~strcmp(sbmlFieldNames{1,i},'functionDefinition') && ~strcmp(sbmlFieldNames{1,i},'initialAssignment')
         for j=1:numel(sbmlSubfieldNames)
             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j})=sbmlSubfieldValues{1,j};
-            sbmlSubsubfieldNames=getStructureFieldnames(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-            sbmlSubsubfieldValues=getDefaultValues(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+            sbmlSubsubfieldNames=raven_sbml.getStructureFieldnames(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+            sbmlSubsubfieldValues=raven_sbml.getDefaultValues(sbmlSubfieldNames{1,j},sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
             if ~strcmp(sbmlSubfieldNames{1,j},'modifier') && ~strcmp(sbmlSubfieldNames{1,j},'kineticLaw')
                 for k=1:numel(sbmlSubsubfieldNames)
                     %"compartment" and "species" fields are not supposed to
@@ -704,8 +651,8 @@ for i=1:numel(sbmlFieldNames)
                     %to establish the fourth level, since libSBML requires
                     %it
                     if strcmp(sbmlSubsubfieldNames{1,k},'fbc_association')
-                        fbc_associationFieldNames=getStructureFieldnames('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-                        fbc_associationFieldValues=getDefaultValues('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+                        fbc_associationFieldNames=raven_sbml.getStructureFieldnames('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+                        fbc_associationFieldValues=raven_sbml.getDefaultValues('fbc_association',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
                         for l=1:numel(fbc_associationFieldNames)
                             modelSBML.(sbmlFieldNames{1,i}).(sbmlSubfieldNames{1,j}).(sbmlSubsubfieldNames{1,k}).(fbc_associationFieldNames{1,l})=fbc_associationFieldValues{1,l};
                         end
@@ -721,8 +668,8 @@ end
 
 modelSBML.unitDefinition.id='mmol_per_gDW_per_hr';
 
-unitFieldNames=getStructureFieldnames('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
-unitDefaultValues=getDefaultValues('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+unitFieldNames=raven_sbml.getStructureFieldnames('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
+unitDefaultValues=raven_sbml.getDefaultValues('unit',sbmlLevel,sbmlVersion,sbmlPackages,sbmlPackageVersions);
 
 kinds={'mole','gram','second'};
 exponents=[1 -1 -1];
@@ -778,29 +725,43 @@ function miriamString=getMiriam(miriamStruct)
 miriamString='';
 if isfield(miriamStruct,'name')
     for i=1:numel(miriamStruct.name)
-        miriamString=[miriamString '<rdf:li rdf:resource="https://identifiers.org/' miriamStruct.name{i} '/' miriamStruct.value{i} '"/>'];
+        miriamString=[miriamString '<rdf:li rdf:resource="https://identifiers.org/' xmlEscape(miriamStruct.name{i}) '/' xmlEscape(miriamStruct.value{i}) '"/>'];
     end
 end
 end
 
-function [tmp_Rxn]=addReactantsProducts(model,sbmlModel,i)
-%This function provides reactants and products for particular reaction. The
-%function was "borrowed" from writeSBML in COBRA toolbox, lines 663-679
+function references=speciesReferences(template,mets,coefficients)
+%The species references of the reactants or products of one reaction. libSBML takes an
+%empty text for a reaction side without metabolites
 
-met_idx = find(model.S(:, i));
-tmp_Rxn.product=[];
-tmp_Rxn.reactant=[];
-for j_met=1:size(met_idx,1)
-    tmp_idx = met_idx(j_met,1);
-    sbml_tmp_species_ref.species = sbmlModel.species(tmp_idx).id;
-    met_stoich = model.S(tmp_idx, i);
-    sbml_tmp_species_ref.stoichiometry = abs(met_stoich);
-    sbml_tmp_species_ref.isSetStoichiometry=1;
-    sbml_tmp_species_ref.constant=1;
-    if (met_stoich > 0)
-        tmp_Rxn.product = [ tmp_Rxn.product, sbml_tmp_species_ref ];
-    else
-        tmp_Rxn.reactant = [ tmp_Rxn.reactant, sbml_tmp_species_ref];
-    end
+if isempty(mets)
+    references='';
+    return
 end
+references=repmat(template,1,numel(mets));
+for j=1:numel(mets)
+    references(j).species=mets{j};
+    references(j).stoichiometry=coefficients(j);
+    references(j).isSetStoichiometry=1;
+    references(j).constant=1;
+end
+end
+
+function [names,rxnIndex]=listSubsystems(model)
+%All non-empty subsystem names, and the index of the reaction each belongs to
+
+names=cell(0,1);
+rxnIndex=zeros(0,1);
+if ~isfield(model,'subSystems') || isempty(model.subSystems)
+    return
+end
+subSystems=model.subSystems(:);
+isText=~cellfun(@iscell,subSystems);
+subSystems(isText)=cellfun(@(x) {char(x)},subSystems(isText),'UniformOutput',false);
+subSystems=cellfun(@(x) reshape(cellfun(@char,x,'UniformOutput',false),[],1),subSystems,'UniformOutput',false);
+rxnIndex=repelem((1:numel(subSystems))',cellfun(@numel,subSystems));
+names=vertcat(names,subSystems{:});
+hasName=~cellfun(@isempty,names);
+names=names(hasName);
+rxnIndex=rxnIndex(hasName);
 end

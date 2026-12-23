@@ -20,7 +20,7 @@ function [addedRxns, newModel, exitFlag] = gapFillMILP(model, universalModel, va
 % model : struct
 %     draft RAVEN model to be gap-filled.
 % universalModel : struct
-%     universal reaction database (RAVEN model).
+%     universal reaction database (RAVEN model). Its objective is not used.
 %
 % Name-Value Arguments
 % --------------------
@@ -43,11 +43,12 @@ function [addedRxns, newModel, exitFlag] = gapFillMILP(model, universalModel, va
 % addedRxns : cell
 %     reaction IDs from universalModel that are selected by the MILP.
 % newModel : struct
-%     model with addedRxns incorporated.
+%     model with addedRxns, and their metabolites and genes, incorporated.
 % exitFlag : double
-%     1 = the MILP returned a solution, -1 = no gap-filling result: the FBA
-%     or MILP is infeasible, the objective of the merged model is not
-%     positive, or the solver stops without a solution.
+%     1 = optimal solution found, -2 = a solution was found but is not proven
+%     optimal, because the solver stopped before, -1 = no gap-filling result:
+%     the FBA or MILP is infeasible, the maximum of the objective in the
+%     merged model is not positive, or the solver stops without a solution.
 %
 % Notes
 % -----
@@ -83,6 +84,8 @@ if all(model.c == 0)
 end
 
 % ---- Merge draft + universal database ----
+% The growth floor is on the objective of the draft model only
+universalModel.c(:) = 0;
 mergedModel = mergeModels({model; universalModel});
 nMergedMets = numel(mergedModel.mets);
 nMergedRxns = numel(mergedModel.rxns);
@@ -215,7 +218,8 @@ if verbose
 end
 sol = optimizeProb(prob, params, verbose);
 
-if ~checkSolution(sol)
+[isFeasible, isOptimal] = checkSolution(sol);
+if ~isFeasible
     if verbose
         fprintf('gapFillMILP: MILP infeasible or timed out.\n');
     end
@@ -252,9 +256,17 @@ newModel = model;
 if ~isempty(dbSelected)
     toRemove = true(nMergedRxns, 1);
     toRemove(dbSelected) = false;
-    trimmedUniv = removeReactions(mergedModel, toRemove);
-    newModel = mergeModels({newModel; trimmedUniv});
+    trimmedUniv = removeReactions(mergedModel, toRemove, true, true, true);
+    newModel = mergeModels({newModel; trimmedUniv}, 'metNames', true);
+    newModel.id = model.id;
+    if isfield(model, 'name')
+        newModel.name = model.name;
+    end
 end
 
-exitFlag = 1;
+if isOptimal && ~sol.hitTimeLimit
+    exitFlag = 1;
+else
+    exitFlag = -2;
+end
 end

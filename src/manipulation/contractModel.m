@@ -7,8 +7,10 @@ function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,v
 %
 % The gene associations and EC numbers of merged reactions are combined. The merged
 % reaction keeps the widest bounds and the largest objective coefficient, and a warning
-% is given when the duplicates differ in these. findDuplicateRxns lists duplicate
-% reactions without changing the model.
+% is given when the duplicates differ in these. A reversible duplicate that is written in
+% the opposite direction is first turned with reverseRxns. The merged reaction is
+% reversible if any of the duplicates is. findDuplicateRxns lists duplicate reactions
+% without changing the model.
 %
 % Parameters
 % ----------
@@ -38,10 +40,6 @@ function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,v
 % Examples
 % --------
 %     [reducedModel, removedRxns, indexedDuplicateRxns] = contractModel(model, distReverse, mets);
-%
-% Notes
-% -----
-% The function may not work for grRules strings with nested expressions of "and" and "or".
 
 p=parseRAVENargs(varargin, {'distReverse',true; 'mets',[]});
 distReverse=p.distReverse;
@@ -75,6 +73,12 @@ mergeTo=I(J(duplicateRxns));
 
 mergedRxns=unique(mergeTo);
 
+%Turn the duplicates that are written in the opposite direction of the reaction
+%that they are merged into, so that their bounds can be compared
+isTurned=full(any(modelS.S~=model.S,1))';
+opposite=isTurned(duplicateRxns(:))~=isTurned(mergeTo(:));
+model=reverseRxns(model,model.rxns(duplicateRxns(opposite)));
+
 %Now add all the info from this one. Print a warning if they have different
 %bounds or objective function coefficients. Uses the widest bounds and
 %largest magnitude of objective coefficient
@@ -95,35 +99,14 @@ for i=1:numel(mergedRxns)
         warning('RAVEN:warning', '%s', EM);
         model.c(mergedRxns(i))=max(model.c(duplRxn));
     end
-    if isfield(model,'grRules') && any(~isempty(model.grRules(duplRxn)))
-        rules=model.grRules(duplRxn);
-        allRules={};
-        for j=1:numel(rules)
-            rules{j}=ignoreORinComplex(rules{j});
-            allRules=[allRules regexp(rules{j},' or ','split')];
-        end
-        allRules=unique(allRules);
-        allRules=strrep(allRules,'__OR__',' or ');
-        andRules=contains(allRules,' and ');
-        allRules(andRules)=strcat('(',allRules(andRules),')');
-        if numel(allRules)==1
-            model.grRules{mergedRxns(i)}=allRules{1};
-        else
-            model.grRules{mergedRxns(i)}=strjoin(allRules,' or ');
-        end
-    end    
-    if isfield(model,'eccodes') && any(~isempty(model.eccodes(duplRxn)))
-        codes=model.eccodes(duplRxn);
-        allCodes={};
-        for j=1:numel(codes)
-            allCodes=[allCodes regexp(codes{j},';','split')];
-        end
-        allCodes=unique(allCodes);
-        if numel(allCodes)==1
-            model.eccodes{mergedRxns(i)}=allCodes{1};
-        else
-            model.eccodes{mergedRxns(i)}=strjoin(allCodes,';');
-        end
+    model.rev(mergedRxns(i))=any(model.rev(duplRxn)~=0);
+    if isfield(model,'grRules')
+        model.grRules{mergedRxns(i)}=joinRules(model.grRules(duplRxn));
+    end
+    if isfield(model,'eccodes')
+        codes=strtrim(strsplit(strjoin(model.eccodes(duplRxn)',';'),';'));
+        codes=unique(codes(~cellfun(@isempty,codes)));
+        model.eccodes{mergedRxns(i)}=strjoin(codes,';');
     end
     %Generate indexedDuplicateRxns cell array
     if numel(duplRxn)==2
@@ -144,7 +127,7 @@ removedRxns=model.rxns(duplicateRxns);
 [~, index]=ismember(reducedModel.rxns,model.rxns);
 indexedDuplicateRxns=indexedDuplicateRxns(index);
 
-if isfield(reducedModel,'rxnGeneMat')
+if isfield(reducedModel,'rxnGeneMat') && isfield(reducedModel,'grRules')
     %Fix grRules and reconstruct rxnGeneMat
     [grRules,rxnGeneMat] = standardizeGrRules(reducedModel,true);
     reducedModel.grRules = grRules;
@@ -152,41 +135,37 @@ if isfield(reducedModel,'rxnGeneMat')
 end
 end
 
-function grRule = ignoreORinComplex(grRule)
-%In a grRule, if OR relationship is nested in an AND relationship, then
-%obfuscate the OR before splitting isoenzymes
-grRule=['(' grRule ')'];
-brOpen=strfind(grRule,'(');
-brClose=strfind(grRule,')');
-andPos=strfind(grRule,' and ');
-%Find opening bracket closest before AND
-stillCapturing = 0;
-for i=1:numel(andPos)
-    searchPos = andPos(i);
-    while stillCapturing == 0
-        closestOpen = brOpen(max(find(brOpen<searchPos)));
-        inbetweenClose = brClose(brClose<searchPos & brClose>closestOpen);
-        if ~isempty(inbetweenClose)
-            searchPos=max(inbetweenClose);
-        else
-            stillCapturing = 1;
-            beginPos = closestOpen;
+function rule=joinRules(rules)
+%Join the grRules of duplicate reactions with OR. Each isozyme is written once;
+%a rule that cannot be parsed is kept as it is
+rules=unique(strtrim(rules(~cellfun(@isempty,rules))));
+terms={};
+for i=1:numel(rules)
+    try
+        terms=[terms isozymes(parseGrRule(rules{i}))]; %#ok<AGROW>
+    catch ME
+        if ~strcmp(ME.identifier,'RAVEN:badGrRule')
+            rethrow(ME)
         end
+        terms=[terms rules(i)]; %#ok<AGROW>
     end
-    stillCapturing = 0;
-    searchPos = andPos(i);
-    while stillCapturing == 0
-        closestClose = brClose(min(find(brClose>searchPos)));
-        inbetweenOpen = brOpen(brOpen>searchPos & brOpen<closestOpen);
-        if ~isempty(inbetweenOpen)
-            searchPos=min(closestClose);
-        else
-            stillCapturing = 1;
-            endPos = closestClose;
-        end
-    end
-    replacePart=regexprep(grRule(beginPos:endPos),' or ','__OR__');
-    grRule=strrep(grRule,grRule(beginPos:endPos),replacePart);
 end
-grRule=grRule(2:end-1);
+terms=unique(terms);
+if numel(terms)>1
+    isComplex=contains(terms,' and ');
+    terms(isComplex)=strcat('(',terms(isComplex),')');
+end
+rule=strjoin(terms,' or ');
+end
+
+function terms=isozymes(tree)
+%The operands of the outermost OR of a grRule, as strings
+if isempty(tree)
+    terms={};
+elseif strcmp(tree.type,'or')
+    terms=cellfun(@isozymes,tree.children,'UniformOutput',false);
+    terms=[terms{:}];
+else
+    terms={grRuleToString(tree)};
+end
 end

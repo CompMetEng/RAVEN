@@ -104,7 +104,7 @@ This function is called by:
 0035 
 0036 <span class="comment">%Parse header and all data columns (RNA files are always TSV)</span>
 0037 fid=fopen(fileName,<span class="string">'r'</span>);
-0038 headers=strsplit(fgetl(fid), sprintf(<span class="string">'\t'</span>));
+0038 headers=strtrim(strrep(strsplit(fgetl(fid), sprintf(<span class="string">'\t'</span>)),<span class="string">'&quot;'</span>,<span class="string">''</span>));
 0039 fmtStr=strip(repmat(<span class="string">'%q '</span>,1,numel(headers)));
 0040 hpa=textscan(fid, fmtStr, <span class="string">'Delimiter'</span>,<span class="string">'\t'</span>);
 0041 fclose(fid);

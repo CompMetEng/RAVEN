@@ -38,7 +38,8 @@ function [outModel, addedRxns, failedTasks]=fitTasks(model,refModel,inputFile,va
 %       merges it with the model for every task.
 %     - 'preMerged' : refModel already contains the model's own reactions,
 %       so no merge is needed per task. The task constraints are written
-%       into refModel as well, and ftINITFillGaps does the gap-filling.
+%       into refModel as well, and ftINITFillGaps does the gap-filling. The
+%       added reactions have their equation and bounds only.
 % verbose : logical
 %     true to show the MILP progression. Only read when gapFillMode is
 %     'preMerged' (default false).
@@ -60,7 +61,8 @@ function [outModel, addedRxns, failedTasks]=fitTasks(model,refModel,inputFile,va
 % failedTasks : logical
 %     Nx1, true for each task that could not be gap-filled, either because
 %     no feasible solution exists using the reference model or because the
-%     attempt raised an error. Such tasks add no reactions, and the same
+%     attempt raised an error, or because a task input or output is in
+%     neither model. Such tasks add no reactions, and the same
 %     holds for tasks that are feasible without gap-filling.
 %
 % Examples
@@ -135,11 +137,19 @@ nAdded=0;
 for i=1:numel(taskStructure)
     if ~taskStructure(i).shouldFail
         taskLabel=['"[' taskStructure(i).id '] ' taskStructure(i).description '"'];
-        %In preMerged mode the reference model is gap-filled directly, so it
-        %needs the same task constraints as the model. The scores follow it,
-        %and are extended when the task adds reactions.
+        %A metabolite that is in neither model makes the task fail, as in
+        %checkTasks
+        taskMets=upper([taskStructure(i).inputs(:);taskStructure(i).outputs(:)]);
+        unknownMets=taskMets(~ismember(taskMets,[modelMets;largeModelMets;{'ALLMETS'}]) & ~contains(taskMets,'ALLMETSIN'));
+        if ~isempty(unknownMets)
+            warning('RAVEN:warning', '%s', ravenList([taskLabel ' could not be performed. These inputs or outputs are in neither model:'],unknownMets));
+            failedTasks(i)=true;
+            continue;
+        end
+        %The scores follow the reference model, and are extended when the
+        %task adds reactions.
+        tRefModel=refModel;
         if preMerged
-            tRefModel=refModel;
             tRxnScores=rxnScores;
         end
         %Set the inputs
@@ -151,23 +161,13 @@ for i=1:numel(taskStructure)
             %ALLMETS/ALLMETSIN
             goodMets=I|K|L;
             if ~all(goodMets)
-                %Not all of the inputs could be found in the small model.
-                %Check if they exist in the large model
-                [found, metMatch]=ismember(upper(taskStructure(i).inputs(~goodMets)),largeModelMets);
-                if ~all(found)
-                    EM=['Could not find all inputs in "[' taskStructure(i).id '] ' taskStructure(i).description '" in either model'];
-                    disp(EM);
-                else
-                    %Otherwise add them to the model
-                    met.metNames=refModel.metNames(metMatch);
-                    met.compartments=refModel.comps(refModel.metComps(metMatch));
-                    
-                    %Add the metabolite both to the base model and the
-                    %model used in the current task
-                    model=addMets(model,met);
-                    tModel=addMets(tModel,met);
-                    modelMets=[modelMets;upper(taskStructure(i).inputs(~goodMets))];
-                end
+                %Add the inputs that only the reference model has, both to the
+                %base model and to the model used in the current task
+                newMets=upper(taskStructure(i).inputs(~goodMets));
+                [~, metMatch]=ismember(newMets,largeModelMets);
+                model=addRefMets(model,refModel,metMatch);
+                tModel=addRefMets(tModel,refModel,metMatch);
+                modelMets=[modelMets;newMets(:)];
                 
                 %By now the indexes might be getting a bit confusing, but
                 %this is to update the indexes of the "real" metabolites to
@@ -201,23 +201,13 @@ for i=1:numel(taskStructure)
             %ALLMETS/ALLMETSIN
             goodMets=I|K|L;
             if ~all(goodMets)
-                %Not all of the outputs could be found in the small model.
-                %Check if they exist in the large model
-                [found, metMatch]=ismember(upper(taskStructure(i).outputs(~goodMets)),largeModelMets);
-                if ~all(found)
-                    EM=['Could not find all outputs in "[' taskStructure(i).id '] ' taskStructure(i).description '" in either model'];
-                    error('RAVEN:badInput', '%s', EM);
-                else
-                    %Otherwise add them to the model
-                    met.metNames=refModel.metNames(metMatch);
-                    met.compartments=refModel.comps(refModel.metComps(metMatch));
-                    
-                    %Add the metabolite both to the base model and the
-                    %model used in the current task
-                    model=addMets(model,met);
-                    tModel=addMets(tModel,met);
-                    modelMets=[modelMets;upper(taskStructure(i).outputs(~goodMets))];
-                end
+                %Add the outputs that only the reference model has, both to the
+                %base model and to the model used in the current task
+                newMets=upper(taskStructure(i).outputs(~goodMets));
+                [~, metMatch]=ismember(newMets,largeModelMets);
+                model=addRefMets(model,refModel,metMatch);
+                tModel=addRefMets(tModel,refModel,metMatch);
+                modelMets=[modelMets;newMets(:)];
                 
                 %By now the indexes might be getting a bit confusing, but
                 %this is to update the indexes of the "real" metabolites to
@@ -254,22 +244,27 @@ for i=1:numel(taskStructure)
             % one independently instead.
             rxn.rxns=arrayfun(@(x) sprintf('TEMPORARY_%d',x), ...
                 (1:numel(taskStructure(i).equations))', 'UniformOutput', false);
-            tModel=addRxns(tModel,rxn,3);
+            %New metabolites are allowed, as in checkTasks
+            tModel=addRxns(tModel,rxn,3,[],true);
             if preMerged
-                tRefModel=addRxns(tRefModel,rxn,3);
+                tRefModel=addRxns(tRefModel,rxn,3,[],true);
                 tRxnScores=[tRxnScores;zeros(numel(rxn.lb),1)];
             end
         end
         %Add changed bounds
         if ~isempty(taskStructure(i).changed)
-            %NaN bounds mean "leave unchanged"
-            lbSet=~isnan(taskStructure(i).LBrxn);
-            ubSet=~isnan(taskStructure(i).UBrxn);
-            tModel=setParam(tModel,'lb',taskStructure(i).changed(lbSet),taskStructure(i).LBrxn(lbSet));
-            tModel=setParam(tModel,'ub',taskStructure(i).changed(ubSet),taskStructure(i).UBrxn(ubSet));
-            if preMerged
-                tRefModel=setParam(tRefModel,'lb',taskStructure(i).changed(lbSet),taskStructure(i).LBrxn(lbSet));
-                tRefModel=setParam(tRefModel,'ub',taskStructure(i).changed(ubSet),taskStructure(i).UBrxn(ubSet));
+            missing=~ismember(taskStructure(i).changed,[tModel.rxns;tRefModel.rxns]);
+            if any(missing)
+                warning('RAVEN:warning', '%s', ravenList([taskLabel ' changes the bounds of reactions that are in neither model. They are ignored:'],taskStructure(i).changed(missing)));
+            end
+            tModel=applyTaskRxnBounds(tModel,taskStructure(i));
+            tRefModel=applyTaskRxnBounds(tRefModel,taskStructure(i));
+            if ~preMerged
+                %If the model has the reaction too, only its own copy has to
+                %carry a flux that the task forces
+                inBoth=ismember(tRefModel.rxns,intersect(taskStructure(i).changed,tModel.rxns));
+                tRefModel.lb(inBoth)=min(tRefModel.lb(inBoth),0);
+                tRefModel.ub(inBoth)=max(tRefModel.ub(inBoth),0);
             end
         end
         
@@ -282,7 +277,7 @@ for i=1:numel(taskStructure)
                 if preMerged
                     [newRxns, newModel, exitFlag]=ftINITFillGaps(tModel,model,tRefModel,false,supressWarnings,tRxnScores,params,verbose,resolveTies);
                 else
-                    [~, ~, newRxns, newModel, exitFlag]=fillGaps(tModel,refModel,false,true,supressWarnings,rxnScores,params);
+                    [~, ~, newRxns, newModel, exitFlag]=fillGaps(tModel,tRefModel,false,true,supressWarnings,rxnScores,params);
                 end
                 if exitFlag==-1
                     %No set of reactions from the reference model makes the
@@ -316,11 +311,20 @@ for i=1:numel(taskStructure)
                         %Add the reactions to the base model. It is not correct
                         %to use newModel directly, as it may contain
                         %reactions/constraints that are specific to this task
-                        model=mergeModels({model,removeReactions(newModel,setdiff(newModel.rxns,newRxns),true,true)},'metNames',true);
+                        merged=mergeModels({model,removeReactions(newModel,setdiff(newModel.rxns,newRxns),true,true)},'metNames',true);
+                        merged.id=model.id;
+                        if isfield(model,'name')
+                            merged.name=model.name;
+                        end
+                        model=merged;
                     end
 
-                    %Keep track of the added reactions
-                    addedRxns(ismember(refModel.rxns,newRxns),i)=true;
+                    %Keep track of the added reactions. A reaction whose id
+                    %is also in the model is renamed with the id of refModel
+                    isRenamed=~ismember(newRxns,refModel.rxns);
+                    refRxns=newRxns;
+                    refRxns(isRenamed)=regexprep(newRxns(isRenamed),['_' regexptranslate('escape',refModel.id) '(_\d+)?$'],'');
+                    addedRxns(ismember(refModel.rxns,refRxns),i)=true;
                 end
                 if printOutput==true
                     %Task id/description are arbitrary text and may
@@ -346,6 +350,14 @@ for i=1:numel(taskStructure)
                 %If the problem was not solveable then the gap-filled model
                 %should be used
                 if failed==false
+                    if preMerged
+                        %newModel has no task constraints: use the reference
+                        %model without the reactions that were not added
+                        newModel=tRefModel;
+                        notInModel=~ismember(newModel.rxns,[tModel.rxns;newRxns]);
+                        newModel.lb(notInModel)=0;
+                        newModel.ub(notInModel)=0;
+                    end
                     sol=solveLP(newModel,1);
                     printFluxes(newModel,sol.x,false,10^-5,[],'%rxnID (%eqn):%flux\n');
                     fprintf('\n');
@@ -366,6 +378,33 @@ if size(model.b,2)>1
     model.b(:,2) = [];  % resume field b
 end
 outModel=model;
+end
+
+function m=addRefMets(m,refModel,metMatch)
+%Add the metabolites with the indexes metMatch in refModel, and their
+%compartments if the model does not have them
+met.metNames=refModel.metNames(metMatch);
+met.compartments=refModel.comps(refModel.metComps(metMatch));
+newComps=setdiff(met.compartments,m.comps);
+if ~isempty(newComps)
+    [~,compMatch]=ismember(newComps,refModel.comps);
+    m=extendModelFields(m,'comp',zeros(numel(newComps),1));
+    newInd=numel(m.comps)-numel(newComps)+1:numel(m.comps);
+    m.comps(newInd)=refModel.comps(compMatch);
+    m.compNames(newInd)=refModel.compNames(compMatch);
+end
+m=addMets(m,met);
+end
+
+function m=applyTaskRxnBounds(m,task)
+%Write the changed bounds of a task for the reactions that the model has. NaN
+%leaves a bound unchanged. Both bounds are written before any check, since a
+%lower bound can be above the old upper bound
+[inModel,J]=ismember(task.changed(:),m.rxns);
+setLb=inModel & ~isnan(task.LBrxn(:));
+setUb=inModel & ~isnan(task.UBrxn(:));
+m.lb(J(setLb))=task.LBrxn(setLb);
+m.ub(J(setUb))=task.UBrxn(setUb);
 end
 
 function m=applyTaskInputBounds(m,I,J,K,L,task,taskLabel)

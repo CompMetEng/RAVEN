@@ -52,6 +52,12 @@ function args = parseRAVENargs(rawArgs, spec)
 % pairs; otherwise all arguments are positional. The name-value form passes
 % such a value unambiguously.
 %
+% A misspelled parameter name gives an error that lists the valid names instead of
+% a positional reading. It is recognised in two cases: beside a valid name, when the
+% arguments form pairs and every name position holds text; and without a valid name,
+% when a text of at most two changed letters from a parameter name stands where a
+% logical or numeric option is expected.
+%
 % Examples
 % --------
 %     % inside exportToExcelFormat(model, varargin):
@@ -116,6 +122,7 @@ if ~isempty(rawArgs)
         end
     else
         % Purely positional.
+        checkSpelling(rawArgs, names, defaults, nvStart);
         if numel(rawArgs) > numel(names)
             error('parseRAVENargs:tooManyArgs', ...
                 'Too many positional arguments: expected at most %d, got %d.', ...
@@ -136,4 +143,43 @@ if hasValidators
         end
     end
 end
+end
+
+function checkSpelling(rawArgs, names, defaults, nvStart)
+% Raise an error for arguments that are name-value pairs with a misspelled name.
+isText = cellfun(@(x) (ischar(x) || isstring(x)) && isscalar(string(x)), rawArgs);
+unknown = [];
+if ~isempty(nvStart)
+    position = nvStart:2:numel(rawArgs);
+    if mod(numel(rawArgs)-nvStart, 2) == 1 && all(isText(position))
+        unknown = position(find(~cellfun(@(x) any(strcmpi(x, names)), rawArgs(position)), 1));
+    end
+end
+if isempty(unknown)
+    for k = find(isText)
+        isPair = mod(numel(rawArgs)-k, 2) == 1;
+        expectsNumber = k <= numel(names) && (islogical(defaults{k}) || isnumeric(defaults{k})) && ~isempty(defaults{k});
+        if isPair && expectsNumber && any(cellfun(@(x) nChanges(lower(char(rawArgs{k})), lower(x)), names) <= 2)
+            unknown = k;
+            break;
+        end
+    end
+end
+if ~isempty(unknown)
+    error('parseRAVENargs:unknownName', 'Unknown option "%s". The options are: %s.', ...
+        char(rawArgs{unknown}), strjoin(names, ', '));
+end
+end
+
+function n = nChanges(a, b)
+% The number of letters to insert, delete or replace to get from a to b.
+previous = 0:numel(b);
+for i = 1:numel(a)
+    current = [i zeros(1, numel(b))];
+    for j = 1:numel(b)
+        current(j+1) = min([previous(j+1)+1, current(j)+1, previous(j)+(a(i) ~= b(j))]);
+    end
+    previous = current;
+end
+n = previous(end);
 end

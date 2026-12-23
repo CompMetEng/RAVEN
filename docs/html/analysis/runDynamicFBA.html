@@ -42,7 +42,8 @@
  initBiomass : double
      initial biomass (must be non-zero).
  timeStep : double
-     time step size.
+     time step size in hours. On the core model of E. coli, 2 % of the doubling
+     time gave an error below 1 % of the doubling time.
  nSteps : double
      maximum number of time steps.
  plotRxns : cell
@@ -110,137 +111,142 @@ This function is called by:
 0014 <span class="comment">% initBiomass : double</span>
 0015 <span class="comment">%     initial biomass (must be non-zero).</span>
 0016 <span class="comment">% timeStep : double</span>
-0017 <span class="comment">%     time step size.</span>
-0018 <span class="comment">% nSteps : double</span>
-0019 <span class="comment">%     maximum number of time steps.</span>
-0020 <span class="comment">% plotRxns : cell</span>
-0021 <span class="comment">%     cell array with exchange reaction identifiers for substrates whose</span>
-0022 <span class="comment">%     concentration should be plotted.</span>
-0023 <span class="comment">% exclUptakeRxns : cell</span>
-0024 <span class="comment">%     cell array with exchange reaction identifiers for substrates whose</span>
-0025 <span class="comment">%     concentration does not change (for example co2, o2, h2o, h).</span>
-0026 <span class="comment">%</span>
-0027 <span class="comment">% Returns</span>
-0028 <span class="comment">% -------</span>
-0029 <span class="comment">% concentrationMatrix : double</span>
-0030 <span class="comment">%     matrix with extracellular metabolite concentrations.</span>
-0031 <span class="comment">% excRxnNames : cell</span>
-0032 <span class="comment">%     cell array with exchange reaction identifiers that match the</span>
-0033 <span class="comment">%     metabolites included in the concentrationMatrix.</span>
-0034 <span class="comment">% timeVec : double</span>
-0035 <span class="comment">%     vector of time points.</span>
-0036 <span class="comment">% biomassVec : double</span>
-0037 <span class="comment">%     vector with biomass concentrations.</span>
-0038 <span class="comment">%</span>
-0039 <span class="comment">% Examples</span>
-0040 <span class="comment">% --------</span>
-0041 <span class="comment">%     [concentrationMatrix, excRxnNames, timeVec, biomassVec] = ...</span>
-0042 <span class="comment">%         runDynamicFBA(model, substrateRxns, initConcentrations, ...</span>
-0043 <span class="comment">%         initBiomass, timeStep, nSteps, plotRxns, exclUptakeRxns);</span>
-0044 <span class="comment">%</span>
-0045 <span class="comment">% Notes</span>
-0046 <span class="comment">% -----</span>
-0047 <span class="comment">% If no initial concentration is given for a substrate that has an open</span>
-0048 <span class="comment">% uptake in the model (that is, model.lb &lt; 0), the initial concentration is set</span>
-0049 <span class="comment">% to 1000. If the uptake bound calculated from the concentration exceeds</span>
-0050 <span class="comment">% the maximum uptake rate specified in the model for that nutrient, and the</span>
-0051 <span class="comment">% maximum uptake rate specified is &gt; 0, the maximum uptake rate specified</span>
-0052 <span class="comment">% in the model is used as the uptake bound.</span>
-0053 <span class="comment">%</span>
-0054 <span class="comment">% Modified from COBRA Toolbox dynamicFBA.m.</span>
-0055 
-0056 <span class="comment">% Find exchange rxns</span>
-0057 excRxnNames = getExchangeRxns(model);
-0058 excRxnNames(ismember(excRxnNames,exclUptakeRxns))=[];
-0059 excInd = getIndexes(model,excRxnNames,<span class="string">'rxns'</span>);
-0060 <span class="comment">% Figure out if substrate reactions are correct</span>
-0061 missingInd = find(~ismember(substrateRxns,excRxnNames));
-0062 <span class="keyword">if</span> (~isempty(missingInd))
-0063     <span class="keyword">for</span> i = 1:length(missingInd)
-0064         fprintf(<span class="string">'%s\n'</span>,substrateRxns{missingInd(i)});
-0065     <span class="keyword">end</span>
-0066     error(<span class="string">'Invalid substrate uptake reaction!'</span>);
-0067 <span class="keyword">end</span>
-0068 
-0069 <span class="comment">% Initialize concentrations</span>
-0070 [~, substrateMatchInd] = ismember(substrateRxns,excRxnNames);
-0071 concentrations = zeros(length(excRxnNames),1);
-0072 concentrations(substrateMatchInd) = initConcentrations;
-0073 
-0074 <span class="comment">% Deal with reactions for which there are no initial concentrations</span>
-0075 originalBound = -model.lb(excInd);
-0076 noInitConcentration = (concentrations == 0 &amp; originalBound &gt; 0);
-0077 concentrations(noInitConcentration) = 1000;
-0078 
-0079 biomass = initBiomass;
-0080 
-0081 <span class="comment">% Initialize bounds</span>
-0082 uptakeBound =  concentrations/(biomass*timeStep);
-0083 
-0084 <span class="comment">% Make sure bounds are not higher than what are specified in the model</span>
-0085 aboveOriginal = (uptakeBound &gt; originalBound) &amp; (originalBound &gt; 0);
-0086 uptakeBound(aboveOriginal) = originalBound(aboveOriginal);
-0087 model.lb(excInd) = -uptakeBound;
-0088 
-0089 concentrationMatrix = concentrations;
-0090 biomassVec = biomass;
-0091 timeVec(1) = 0;
-0092 [~,hsSol]=solveLP(model,1);
-0093 PB = progressReport(nSteps,<span class="string">'Running dynamic FBA analysis'</span>);
-0094 <span class="keyword">for</span> stepNo = 1:nSteps
-0095     <span class="comment">% Run FBA</span>
-0096     [sol,hsSol] = solveLP(model,1,[],hsSol);
-0097     mu = sol.f;
-0098     <span class="keyword">if</span> (sol.stat ~= 1 || mu == 0)
-0099         fprintf(<span class="string">'\nNo feasible solution - nutrients exhausted. Biomass:\t %f\n'</span>, biomass);
-0100         <span class="keyword">break</span>;
-0101     <span class="keyword">end</span>
-0102     uptakeFlux = sol.x(excInd);
-0103     biomass = biomass*exp(mu*timeStep);
-0104     biomassVec(end+1) = biomass;
-0105 
-0106     <span class="comment">% Update concentrations</span>
-0107     concentrations = concentrations - uptakeFlux/mu*biomass*(1-exp(mu*timeStep));
-0108     concentrations(concentrations &lt;= 0) = 0;
-0109     concentrationMatrix(:,end+1) = concentrations;
-0110 
-0111     <span class="comment">% Update bounds for uptake reactions</span>
-0112     uptakeBound =  concentrations/(biomass*timeStep);
-0113     <span class="comment">% This is to avoid any numerical issues</span>
-0114     uptakeBound(uptakeBound &gt; 1000) = 1000;
-0115     <span class="comment">% Figure out if the computed bounds were above the original bounds</span>
-0116     aboveOriginal = (uptakeBound &gt; originalBound) &amp; (originalBound &gt; 0);
-0117     <span class="comment">% Revert to original bounds if the rate was too high</span>
-0118     uptakeBound(aboveOriginal) = originalBound(aboveOriginal);
-0119     uptakeBound(abs(uptakeBound) &lt; 1e-9) = 0;
-0120 
-0121     model.lb(excInd) = -uptakeBound;
-0122     timeVec(stepNo+1) = stepNo*timeStep;
+0017 <span class="comment">%     time step size in hours. On the core model of E. coli, 2 % of the doubling</span>
+0018 <span class="comment">%     time gave an error below 1 % of the doubling time.</span>
+0019 <span class="comment">% nSteps : double</span>
+0020 <span class="comment">%     maximum number of time steps.</span>
+0021 <span class="comment">% plotRxns : cell</span>
+0022 <span class="comment">%     cell array with exchange reaction identifiers for substrates whose</span>
+0023 <span class="comment">%     concentration should be plotted.</span>
+0024 <span class="comment">% exclUptakeRxns : cell</span>
+0025 <span class="comment">%     cell array with exchange reaction identifiers for substrates whose</span>
+0026 <span class="comment">%     concentration does not change (for example co2, o2, h2o, h).</span>
+0027 <span class="comment">%</span>
+0028 <span class="comment">% Returns</span>
+0029 <span class="comment">% -------</span>
+0030 <span class="comment">% concentrationMatrix : double</span>
+0031 <span class="comment">%     matrix with extracellular metabolite concentrations.</span>
+0032 <span class="comment">% excRxnNames : cell</span>
+0033 <span class="comment">%     cell array with exchange reaction identifiers that match the</span>
+0034 <span class="comment">%     metabolites included in the concentrationMatrix.</span>
+0035 <span class="comment">% timeVec : double</span>
+0036 <span class="comment">%     vector of time points.</span>
+0037 <span class="comment">% biomassVec : double</span>
+0038 <span class="comment">%     vector with biomass concentrations.</span>
+0039 <span class="comment">%</span>
+0040 <span class="comment">% Examples</span>
+0041 <span class="comment">% --------</span>
+0042 <span class="comment">%     [concentrationMatrix, excRxnNames, timeVec, biomassVec] = ...</span>
+0043 <span class="comment">%         runDynamicFBA(model, substrateRxns, initConcentrations, ...</span>
+0044 <span class="comment">%         initBiomass, timeStep, nSteps, plotRxns, exclUptakeRxns);</span>
+0045 <span class="comment">%</span>
+0046 <span class="comment">% Notes</span>
+0047 <span class="comment">% -----</span>
+0048 <span class="comment">% If no initial concentration is given for a substrate that has an open</span>
+0049 <span class="comment">% uptake in the model (that is, model.lb &lt; 0), the initial concentration is set</span>
+0050 <span class="comment">% to 1000. If the uptake bound calculated from the concentration exceeds</span>
+0051 <span class="comment">% the maximum uptake rate specified in the model for that nutrient, and the</span>
+0052 <span class="comment">% maximum uptake rate specified is &gt; 0, the maximum uptake rate specified</span>
+0053 <span class="comment">% in the model is used as the uptake bound.</span>
+0054 <span class="comment">%</span>
+0055 <span class="comment">% Modified from COBRA Toolbox dynamicFBA.m.</span>
+0056 
+0057 <span class="comment">% Find exchange rxns</span>
+0058 excRxnNames = getExchangeRxns(model);
+0059 excRxnNames(ismember(excRxnNames,exclUptakeRxns))=[];
+0060 excInd = getIndexes(model,excRxnNames,<span class="string">'rxns'</span>);
+0061 <span class="comment">% Figure out if substrate reactions are correct</span>
+0062 missingInd = find(~ismember(substrateRxns,excRxnNames));
+0063 <span class="keyword">if</span> (~isempty(missingInd))
+0064     <span class="keyword">for</span> i = 1:length(missingInd)
+0065         fprintf(<span class="string">'%s\n'</span>,substrateRxns{missingInd(i)});
+0066     <span class="keyword">end</span>
+0067     error(<span class="string">'Invalid substrate uptake reaction!'</span>);
+0068 <span class="keyword">end</span>
+0069 
+0070 <span class="comment">% Initialize concentrations</span>
+0071 [~, substrateMatchInd] = ismember(substrateRxns,excRxnNames);
+0072 concentrations = zeros(length(excRxnNames),1);
+0073 concentrations(substrateMatchInd) = initConcentrations;
+0074 
+0075 <span class="comment">% Deal with reactions for which there are no initial concentrations</span>
+0076 originalBound = -model.lb(excInd);
+0077 noInitConcentration = (concentrations == 0 &amp; originalBound &gt; 0);
+0078 concentrations(noInitConcentration) = 1000;
+0079 
+0080 biomass = initBiomass;
+0081 
+0082 <span class="comment">% Initialize bounds</span>
+0083 uptakeBound =  concentrations/(biomass*timeStep);
+0084 
+0085 <span class="comment">% Make sure bounds are not higher than what are specified in the model</span>
+0086 aboveOriginal = (uptakeBound &gt; originalBound) &amp; (originalBound &gt; 0);
+0087 uptakeBound(aboveOriginal) = originalBound(aboveOriginal);
+0088 model.lb(excInd) = -uptakeBound;
+0089 
+0090 concentrationMatrix = concentrations;
+0091 biomassVec = biomass;
+0092 timeVec(1) = 0;
+0093 [~,hsSol]=solveLP(model,1);
+0094 PB = progressReport(nSteps,<span class="string">'Running dynamic FBA analysis'</span>);
+0095 <span class="keyword">for</span> stepNo = 1:nSteps
+0096     <span class="comment">% Run FBA</span>
+0097     [sol,hsSol] = solveLP(model,1,[],hsSol);
+0098     mu = sol.f;
+0099     <span class="keyword">if</span> (sol.stat ~= 1 || mu == 0)
+0100         fprintf(<span class="string">'\nNo feasible solution - nutrients exhausted. Biomass:\t %f\n'</span>, biomass);
+0101         <span class="keyword">break</span>;
+0102     <span class="keyword">end</span>
+0103     uptakeFlux = sol.x(excInd);
+0104 
+0105     <span class="comment">% Update concentrations. The biomass grows exponentially from its value at</span>
+0106     <span class="comment">% the start of the step, so its integral over the step is newBiomass/mu</span>
+0107     newBiomass = biomass*(exp(mu*timeStep)-1);
+0108     concentrations = concentrations + uptakeFlux/mu*newBiomass;
+0109     biomass = biomass+newBiomass;
+0110     biomassVec(end+1) = biomass;
+0111     concentrations(concentrations &lt;= 0) = 0;
+0112     concentrationMatrix(:,end+1) = concentrations;
+0113 
+0114     <span class="comment">% Update bounds for uptake reactions</span>
+0115     uptakeBound =  concentrations/(biomass*timeStep);
+0116     <span class="comment">% This is to avoid any numerical issues</span>
+0117     uptakeBound(uptakeBound &gt; 1000) = 1000;
+0118     <span class="comment">% Figure out if the computed bounds were above the original bounds</span>
+0119     aboveOriginal = (uptakeBound &gt; originalBound) &amp; (originalBound &gt; 0);
+0120     <span class="comment">% Revert to original bounds if the rate was too high</span>
+0121     uptakeBound(aboveOriginal) = originalBound(aboveOriginal);
+0122     uptakeBound(abs(uptakeBound) &lt; 1e-9) = 0;
 0123 
-0124     count(PB);
-0125 <span class="keyword">end</span>
+0124     model.lb(excInd) = -uptakeBound;
+0125     timeVec(stepNo+1) = stepNo*timeStep;
 0126 
-0127 selNonZero = any(concentrationMatrix&gt;0,2);
-0128 concentrationMatrix = concentrationMatrix(selNonZero,:);
-0129 excRxnNames = excRxnNames(selNonZero);
-0130 selPlot = ismember(excRxnNames,plotRxns);
-0131 
-0132 <span class="comment">% Plot concentrations as a function of time</span>
-0133 clf
-0134 subplot(1,2,1);
-0135 plot(timeVec,biomassVec);
-0136 axis tight
-0137 title(<span class="string">'Biomass'</span>);
-0138 xlabel(<span class="string">'Time (h)'</span>);
-0139 ylabel(<span class="string">'Concentration (g/L)'</span>);
-0140 subplot(1,2,2);
-0141 plot(timeVec,concentrationMatrix(selPlot,:));
-0142 axis tight
-0143 title(<span class="string">'Substrates and/or products'</span>);
-0144 xlabel(<span class="string">'Time (h)'</span>);
-0145 ylabel(<span class="string">'Concentration (mmol/L)'</span>);
-0146 legend(strrep(excRxnNames(selPlot),<span class="string">'EX_'</span>,<span class="string">''</span>));
-0147 <span class="keyword">end</span></pre></div>
+0127     count(PB);
+0128 <span class="keyword">end</span>
+0129 
+0130 selNonZero = any(concentrationMatrix&gt;0,2);
+0131 concentrationMatrix = concentrationMatrix(selNonZero,:);
+0132 excRxnNames = excRxnNames(selNonZero);
+0133 selPlot = ismember(excRxnNames,plotRxns);
+0134 
+0135 <span class="comment">% Plot concentrations as a function of time</span>
+0136 clf
+0137 subplot(1,2,1);
+0138 plot(timeVec,biomassVec);
+0139 axis tight
+0140 title(<span class="string">'Biomass'</span>);
+0141 xlabel(<span class="string">'Time (h)'</span>);
+0142 ylabel(<span class="string">'Concentration (g/L)'</span>);
+0143 <span class="keyword">if</span> any(selPlot)
+0144     subplot(1,2,2);
+0145     plot(timeVec,concentrationMatrix(selPlot,:));
+0146     axis tight
+0147     title(<span class="string">'Substrates and/or products'</span>);
+0148     xlabel(<span class="string">'Time (h)'</span>);
+0149     ylabel(<span class="string">'Concentration (mmol/L)'</span>);
+0150     legend(strrep(excRxnNames(selPlot),<span class="string">'EX_'</span>,<span class="string">''</span>));
+0151 <span class="keyword">end</span>
+0152 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

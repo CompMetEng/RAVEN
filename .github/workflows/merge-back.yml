@@ -1,0 +1,61 @@
+name: Merge main into develop
+
+# Last step of a release: runs when the release is published, or by hand. Creates a branch from
+# develop with the merge of main, without version.txt and with the changelog entries that are not in
+# the release under Unreleased. The run summary has a link that opens the pull request to develop.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # push the branch
+
+jobs:
+  merge-back:
+    name: Create the merge branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Merge main
+        run: |
+          set -euo pipefail
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo "develop already holds main." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          version=$(git show origin/main:version.txt)
+          branch="chore/merge-$version-into-develop"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "$branch"
+          git merge --no-ff --no-commit origin/main || true
+          git rm -q -f --ignore-unmatch version.txt
+          git show HEAD:CHANGELOG.md > CHANGELOG.md
+          git show origin/main:CHANGELOG.md > "$RUNNER_TEMP/released.md"
+          python3 .github/scripts/changelog.py merge-back "$RUNNER_TEMP/released.md"
+          git add CHANGELOG.md
+          # docs/html/ is generated: on a conflict develop keeps its own pages
+          if [ -n "$(git ls-files -u -- docs/html)" ]; then
+            git rm -r -q -f docs/html
+            git checkout HEAD -- docs/html
+          fi
+          if [ -n "$(git ls-files -u)" ]; then
+            git status --short
+            echo "::error::main conflicts with develop in the files above. Merge main into a branch of develop by hand, without version.txt."
+            exit 1
+          fi
+          git commit -q -m "chore: merge $version into develop"
+          git push --force origin "$branch"
+          cat >> "$GITHUB_STEP_SUMMARY" <<END
+          ### $branch is ready
+
+          1. [Open the pull request to develop](https://github.com/$GITHUB_REPOSITORY/compare/develop...$branch?quick_pull=1&title=chore:%20merge%20$version%20into%20develop).
+          2. Merge it with **Create a merge commit**. A squash merge makes the next release conflict with main.
+          END

@@ -1,0 +1,149 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of appendEntries</title>
+  <meta name="keywords" content="appendEntries">
+  <meta name="description" content="appendEntries  Append entries with given values to all fields of one entity type.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../../index.html">Home</a> &gt;  <a href="../index.html">manipulation</a> &gt; <a href="index.html">private</a> &gt; appendEntries.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../../index.html"><img alt="<" border="0" src="../../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for manipulation/private&nbsp;<img alt=">" border="0" src="../../right.png"></a></td></tr></table>-->
+
+<h1>appendEntries
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>appendEntries  Append entries with given values to all fields of one entity type.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>function model=appendEntries(model,type,entries) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> appendEntries  Append entries with given values to all fields of one entity type.
+
+ type is &quot;rxn&quot;, &quot;met&quot;, &quot;gene&quot; or &quot;comp&quot;. entries is a struct with a cell array of the ids
+ of the new entries (rxns, mets, genes or comps) and any other field of ravenModelFields of that
+ type. A field that entries lacks gets its default value for the new entries, and a field
+ that the model lacks is created with the default value for the existing ones. S,
+ rxnGeneMat and b get empty rows or columns.</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<ul style="list-style-image:url(../../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function values=defaultValues(default,n)</a></li><li><a href="#_sub2" class="code">function [old,new]=matchNesting(old,new)</a></li><li><a href="#_sub3" class="code">function values=nest(values)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function model=appendEntries(model,type,entries)</a>
+0002 <span class="comment">% appendEntries  Append entries with given values to all fields of one entity type.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% type is &quot;rxn&quot;, &quot;met&quot;, &quot;gene&quot; or &quot;comp&quot;. entries is a struct with a cell array of the ids</span>
+0005 <span class="comment">% of the new entries (rxns, mets, genes or comps) and any other field of ravenModelFields of that</span>
+0006 <span class="comment">% type. A field that entries lacks gets its default value for the new entries, and a field</span>
+0007 <span class="comment">% that the model lacks is created with the default value for the existing ones. S,</span>
+0008 <span class="comment">% rxnGeneMat and b get empty rows or columns.</span>
+0009 idField=[type <span class="string">'s'</span>];
+0010 nOld=numel(model.(idField));
+0011 nNew=numel(entries.(idField));
+0012 <span class="keyword">if</span> nNew==0
+0013     <span class="keyword">return</span>
+0014 <span class="keyword">end</span>
+0015 model=extendModelFields(model,type,zeros(nNew,1));
+0016 new=nOld+1:nOld+nNew;
+0017 
+0018 reg=ravenModelFields();
+0019 reg=reg(strcmp({reg.type},type));
+0020 <span class="keyword">for</span> i=1:numel(reg)
+0021     name=reg(i).name;
+0022     default=reg(i).default;
+0023     <span class="comment">%These index into comps, so an entry without a value goes to the first compartment</span>
+0024     <span class="keyword">if</span> any(strcmp(name,{<span class="string">'rxnComps'</span>,<span class="string">'geneComps'</span>}))
+0025         default=1;
+0026     <span class="keyword">end</span>
+0027     <span class="keyword">if</span> isfield(entries,name)
+0028         values=entries.(name);
+0029     <span class="keyword">elseif</span> isfield(model,name)
+0030         values=<a href="#_sub1" class="code" title="subfunction values=defaultValues(default,n)">defaultValues</a>(default,nNew);
+0031     <span class="keyword">else</span>
+0032         <span class="keyword">continue</span>
+0033     <span class="keyword">end</span>
+0034 
+0035     <span class="keyword">if</span> ischar(values)
+0036         values={values};
+0037     <span class="keyword">elseif</span> isstring(values)
+0038         values=cellstr(values);
+0039     <span class="keyword">elseif</span> isstruct(values)
+0040         values=num2cell(values);
+0041     <span class="keyword">elseif</span> iscell(values)
+0042         isText=cellfun(@isstring,values);
+0043         values(isText)=cellfun(@char,values(isText),<span class="string">'UniformOutput'</span>,false);
+0044     <span class="keyword">end</span>
+0045     values=values(:);
+0046     <span class="keyword">if</span> numel(values)~=nNew
+0047         error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'%s must have the same number of elements as %s.'</span>,name,idField);
+0048     <span class="keyword">end</span>
+0049     <span class="keyword">if</span> ischar(default) &amp;&amp; iscell(values)
+0050         values(cellfun(@(x) isempty(x) &amp;&amp; ~iscell(x),values))={<span class="string">''</span>};
+0051     <span class="keyword">end</span>
+0052 
+0053     <span class="keyword">if</span> ~isfield(model,name)
+0054         model.(name)=<a href="#_sub1" class="code" title="subfunction values=defaultValues(default,n)">defaultValues</a>(default,nOld+nNew);
+0055         <span class="keyword">if</span> isequal(default,1) &amp;&amp; nOld&gt;0
+0056             warning(<span class="string">'RAVEN:warning'</span>,<span class="string">'The model has no %s field. All existing %s are assigned to the first compartment.'</span>,name,idField);
+0057         <span class="keyword">end</span>
+0058     <span class="keyword">end</span>
+0059     <span class="keyword">if</span> strcmp(name,<span class="string">'subSystems'</span>)
+0060         [model.subSystems,values]=<a href="#_sub2" class="code" title="subfunction [old,new]=matchNesting(old,new)">matchNesting</a>(model.subSystems,values);
+0061     <span class="keyword">end</span>
+0062     model.(name)(new)=values;
+0063 <span class="keyword">end</span>
+0064 <span class="keyword">end</span>
+0065 
+0066 <a name="_sub1" href="#_subfunctions" class="code">function values=defaultValues(default,n)</a>
+0067 <span class="keyword">if</span> ischar(default)
+0068     values=repmat({default},n,1);
+0069 <span class="keyword">elseif</span> iscell(default)
+0070     values=cell(n,1);
+0071 <span class="keyword">else</span>
+0072     values=repmat(default,n,1);
+0073 <span class="keyword">end</span>
+0074 <span class="keyword">end</span>
+0075 
+0076 <a name="_sub2" href="#_subfunctions" class="code">function [old,new]=matchNesting(old,new)</a>
+0077 <span class="comment">%subSystems holds either text or cells with text, for all reactions of a model</span>
+0078 <span class="keyword">if</span> any(cellfun(@iscell,new)) &amp;&amp; ~any(cellfun(@iscell,old))
+0079     new=<a href="#_sub3" class="code" title="subfunction values=nest(values)">nest</a>(new);
+0080     <span class="keyword">if</span> all(cellfun(@isscalar,new))
+0081         new=vertcat(new{:});
+0082     <span class="keyword">else</span>
+0083         old=<a href="#_sub3" class="code" title="subfunction values=nest(values)">nest</a>(old);
+0084     <span class="keyword">end</span>
+0085 <span class="keyword">elseif</span> any(cellfun(@iscell,old))
+0086     old=<a href="#_sub3" class="code" title="subfunction values=nest(values)">nest</a>(old);
+0087     new=<a href="#_sub3" class="code" title="subfunction values=nest(values)">nest</a>(new);
+0088 <span class="keyword">end</span>
+0089 <span class="keyword">end</span>
+0090 
+0091 <a name="_sub3" href="#_subfunctions" class="code">function values=nest(values)</a>
+0092 isFlat=~cellfun(@iscell,values);
+0093 values(isFlat)=cellfun(@(x) {x},values(isFlat),<span class="string">'UniformOutput'</span>,false);
+0094 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

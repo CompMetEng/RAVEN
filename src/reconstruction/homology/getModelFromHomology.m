@@ -22,14 +22,16 @@ function [draftModel, hitGenes]=getModelFromHomology(models,blastStructure,...
 % --------------------
 % preferredOrder : cell
 %     the order in which reactions are added from the models, as a cell array
-%     of model IDs. If not supplied, reactions are included from all models,
-%     otherwise one gene results in reactions from one model only
-%     (default {}). A gene of a later model that maps to a new gene which an
+%     of model IDs. One gene results in reactions from one model only (default
+%     {}, the order of "models", so the closest organism should come first).
+%     'all' includes the reactions of all models, with a copy of a reaction
+%     from each model that has it (the default in earlier versions). A gene of a later model that maps to a new gene which an
 %     earlier model already maps loses its mappings and counts as a subunit
 %     without an ortholog, so complexPolicy decides what happens to it. For
 %     the rule (a and b) or x with a taken by an earlier model, "flag" gives
 %     (OLD_MODELID_a and nb) or nx, "keep" gives nb or nx and "drop" gives nx.
 %     A reaction that has genes, none of which keeps a mapping, is not included.
+%     The list must contain the id of every model.
 % strictness : double
 %     integer that specifies which reactions are included (default 1):
 %
@@ -47,19 +49,21 @@ function [draftModel, hitGenes]=getModelFromHomology(models,blastStructure,...
 %     give less reliable results. Changes the result only if strictness=3
 %     (default false).
 % maxE : double
-%     only look at genes with E-values < this value (default 10^-30). In a
-%     benchmark against KEGG and OMA orthology, with the minIde filter in
-%     place, values between 10^-4 and 10^-50 gave the same result.
+%     only look at genes with E-values < this value (default 10^-30). With
+%     the defaults of minLen and minIde, it removes 1 to 2 % of the gene
+%     pairs, mainly short proteins.
 % minLen : double
 %     only look at genes with alignment length >= this value (default 100).
-%     Measured against KEGG and OMA orthology across four organisms: any
-%     value at or below 150 performs the same, while higher values discard
-%     real orthologs without reducing the number of wrong ones.
+%     Values of 50 and 100 gave the same score in the calibration, and 200
+%     a lower one.
 % minIde : double
 %     only look at genes with identity >= this value (default 40 (%)).
-%     This filter determines the result. In the calibration, with a wrongly
-%     transferred reaction counted as worse than a missing one, 40 lies in the
-%     35 to 45 range that the KEGG and OMA references favour.
+%     This filter has the largest effect on the draft. The defaults suit a
+%     template that is a close relative. For a distant bacterial template,
+%     strictness 3, minIde 25, minLen 50 and maxE 1e-10 found more
+%     reactions; for distant eukaryotes, no setting was clearly better than
+%     the defaults. See the study "Homology cut-off calibration" on
+%     https://raven-docs.readthedocs.io.
 % mapNewGenesToOld : logical
 %     determines how to match genes when strictness is 2: true maps the new
 %     genes to the old, false maps the old genes to the new (default true).
@@ -118,7 +122,8 @@ function [draftModel, hitGenes]=getModelFromHomology(models,blastStructure,...
 % orthologous genes, plus the gene-free ones with keepGeneFree. With
 % complexPolicy "flag", the old (original) genes involved in "and" relations
 % in grRules without any orthologs are included in the draft model as
-% OLD_MODELID_geneName. A gene that several template genes map to appears
+% OLD_MODELID_geneName, where whitespace, parentheses, "|" and "&" in MODELID
+% are replaced by "_". A gene that several template genes map to appears
 % once in a grRule. The draft does not keep the version, date or
 % descriptive annotation of the templates.
 %
@@ -151,7 +156,9 @@ end
 keepGeneFree=p.keepGeneFree;
 preserveNotes=p.preserveNotes;
 preferredOrder=p.preferredOrder;
-if isempty(preferredOrder)
+%'all' combines the reactions of all models without an order
+combineAll=(ischar(preferredOrder) || (isstring(preferredOrder) && isscalar(preferredOrder))) && strcmpi(preferredOrder,'all');
+if combineAll || isempty(preferredOrder)
     preferredOrder=[];
 else
     preferredOrder=convertCharArray(preferredOrder);
@@ -200,6 +207,38 @@ for i=1:numel(models)
     end
 end
 
+%The ids in blastStructure are the id of the new organism or of a template,
+%and can differ from them in case
+knownIds=[{getModelFor};modelNames];
+for i=1:numel(blastStructure)
+    for f={'fromId','toId'}
+        id=blastStructure(i).(f{1});
+        match=find(strcmp(id,knownIds),1);
+        if isempty(match)
+            match=find(strcmpi(id,knownIds),1);
+        end
+        if isempty(match)
+            error('RAVEN:badInput',['While the blastStructure contains sequences from '...
+                'organismID "%s" (as\nprovided in getBlast), none of '...
+                'template models have this id (as model.id)'],string(id));
+        end
+        blastStructure(i).(f{1})=knownIds{match};
+    end
+end
+
+%A reaction can only be ordered if its model is in preferredOrder
+if isempty(preferredOrder) && ~combineAll
+    preferredOrder=modelNames;
+end
+if ~isempty(preferredOrder)
+    notOrdered=setdiff(modelNames,preferredOrder,'stable');
+    if ~isempty(notOrdered)
+        error('RAVEN:badInput','preferredOrder does not contain the template model(s): %s',...
+            strjoin(notOrdered,', '));
+    end
+    preferredOrder=preferredOrder(ismember(preferredOrder,modelNames));
+end
+
 %Check that genes do not begin with ( or end with ), as this makes problematic grRules
 for i=1:numel(blastStructure)
     problemGenes = startsWith(blastStructure(i).fromGenes,'(') | endsWith(blastStructure(i).fromGenes,')');
@@ -216,13 +255,7 @@ end
 %provided template models
 for i=1:numel(blastStructure)
     if ~strcmp(blastStructure(i).fromId,getModelFor)
-        j=strcmpi(blastStructure(i).fromId,modelNames);
-        if j==0
-            error(['While the blastStructure contains sequences from '...
-                'organismID "%s" (as\nprovided in getBlast), none of '...
-                'template models have this id (as model.id)'],...
-                string(blastStructure(i).fromId));
-        end
+        j=find(strcmp(blastStructure(i).fromId,modelNames),1);
         k=sum(ismember(blastStructure(i).fromGenes,models{j}.genes));
         if k<(numel(models{j}.genes)*0.05)
             error(['Less than 5%% of the genes in the template model '...
@@ -290,16 +323,14 @@ end
 
 %Remove all genes from the blast structure that have no genes in the models
 if onlyGenesInModels==true
-    modelGenes={};
-    for i=1:numel(models)
-        modelGenes=[modelGenes;models{i}.genes];
-    end
     for i=1:numel(blastStructure)
-        %Check to see if it should match the toId or fromId
-        if strcmpi(blastStructure(i).fromId,getModelFor)
-            I=ismember(blastStructure(i).toGenes,modelGenes);
+        %A template gene has to be in the model of that template
+        if strcmp(blastStructure(i).fromId,getModelFor)
+            template=find(strcmp(blastStructure(i).toId,modelNames),1);
+            I=ismember(blastStructure(i).toGenes,models{template}.genes);
         else
-            I=ismember(blastStructure(i).fromGenes,modelGenes);
+            template=find(strcmp(blastStructure(i).fromId,modelNames),1);
+            I=ismember(blastStructure(i).fromGenes,models{template}.genes);
         end
         blastStructure(i).fromGenes(~I)=[];
         blastStructure(i).toGenes(~I)=[];
@@ -509,13 +540,13 @@ if ~isempty(preferredOrder) && numel(models)>1
         genesToDelete=unique(genesToDelete); %Maybe not needed, but for clarity if nothing else
         
         %The genes that were already found lose their mappings and are
-        %treated as genes without an ortholog. Add the other ones to
-        %allUsedGenes
-        allUsedGenes(usedGenes)=true;
-        
-        %Remove the deleted genes from finalMappings and allGenes.
+        %treated as genes without an ortholog
         finalMappings{i}(:,genesToDelete)=[];
         allGenes{i+1}(genesToDelete)=[];
+        
+        %Only a new gene that still has a mapping is taken by this model
+        [usedGenes, ~]=find(finalMappings{i});
+        allUsedGenes(usedGenes)=true;
         
         %Remove the reactions that have no gene with a mapping left
         if ~isempty(genesToDelete)
@@ -545,6 +576,13 @@ for i=1:numel(models)
     %replaceable ones
     nonRepStartIndex=numel(unique(newGenes));
     
+    %Positions of the genes of the model in the mappings and in the
+    %non-replaceable genes, and of the new genes in the new gene list
+    [~, mapIndexes]=ismember(models{useOrderIndexes(i)}.genes,allGenes{i+1});
+    [~, nonReplaceableIndexes]=ismember(models{useOrderIndexes(i)}.genes,nonReplaceableGenes);
+    [~, newGeneIndexes]=ismember(allGenes{1},fullGeneList);
+    oldPrefix=['OLD_' regexprep(models{useOrderIndexes(i)}.id,'[\s()|&]','_') '_'];
+    
     %Construct a new rxnGeneMat
     newRxnGeneMat=sparse(numel(models{useOrderIndexes(i)}.rxns),numel(fullGeneList));
     
@@ -562,16 +600,12 @@ for i=1:numel(models)
         %Update the matrix for each gene. This includes replacing one gene
         %with several new ones if there were several matches
         for k=1:numel(oldGeneIds)
-            %Match the gene to one in the gene list. This is done as a text
-            %match. Could probably be done better, but the indexing is
-            %complex
-
             geneName=models{useOrderIndexes(i)}.genes(oldGeneIds(k));
 
             %First search in the mappable genes
-            mapIndex=find(ismember(allGenes{i+1},geneName));
+            mapIndex=mapIndexes(oldGeneIds(k));
 
-            if ~isempty(mapIndex)
+            if mapIndex>0
                 % add the old genes
                 hitGenes.oldGenes = [hitGenes.oldGenes, {geneName}];
 
@@ -579,7 +613,7 @@ for i=1:numel(models)
                 a=find(finalMappings{i}(:,mapIndex));
 
                 %Find the positions of these genes in the final gene list
-                [~, b]=ismember(allGenes{1}(a),fullGeneList);
+                b=newGeneIndexes(a);
 
                 %Update the matrix
                 newRxnGeneMat(j,b)=1;
@@ -599,13 +633,12 @@ for i=1:numel(models)
             else
                 %Then search in the non-replaceable genes. There could only
                 %be one match here
-                index=find(ismember(nonReplaceableGenes,geneName));
+                index=nonReplaceableIndexes(oldGeneIds(k));
 
                 %Update the matrix
                 newRxnGeneMat(j,nonRepStartIndex+index)=1;
 
-                oldName=strcat('OLD_',models{useOrderIndexes(i)}.id,'_',geneName{1});
-                tokens=gprReplaceToken(tokens,geneName{1},{oldName});
+                tokens=gprReplaceToken(tokens,geneName{1},{[oldPrefix geneName{1}]});
             end
         end
 
@@ -615,7 +648,7 @@ for i=1:numel(models)
     %Add the new list of genes
     models{useOrderIndexes(i)}.rxnGeneMat=newRxnGeneMat;
     if ~isempty(nonReplaceableGenes)
-        models{useOrderIndexes(i)}.genes=[allGenes{1}(unique(newGenes));strcat('OLD_',models{useOrderIndexes(i)}.id,'_',nonReplaceableGenes)];
+        models{useOrderIndexes(i)}.genes=[allGenes{1}(unique(newGenes));strcat(oldPrefix,nonReplaceableGenes)];
     else
         models{useOrderIndexes(i)}.genes=allGenes{1}(unique(newGenes));
     end
@@ -647,7 +680,7 @@ for oldI=1:numel(draftModel.grRules)
         continue
     end
     tkns=gprTokenize(draftModel.grRules{oldI});
-    [node,~]=gprParseOr(tkns,1);
+    node=gprParse(tkns);
     node=gprDropOldIsozymes(node);
     draftModel.grRules{oldI}=gprRender(node,'');
 end
@@ -802,12 +835,21 @@ if isempty(tokens)
     rule='';
     return
 end
-[node,~]=gprParseOr(tokens,1);
+node=gprParse(tokens);
 node=gprPrune(node,removePrefix,dropComplex);
 if isempty(node)
     rule='';
 else
     rule=gprRender(node,'');
+end
+end
+
+
+function node=gprParse(tokens)
+[node,pos]=gprParseOr(tokens,1);
+if pos<=numel(tokens)
+    error('RAVEN:badInput','Malformed grRule, no operator before "%s": %s',...
+        tokens{pos},strjoin(tokens,' '));
 end
 end
 

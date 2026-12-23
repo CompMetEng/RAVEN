@@ -14,7 +14,8 @@ function [x,I,exitFlag]=getMinNrFluxes(model, varargin)
 % toMinimize : cell or logical or double
 %     a cell array of reaction IDs, a logical vector with the same number
 %     of elements as reactions in the model, or a vector of indexes for the
-%     reactions that should be minimised (default model.rxns).
+%     reactions that should be minimised (default model.rxns). An empty cell
+%     array or mask selects none.
 % params : struct
 %     solver parameters passed to optimizeProb. With formulation
 %     'reversible', intTol (10^-9), TimeLimit (300) and Seed (26) are set
@@ -33,7 +34,7 @@ function [x,I,exitFlag]=getMinNrFluxes(model, varargin)
 %     - 'irrev' : convert the model to irreversible format and use one
 %       binary per irreversible reaction, so a reversible reaction that is
 %       minimised needs two binaries. The magnitude of the fluxes is
-%       estimated with an LP first, which also provides a start solution.
+%       estimated with an LP first.
 %     - 'reversible' : keep the model reversible and use one binary per
 %       reaction, with a larger constraint matrix. The formulation has
 %       fewer binaries but needs a solver that handles MILPs well. No LP
@@ -90,12 +91,15 @@ scores=p.scores;
 formulation=p.formulation;
 verbose=p.verbose;
 resolveTies=p.resolveTies;
-if isempty(toMinimize)
+if isequal(toMinimize,[])
     toMinimize=model.rxns;
 elseif ~islogical(toMinimize) && ~isnumeric(toMinimize)
     toMinimize=convertCharArray(toMinimize);
 else
     toMinimize=model.rxns(toMinimize);
+end
+if isempty(toMinimize)
+    toMinimize=cell(0,1);
 end
 
 if isempty(formulation)
@@ -138,6 +142,9 @@ else
     scores=scores*-1;
 end
 
+%A reaction with a negative lower bound can run backwards, whatever model.rev says
+model.rev=double(model.rev~=0 | model.lb<0);
+
 if strcmp(formulation,'reversible')
     [x,I,exitFlag]=minNrFluxesReversible(model,toMinimize,scores,params,verbose,resolveTies);
 else
@@ -155,23 +162,15 @@ function [x,I,exitFlag]=minNrFluxesIrrev(model,toMinimize,scores,params,verbose)
 
 exitFlag=1;
 
-%Check if the model is in irreversible format
-if any(model.rev)
-    %Convert the model to irreversible format
-    irrevModel=convertToIrrev(model);
+%Reactions that can run in both directions are split. The copies are mapped by
+%index: an irreversible model can have ids that end with _REV of its own
+[irrevModel,~,~,irrev2rev]=convertToIrrev(model);
 
-    %Find the indexes for the reactions in toMinimize
-    [indexes, I]=ismember(strrep(irrevModel.rxns,'_REV',''),toMinimize);
-else
-    irrevModel=model;
-
-    %Find the indexes for the reactions in toMinimize
-    [indexes, I]=ismember(irrevModel.rxns,toMinimize);
-end
-
-indexes=find(indexes);
+%Find the indexes for the reactions in toMinimize
+[isMinimized,scoreIndex]=ismember(model.rxns,toMinimize);
+indexes=find(isMinimized(irrev2rev));
 %Adjust scores to fit with reversible
-scores=scores(I(indexes));
+scores=scores(scoreIndex(irrev2rev(indexes)));
 
 %Add binary constraints in the following manner: -  Add one unique
 %"metabolite" for each integer reaction as a substrate.
@@ -181,8 +180,7 @@ scores=scores(I(indexes));
 %   possible flux in the model (but not too large to avoid bad scaling)
 
 %Calculate a solution to the problem without any constraints. This is to
-%get an estimate about the magnitude of fluxes in the model and to get a
-%feasible start solution.
+%get an estimate about the magnitude of fluxes in the model.
 sol=solveLP(irrevModel,1);
 
 %Return an empty solution if the non-constrained problem could not be solved
@@ -202,7 +200,7 @@ intArray=intArray(indexes,:);
 prob.a=[irrevModel.S;intArray];
 a=[sparse(numel(irrevModel.mets),numel(indexes));speye(numel(indexes))*maxFlux];
 prob.a=[prob.a a];
-prob.ints.sub=numel(irrevModel.rxns)+1:numel(irrevModel.rxns)+numel(indexes);
+binaries=numel(irrevModel.rxns)+1:numel(irrevModel.rxns)+numel(indexes);
 
 prob.c=[zeros(numel(irrevModel.rxns),1);scores(:);zeros(size(prob.a,1),1)]; %Minimize the number of fluxes
 prob.A=[prob.a -speye(size(prob.a,1))];
@@ -220,19 +218,22 @@ prob.osense=1;
 prob.csense=repmat('E', 1, size(prob.a,1),1);
 prob.b=zeros(size(prob.a,1), 1);
 
-%Use the output from the linear solution as starting point. Only the values
-%for the integer variables will be used, but all are supplied.
-prob.sol.int.xx=zeros(numel(prob.c),1);
-prob.sol.int.xx(prob.ints.sub(sol.x(indexes)>10^-12))=1;
-prob.x0=[];
 prob.vartype=repmat('C', size(prob.A,2), 1);
-prob.vartype(prob.ints.sub) = 'I'; % with .lb = 0 and .ub = 1, they are binary
+prob.vartype(binaries) = 'I'; % with .lb = 0 and .ub = 1, they are binary
 % integers (glpk in octave only allows "continuous" or "", not "binary")
 prob=rmfield(prob,{'blx','bux','blc','buc'});
 
 % Optimize the problem
 res = optimizeProb(prob,params,verbose);
 [isFeasible, isOptimal]=checkSolution(res);
+
+%The fluxes of sol are a solution, so "infeasible" is an error. The presolver of
+%Gurobi makes it for some models with the tolerances of optimizeProb
+if ~isFeasible && ~res.hitTimeLimit && strcmp(getRavenSolver(),'gurobi')
+    params.Presolve=0;
+    res = optimizeProb(prob,params,verbose);
+    [isFeasible, isOptimal]=checkSolution(res);
+end
 
 if ~isFeasible
     x=[];
@@ -260,12 +261,11 @@ xx=res.full(1:numel(irrevModel.rxns));
 I=res.full(numel(xx)+1:end);
 
 %Map back to original model from irrevModel
-x=xx(1:numel(model.rxns));
-if numel(irrevModel.rxns)>numel(model.rxns)
-    x(model.rev~=0)=x(model.rev~=0)-xx(numel(model.rxns)+1:end);
-end
+nRxns=numel(model.rxns);
+x=xx(1:nRxns);
+x(irrev2rev(nRxns+1:end))=x(irrev2rev(nRxns+1:end))-xx(nRxns+1:end);
 
-I=ismember(toMinimize,strrep(irrevModel.rxns(indexes(I>10^-12)),'_REV',''));
+I=ismember(toMinimize,model.rxns(irrev2rev(indexes(I>10^-12))));
 end
 
 function [x,I,exitFlag]=minNrFluxesReversible(model,toMinimize,scores,params,verbose,resolveTies)
@@ -399,7 +399,6 @@ prob.ub = [model.ub;inf(numel(revIndexes)*2,1);ones(numel(indexes),1);bub;inf(nu
 prob.b=zeros(size(prob.a,1), 1);
 
 intsIndexes = find(prob.c ~= 0);
-prob.x0=[];
 prob.vartype=repmat('C', 1, size(prob.A,2));
 prob.vartype(intsIndexes) = 'B';
 prob.csense = repmat('E', 1, size(prob.A,1));

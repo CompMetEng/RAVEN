@@ -5,7 +5,8 @@ function [model, addedRxns]=addExchangeRxns(model,reactionType,varargin)
 % without the equation parsing of addRxns, which makes it faster for adding exchange
 % reactions. New reactions are
 % named "metName exchange (TYPE)" and have the ids "EXC_TYPE_METID", where TYPE is IN,
-% OUT or BOTH according to reactionType.
+% OUT or BOTH according to reactionType. An id that is already in the model gets a
+% numbered suffix.
 %
 % Parameters
 % ----------
@@ -24,7 +25,7 @@ function [model, addedRxns]=addExchangeRxns(model,reactionType,varargin)
 % mets : cell or logical or double
 %     a cell array of metabolite ids, a logical vector with one element per metabolite of
 %     the model, or a vector of metabolite indexes to add reactions for
-%     (default model.mets).
+%     (default model.mets). An empty cell array or mask selects none.
 %
 % Returns
 % -------
@@ -39,85 +40,47 @@ function [model, addedRxns]=addExchangeRxns(model,reactionType,varargin)
 
 p=parseRAVENargs(varargin, {'mets',[]});
 mets=p.mets;
-if isempty(mets)
+if isequal(mets,[])
     mets=model.mets;
 elseif ~islogical(mets) && ~isnumeric(mets)
     mets=convertCharArray(mets);
 end
 J=getIndexes(model,mets,'mets',false);
-mets=model.mets(J);
+nRxns=numel(J);
+nOldRxns=numel(model.rxns);
 
 reactionType=char(upper(reactionType));
+if ~any(strcmp(reactionType,{'IN','OUT','BOTH'}))
+    error('RAVEN:badInput','reactionType must be "in", "out" or "both".');
+end
+if nRxns==0
+    addedRxns=cell(0,1);
+    return
+end
+isBoth=strcmp(reactionType,'BOTH');
 
+rxnsToAdd.rxns=matlab.lang.makeUniqueStrings(strcat('EXC_',reactionType,'_',model.mets(J)),model.rxns);
+rxnsToAdd.rxnNames=strcat(model.metNames(J),' exchange (',reactionType,')');
+rxnsToAdd.lb=zeros(nRxns,1);
+if isBoth
+    rxnsToAdd.lb(:)=-1000;
+end
+rxnsToAdd.ub=ones(nRxns,1)*1000;
+rxnsToAdd.rev=repmat(double(isBoth),nRxns,1);
+addedRxns=rxnsToAdd.rxns;
+
+model=appendEntries(model,'rxn',rxnsToAdd);
 %Production is positive for OUT and BOTH
+coefficient=-1;
 if strcmp(reactionType,'IN')
-    I=speye(numel(model.mets));
-else
-    I=speye(numel(model.mets))*-1;
+    coefficient=1;
 end
-I=I(:,J);
-
-%Add an I matrix which corresponds to production of all metabolites
-model.S=[model.S I];
-if strcmp(reactionType,'BOTH')
-    model.lb=[model.lb;ones(numel(J),1)*-1000];
-    model.rev=[model.rev;ones(numel(J),1)];
-else
-    model.lb=[model.lb;zeros(numel(J),1)];
-    model.rev=[model.rev;zeros(numel(J),1)];
-end
-model.ub=[model.ub;ones(numel(J),1)*1000];
-model.c=[model.c;zeros(numel(J),1)];
-
-filler=cell(numel(J),1);
-filler(:)={''};
-addedRxns=strcat('EXC_',reactionType,'_',mets);
-addedRxnNames=strcat(model.metNames(J),' exchange (',reactionType,')');
-model.rxns=[model.rxns;addedRxns];
-model.rxnNames=[model.rxnNames;addedRxnNames];
-
-if isfield(model,'eccodes')
-    model.eccodes=[model.eccodes;filler];
-end
-if isfield(model,'subSystems')
-    fillerSub = filler;
-    if any(cellfun(@(x) iscell(x), model.subSystems))
-        fillerSub(:)={{''}};
-    end
-    model.subSystems=[model.subSystems;fillerSub];
-end
-if isfield(model,'grRules')
-    model.grRules=[model.grRules;filler];
-end
-if isfield(model,'rxnFrom')
-    model.rxnFrom=[model.rxnFrom;filler];
-end
-if isfield(model,'rxnMiriams')
-    model.rxnMiriams=[model.rxnMiriams;filler];
-end
-if isfield(model,'rxnGeneMat')
-    model.rxnGeneMat=[model.rxnGeneMat;sparse(numel(J),numel(model.genes))];
+model.S=[model.S(:,1:nOldRxns) sparse(J,(1:nRxns)',coefficient,numel(model.mets),nRxns)];
+if isfield(model,'equations')
+    newRxns=nOldRxns+1:nOldRxns+nRxns;
+    model.equations(newRxns)=constructEquations(model,newRxns);
 end
 if isfield(model,'rxnComps')
-    model.rxnComps=[model.rxnComps;ones(numel(J),1)];
     fprintf('NOTE: The exchange reactions are assigned to the first compartment\n');
-end
-if isfield(model,'rxnNotes')
-    model.rxnNotes=[model.rxnNotes;filler];
-end
-if isfield(model,'rxnReferences')
-    model.rxnReferences=[model.rxnReferences;filler];
-end
-if isfield(model,'rxnConfidenceScores')
-    model.rxnConfidenceScores=[model.rxnConfidenceScores;NaN(numel(J),1)];
-end
-if isfield(model,'rxnDeltaG')
-    model.rxnDeltaG=[model.rxnDeltaG;NaN(numel(J),1)];
-end
-if isfield(model,'pwys')
-    model.pwys=[model.pwys;filler];
-end
-if isfield(model,'spontaneous')
-    model.spontaneous=[model.spontaneous;false(numel(J),1)];
 end
 end

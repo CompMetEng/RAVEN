@@ -11,7 +11,8 @@ function [exchModel,unusedMets] = setExchangeBounds(model,varargin)
 % mets : cell or double
 %     a cell array of metabolite names (case insensitive) or metabolite
 %     IDs, or a vector of indices in model.mets (default all exchanged
-%     metabolites).
+%     metabolites). An empty cell array selects none, so that closeOthers
+%     closes the import of all of them.
 % lb : double
 %     lower bound of exchange flux. Either a vector of bounds corresponding
 %     to each of the provided metabolites, or a single value that is applied
@@ -61,7 +62,10 @@ function [exchModel,unusedMets] = setExchangeBounds(model,varargin)
 % handle input arguments
 p=parseRAVENargs(varargin, {'mets',[]; 'lb',[]; 'ub',[]; 'closeOthers',true; 'mediaOnly',false});
 mets=p.mets;
-if ~isempty(mets) && ~islogical(mets) && ~isnumeric(mets)
+selectsNone=isempty(mets) && ~isequal(mets,[]);
+if selectsNone
+    mets=cell(0,1);
+elseif ~islogical(mets) && ~isnumeric(mets)
     mets=convertCharArray(mets);
 end
 
@@ -143,7 +147,7 @@ else
 end
 
 % prepare exchanged metabolites and bounds
-if ~isempty(mets)
+if ~isequal(mets,[])
     
     % prepare lb and ub variables
     if numel(lb) == 1
@@ -189,7 +193,7 @@ else
 end
 
 % check that at least one exchanged metabolite matches
-if isempty(exchMetInd)
+if isempty(exchMetInd) && ~selectsNone
     fprintf('None of the provided metabolites were found in any exchange reactions.\n');
     exchModel = model;
     return
@@ -214,16 +218,23 @@ if ~isempty(multiMetInd)
 end
 
 % set exchange reaction bounds
-model = setParam(model,'lb',exchRxnInd(rxnInd),lb(metInd));
-model = setParam(model,'ub',exchRxnInd(rxnInd),ub(metInd));
+% (both bounds at once: only the combination of the new values has to be valid)
+model.lb(exchRxnInd(rxnInd)) = lb(metInd);
+model.ub(exchRxnInd(rxnInd)) = ub(metInd);
+invalidBound = exchRxnInd(rxnInd(model.lb(exchRxnInd(rxnInd)) > model.ub(exchRxnInd(rxnInd))));
+if ~isempty(invalidBound)
+    error('RAVEN:badInput','%s',ravenList('Invalid set of bounds for reaction(s):',model.rxns(invalidBound)));
+end
 
 if closeOthers
     % constrain import of all other exchange reactions to zero
     constrainInd = setdiff(exchRxnInd,exchRxnInd(rxnInd));
     if strcmp(importDir,'backward')
-        model = setParam(model,'lb',constrainInd,0);
+        model.lb(constrainInd) = max(model.lb(constrainInd),0);
+        model.ub(constrainInd) = max(model.ub(constrainInd),0);
     else
-        model = setParam(model,'ub',constrainInd,0);
+        model.lb(constrainInd) = min(model.lb(constrainInd),0);
+        model.ub(constrainInd) = min(model.ub(constrainInd),0);
     end
 end
 

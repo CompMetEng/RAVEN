@@ -14,6 +14,7 @@ function model=copyToComps(model,toComps,varargin)
 % rxns : cell or logical or double
 %     a cell array of reaction ids, a logical vector with one element per reaction of
 %     the model, or a vector of reaction indexes to copy (default model.rxns).
+%     An empty cell array or mask selects none.
 % deleteOriginal : logical
 %     true to remove the original reactions, which moves the reactions (default false).
 % compNames : cell
@@ -34,11 +35,14 @@ function model=copyToComps(model,toComps,varargin)
 %
 % Notes
 % -----
-% New reactions and metabolites have the ids "id_toComps(i)".
+% New reactions and metabolites have the ids "id_toComps(i)". A reaction that only moves
+% metabolites between compartments has no net reaction within one compartment. It is not
+% copied, and a warning lists it.
 
 p=parseRAVENargs(varargin, {'rxns',[]; 'deleteOriginal',false; 'compNames',[]; 'compOutside',[]});
+toComps=convertCharArray(toComps);
 rxns=p.rxns;
-if isempty(rxns)
+if isequal(rxns,[])
     rxns=model.rxns;
 elseif ~islogical(rxns) && ~isnumeric(rxns)
     rxns=convertCharArray(rxns);
@@ -72,43 +76,53 @@ for i=1:numel(toComps)
     %Check if the compartment exists, otherwise add it
     [I,J]=ismember(toComps(i),model.comps);
     if I==false
-        model.comps=[model.comps;toComps(i)];
-        model.compNames=[model.compNames;compNames(i)];
+        newComp=struct('comps',{toComps(i)},'compNames',{compNames(i)});
         if isfield(model,'compOutside')
-            model.compOutside=[model.compOutside;compOutside(i)];
+            newComp.compOutside=compOutside(i);
         end
-        if isfield(model,'compMiriams')
-            model.compMiriams=[model.compMiriams;cell(1,1)];
-        end
+        model=appendEntries(model,'comp',newComp);
         J=numel(model.comps);
     end
     %Copy the reactions by making a model structure with only them, then
     %change the localization, and finally merge with the original model
-    modelToAdd=model;
-    modelToAdd=removeReactions(modelToAdd,setdiff(1:numel(model.rxns),rxns),true,true);
+    modelToAdd=removeReactions(model,setdiff(1:numel(model.rxns),rxns),true,true);
+    %The copies of a metabolite in several compartments are one metabolite in
+    %the new compartment
+    [~,~,sameName]=unique(modelToAdd.metNames,'stable');
+    netS=sparse(sameName,(1:numel(sameName))',1)*modelToAdd.S;
+    isTransport=any(modelToAdd.S,1) & ~any(netS,1);
+    if any(isTransport)
+        EM=['The following reactions only move metabolites between compartments and are not copied to ' toComps{i} ':'];
+        warning('RAVEN:warning','%s',ravenList(EM,modelToAdd.rxns(isTransport)));
+        modelToAdd=removeReactions(modelToAdd,find(isTransport),true,true);
+    end
+    if isempty(modelToAdd.rxns)
+        continue
+    end
     modelToAdd.rxns=strcat(modelToAdd.rxns,'_',toComps(i));
     modelToAdd.mets=strcat(modelToAdd.mets,'_',toComps(i));
-    modelToAdd.comps=modelToAdd.comps(J);
-    modelToAdd.compNames=modelToAdd.compNames(J);
-    if isfield(modelToAdd,'compOutside')
-        modelToAdd.compOutside=modelToAdd.compOutside(J);
-    end
-    if isfield(modelToAdd,'compMiriams')
-        modelToAdd.compMiriams=modelToAdd.compMiriams(J);
+    for f={'comps','compNames','compOutside','compMiriams'}
+        if isfield(modelToAdd,f{1})
+            modelToAdd.(f{1})=modelToAdd.(f{1})(J);
+        end
     end
     modelToAdd.metComps=ones(numel(modelToAdd.mets),1);
-    if isfield(modelToAdd,'metFrom')
-        modelToAdd = rmfield(modelToAdd,'metFrom');
+    if isfield(modelToAdd,'rxnComps')
+        modelToAdd.rxnComps=ones(numel(modelToAdd.rxns),1);
     end
-    if isfield(modelToAdd,'rxnFrom')
-        modelToAdd = rmfield(modelToAdd,'rxnFrom');
+    for f={'metFrom','rxnFrom','geneFrom'}
+        if isfield(modelToAdd,f{1})
+            modelToAdd=rmfield(modelToAdd,f{1});
+        end
     end
-    if isfield(modelToAdd,'geneFrom')
-        modelToAdd = rmfield(modelToAdd,'geneFrom');
-    end
-  
+
     %Merge the models
+    nOldRxns=numel(model.rxns);
     model=mergeModels({model;modelToAdd},'metNames',[],true);
+    if isfield(model,'equations') && numel(model.rxns)>nOldRxns
+        newRxns=nOldRxns+1:numel(model.rxns);
+        model.equations(newRxns)=constructEquations(model,newRxns);
+    end
 end
 
 if deleteOriginal==true

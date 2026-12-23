@@ -2,7 +2,8 @@ function files=checkFileExistence(files,varargin)
 % checkFileExistence  Check whether files exist.
 %
 % A file name without a full path refers to a file in the current folder,
-% which is prepended to the file name.
+% which is prepended to the file name. On Linux and macOS, a path that starts
+% with ~/ refers to the home folder.
 %
 % Parameters
 % ----------
@@ -47,6 +48,9 @@ end
 filesOriginal = files;
 
 %Make all full paths before check of file existence
+if ~ispc
+    files = regexprep(files,'^~(?=/|$)',getenv('HOME'));
+end
 if ispc % full path starts like "C:\" or "C:/", or is a UNC path "\\server\share"
     inCurrDir = cellfun(@isempty,regexpi(files,'^([a-z]\:[\\\/]|\\\\)'));
 else %isunix full path starts like "/"

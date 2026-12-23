@@ -78,23 +78,22 @@ model=sortIdentifiers(model);
 
 %Get versions or commits of toolboxes. GECKO is only relevant for
 %enzyme-constrained models (those with an "ec" field).
-RAVENver = getToolboxVersion('RAVEN','ravenCobraWrapper.m',mainBranchFlag);
+RAVENver = getToolboxVersion('RAVEN',findRAVENroot(),mainBranchFlag);
 if isfield(model,'ec')
-    GECKOver = getToolboxVersion('GECKO','GECKOInstaller.m',mainBranchFlag);
+    GECKOver = getToolboxVersion('GECKO',fileparts(which('GECKOInstaller.m')),mainBranchFlag);
 else
     GECKOver = [];
 end
-%Retrieve libSBML version:
-[ravenDir,prevDir]=findRAVENroot();
-try % 5.17.0 and newer
-    libSBMLver=OutputSBML_RAVEN;
+%Retrieve libSBML version. Only the XML file needs libSBML, which is
+%downloaded for it if it is not present.
+if isempty(which('raven_sbml.OutputSBML')) && ismember('xml',formats)
+    downloadRavenBinaries('libsbml','errorOnFailure',true);
+end
+if ~isempty(which('raven_sbml.OutputSBML'))
+    libSBMLver=raven_sbml.OutputSBML;
     libSBMLver=libSBMLver.libSBML_version_string;
-catch % before 5.17.0
-    fid = fopen('tempModelForLibSBMLversion.xml','w+');
-    fclose(fid);
-    evalc('[~,~,libSBMLver]=TranslateSBML_RAVEN(''tempModelForLibSBMLversion.xml'',0,0)');
-    libSBMLver=libSBMLver.libSBML_version_string;
-    delete('tempModelForLibSBMLversion.xml');
+else
+    libSBMLver='unknown';
 end
 
 % Make the folders, no warnings if they already exist
@@ -113,17 +112,21 @@ end
 
 % Write TXT format
 if ismember('txt', formats)
+    if isfield(model,'grRules')
+        grRules=model.grRules;
+    else
+        grRules=repmat({''},numel(model.rxns),1);
+    end
     fid=fopen(fullfile(filePath{1},strcat(prefix,'.txt')),'w');
     if COBRAtext==true
-        eqns=constructEquations(model,model.rxns,false,false,false);
+        eqns=constructEquations(model,model.rxns,'useComps',false,'useMetID',true);
         eqns=strrep(eqns,' => ','  -> ');
         eqns=strrep(eqns,' <=> ','  <=> ');
         eqns=regexprep(eqns,'> $','>');
-        grRules=regexprep(model.grRules,'\((?!\()','( ');
+        grRules=regexprep(grRules,'\((?!\()','( ');
         grRules=regexprep(grRules,'(?<!\))\)',' )');
     else
         eqns=constructEquations(model,model.rxns);
-        grRules=model.grRules;
     end
     fprintf(fid, 'Rxn id\tFormula\tGene-reaction association\tLB\tUB\tObjective\n');
     for i = 1:numel(model.rxns)
@@ -199,63 +202,31 @@ for digits = 1:17
 end
 end
 
-function version = getToolboxVersion(toolbox,fileID,mainBranchFlag)
+function version = getToolboxVersion(toolbox,toolboxPath,mainBranchFlag)
 % getToolboxVersion  Return the version of RAVEN or GECKO.
 %
-% Returns the version of the toolbox as stated in its version.txt, or
-% 'unknown' if that file cannot be found.
+% Returns the version of the toolbox as stated in its version.txt, 'develop' if
+% the toolbox has no such file, which only a release has, or 'unknown' if the
+% toolbox cannot be found.
 %
 % toolbox        name of the toolbox (e.g. 'RAVEN' or 'GECKO').
-% fileID         a file only found in that toolbox, used to locate its root
-%                (e.g. 'ravenCobraWrapper.m' or 'GECKOInstaller.m').
+% toolboxPath    root folder of the toolbox, empty if it cannot be found.
 % mainBranchFlag if true, error if the toolbox is not on the main branch.
-currentPath = pwd;
-version     = '';
 
-%Try to find root of toolbox:
-try
-    toolboxPath = which(fileID);                %full file path
-    slashPos    = getSlashPos(toolboxPath);
-    toolboxPath = toolboxPath(1:slashPos(end)); %folder path
-    %Go up until the root is found:
-    D = dir(toolboxPath);
-    while ~ismember({'.git'},{D.name})
-        slashPos    = getSlashPos(toolboxPath);
-        toolboxPath = toolboxPath(1:slashPos(end-1));
-        D           = dir(toolboxPath);
-    end
-    cd(toolboxPath);
-catch
+versionFile = fullfile(toolboxPath,'version.txt');
+if isempty(toolboxPath)
     disp([toolbox ' toolbox cannot be found'])
     version = 'unknown';
+elseif isfile(versionFile)
+    version = strtrim(fileread(versionFile));
+else
+    version = 'develop';
 end
-%Check if in main:
 if mainBranchFlag
-    [~,currentBranch] = system('git rev-parse --abbrev-ref HEAD');
-    currentBranch = strtrim(currentBranch);
-    if ~any([strcmp(currentBranch, "main"), strcmp(currentBranch, "master")])
-        cd(currentPath);
-        error('RAVEN:notMainBranch',['ERROR: ' toolbox ' not in main (or master) branch. Check-out this branch of ' toolbox ' before submitting model for Git.'])
+    [~,currentBranch] = system(['git -C "' toolboxPath '" rev-parse --abbrev-ref HEAD']);
+    if ~any(strcmp(strtrim(currentBranch),{'main','master'}))
+        error('RAVEN:notMainBranch','%s',['ERROR: ' toolbox ' not in main (or master) branch. Check-out this branch of ' toolbox ' before submitting model for Git.'])
     end
-end
-%Read the version from the toolbox version.txt; report 'unknown' otherwise
-if isempty(version)
-    fid = fopen([toolboxPath 'version.txt'],'r');
-    if fid ~= -1
-        version = fscanf(fid,'%s');
-        fclose(fid);
-    end
-    if isempty(version)
-        version = 'unknown';
-    end
-end
-cd(currentPath);
-end
-
-function slashPos = getSlashPos(path)
-slashPos = strfind(path,'\');       %Windows
-if isempty(slashPos)
-    slashPos = strfind(path,'/');   %MAC/Linux
 end
 end
 
