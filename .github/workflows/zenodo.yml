@@ -1,20 +1,30 @@
 name: Upload to Zenodo
 
-# Makes a new version of the RAVEN record on Zenodo (https://doi.org/10.5281/zenodo.3689518) with the
-# full packages of the newest releases of both toolboxes, RAVEN-<version>-full.zip and
-# raven-toolbox-<version>-full.zip. It stops with an error when one of them is missing, and uploads
-# nothing while their major versions differ. Runs when a release of RAVEN is published, except for a
-# pre-release; from the release workflow of raven-toolbox; or by hand. A run by hand leaves a draft on
-# Zenodo unless "publish" is ticked. The GitHub integration of Zenodo must be off for both
-# repositories, because it archives the source code of each release in its own record.
+# Uploads the full package of a release, <toolbox>-<version>-full.zip, as a new version of the record of
+# the toolbox on Zenodo. Runs when a release of RAVEN is published, except for a pre-release; from the
+# release workflow of another toolbox; or by hand. A run by hand leaves a draft on Zenodo unless
+# "publish" is ticked, and so does a run without a record, which makes a new record. The GitHub
+# integration of Zenodo must be off for the repository, because it archives the source code as well.
 #
-# The secret ZENODO_TOKEN is a token of the owner of the record, with the scopes deposit:write and
+# The secret ZENODO_TOKEN is a token of the owner of the records, with the scopes deposit:write and
 # deposit:actions (zenodo.org, Settings, Applications).
 on:
   release:
     types: [published]
   workflow_call:
     inputs:
+      repository:
+        description: Repository of the release (owner/name)
+        type: string
+        required: true
+      tag:
+        description: Tag of the release
+        type: string
+        required: true
+      record:
+        description: Number of the record on Zenodo
+        type: string
+        required: true
       publish:
         description: Publish on Zenodo (otherwise a draft is left to check)
         type: boolean
@@ -24,6 +34,17 @@ on:
         required: true
   workflow_dispatch:
     inputs:
+      repository:
+        description: Repository of the release
+        type: choice
+        options: [CompMetEng/RAVEN, CompMetEng/raven-toolbox]
+      tag:
+        description: Tag of the release
+        type: string
+        required: true
+      record:
+        description: Number of the record on Zenodo (not needed for RAVEN; without it, a new record is made)
+        type: string
       publish:
         description: Publish on Zenodo (otherwise a draft is left to check)
         type: boolean
@@ -32,40 +53,37 @@ on:
 permissions:
   contents: read
 
-concurrency: zenodo   # one new version at a time
+concurrency: zenodo-${{ inputs.repository || github.repository }}   # one new version of a record at a time
 
 jobs:
   upload:
-    name: Upload RAVEN and raven-toolbox
+    name: Upload the full package
     if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
+      REPOSITORY: ${{ inputs.repository || github.repository }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
       PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          repository: CompMetEng/RAVEN   # also when raven-toolbox calls this workflow
+          repository: CompMetEng/RAVEN   # also when another repository calls this workflow
 
-      - name: Download the newest releases
+      - name: Download the full package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          raven=$(gh release view --repo CompMetEng/RAVEN --json tagName --jq .tagName)
-          toolbox=$(gh release view --repo CompMetEng/raven-toolbox --json tagName --jq .tagName)
-          gh release download "$raven" --repo CompMetEng/RAVEN --pattern "RAVEN-$raven-full.zip" --dir files
-          gh release download "$toolbox" --repo CompMetEng/raven-toolbox --pattern "raven-toolbox-${toolbox#v}-full.zip" --dir files
-          echo "RAVEN=$raven" >> "$GITHUB_ENV"
-          echo "TOOLBOX=${toolbox#v}" >> "$GITHUB_ENV"
+        run: gh release download "$TAG" --repo "$REPOSITORY" --pattern "${REPOSITORY#*/}-${TAG#v}-full.zip" --dir files
 
-      - name: Upload them to Zenodo
+      - name: Upload it to Zenodo
         env:
           ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
+          # 3689518 stands for all versions of RAVEN: https://doi.org/10.5281/zenodo.3689518
+          ZENODO_RECORD: ${{ inputs.record || ((inputs.repository || github.repository) == 'CompMetEng/RAVEN' && '3689518') || '' }}
         run: |
           set -euo pipefail
           if [ -z "$ZENODO_TOKEN" ]; then echo "::error::The secret ZENODO_TOKEN is not set."; exit 1; fi
           options=()
           if [ "$PUBLISH" = true ]; then options+=(--publish); fi
-          python3 .github/scripts/upload_to_zenodo.py "$RAVEN" "$TOOLBOX" files/* "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 .github/scripts/upload_to_zenodo.py "$REPOSITORY" "$TAG" files/*.zip "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
