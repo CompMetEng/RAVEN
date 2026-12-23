@@ -1,11 +1,12 @@
 name: Upload to Zenodo
 
 # Makes a new version of the RAVEN record on Zenodo (https://doi.org/10.5281/zenodo.3689518) with the
-# newest releases of both toolboxes: RAVEN-<version>-full.zip, and all files of the raven-toolbox
-# release. Nothing is uploaded while their major versions differ. Runs when a release of RAVEN is
-# published, except for a pre-release; from the release workflow of raven-toolbox; or by hand. A run
-# by hand leaves a draft on Zenodo unless "publish" is ticked. The GitHub integration of Zenodo must
-# be off for both repositories, because it archives the source code of each release in its own record.
+# full packages of the newest releases of both toolboxes, RAVEN-<version>-full.zip and
+# raven-toolbox-<version>-full.zip. It stops with an error when one of them is missing, and uploads
+# nothing while their major versions differ. Runs when a release of RAVEN is published, except for a
+# pre-release; from the release workflow of raven-toolbox; or by hand. A run by hand leaves a draft on
+# Zenodo unless "publish" is ticked. The GitHub integration of Zenodo must be off for both
+# repositories, because it archives the source code of each release in its own record.
 #
 # The secret ZENODO_TOKEN is a token of the owner of the record, with the scopes deposit:write and
 # deposit:actions (zenodo.org, Settings, Applications).
@@ -13,6 +14,11 @@ on:
   release:
     types: [published]
   workflow_call:
+    inputs:
+      publish:
+        description: Publish on Zenodo (otherwise a draft is left to check)
+        type: boolean
+        default: true
     secrets:
       ZENODO_TOKEN:
         required: true
@@ -35,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
+      PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -50,7 +56,7 @@ jobs:
           raven=$(gh release view --repo CompMetEng/RAVEN --json tagName --jq .tagName)
           toolbox=$(gh release view --repo CompMetEng/raven-toolbox --json tagName --jq .tagName)
           gh release download "$raven" --repo CompMetEng/RAVEN --pattern "RAVEN-$raven-full.zip" --dir files
-          gh release download "$toolbox" --repo CompMetEng/raven-toolbox --dir files
+          gh release download "$toolbox" --repo CompMetEng/raven-toolbox --pattern "raven-toolbox-${toolbox#v}-full.zip" --dir files
           echo "RAVEN=$raven" >> "$GITHUB_ENV"
           echo "TOOLBOX=${toolbox#v}" >> "$GITHUB_ENV"
 

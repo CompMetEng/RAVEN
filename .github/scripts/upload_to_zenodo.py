@@ -66,8 +66,9 @@ def metadata_of(previous, raven, toolbox):
             "as a MATLAB toolbox and as the Python package raven-toolbox.</p><ul>"
             f'<li>RAVEN-{raven}-full.zip: <a href="{GITHUB}/RAVEN/releases/tag/{raven}">RAVEN {raven}</a> for MATLAB, with the '
             "binaries for Linux, macOS and Windows and the KEGG data with the HMM libraries. It runs without a download.</li>"
-            f'<li>raven_toolbox-{toolbox}: <a href="{GITHUB}/raven-toolbox/releases/tag/v{toolbox}">raven-toolbox {toolbox}</a> '
-            "for Python, as source archive and wheel.</li></ul>"
+            f'<li>raven-toolbox-{toolbox}-full.zip: <a href="{GITHUB}/raven-toolbox/releases/tag/v{toolbox}">raven-toolbox {toolbox}</a> '
+            "for Python, as wheel and source archive, with the same binaries, the KEGG data and the other data files in a cache "
+            "folder. The Python dependencies are not included.</li></ul>"
             '<p>Documentation: <a href="https://raven-docs.readthedocs.io">raven-docs.readthedocs.io</a></p>'
         ),
         "related_identifiers": [
