@@ -51,10 +51,14 @@
  deleteZeroInterval : logical
      delete reactions that are constrained to zero flux (default false).
  deleteInaccessible : logical
-     delete dead end reactions (default false).
+     delete dead end reactions: reactions with a metabolite that the remaining
+     reactions only produce or only consume, in the directions that their
+     bounds allow, or that takes part in no other reaction (default false).
  deleteMinMax : logical
      delete reactions that cannot carry a flux, as determined by haveFlux
-     under the bounds of the model. The run time grows with the number of
+     after narrow bounds are widened, so that trace fluxes count. A reaction
+     that only a forced flux elsewhere prevents from carrying flux can be
+     kept. The run time grows with the number of
      reactions, since haveFlux solves linear programs (default false).
  groupLinear : logical
      group linearly dependent pathways. The grouped model is irreversible,
@@ -79,9 +83,11 @@
  reducedModel : struct
      an updated model structure.
  deletedReactions : cell
-     a cell array with the IDs of all deleted reactions.
+     a cell array with the IDs of all deleted reactions, except those merged
+     into another reaction by groupLinear.
  deletedMetabolites : cell
-     a cell array with the IDs of all deleted metabolites.
+     a cell array with the IDs of all deleted metabolites, except those removed
+     by groupLinear.
 
  Examples
  --------
@@ -94,7 +100,7 @@
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="contractModel.html" class="code" title="function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,varargin)">contractModel</a>	contractModel  Contract a model by merging identical reactions.</li><li><a href="convertToIrrev.html" class="code" title="function [irrevModel,matchRev,rev2irrev,irrev2rev]=convertToIrrev(model,varargin)">convertToIrrev</a>	convertToIrrev  Convert a model to irreversible form.</li><li><a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>	removeMets  Delete a set of metabolites from a model.</li><li><a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>	removeReactions  Delete a set of reactions from a model.</li></ul>
+<li><a href="contractModel.html" class="code" title="function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,varargin)">contractModel</a>	contractModel  Contract a model by merging identical reactions.</li><li><a href="convertToIrrev.html" class="code" title="function [irrevModel,matchRev,rev2irrev,irrev2rev]=convertToIrrev(model,varargin)">convertToIrrev</a>	convertToIrrev  Convert a model to irreversible form.</li><li><a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>	removeMets  Delete a set of metabolites from a model.</li><li><a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>	removeReactions  Delete a set of reactions from a model.</li><li><a href="reverseRxns.html" class="code" title="function model=reverseRxns(model, rxns)">reverseRxns</a>	reverseRxns  Reverse the direction of reactions in a model.</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
 </ul>
@@ -130,325 +136,328 @@ This function is called by:
 0023 <span class="comment">% deleteZeroInterval : logical</span>
 0024 <span class="comment">%     delete reactions that are constrained to zero flux (default false).</span>
 0025 <span class="comment">% deleteInaccessible : logical</span>
-0026 <span class="comment">%     delete dead end reactions (default false).</span>
-0027 <span class="comment">% deleteMinMax : logical</span>
-0028 <span class="comment">%     delete reactions that cannot carry a flux, as determined by haveFlux</span>
-0029 <span class="comment">%     under the bounds of the model. The run time grows with the number of</span>
-0030 <span class="comment">%     reactions, since haveFlux solves linear programs (default false).</span>
-0031 <span class="comment">% groupLinear : logical</span>
-0032 <span class="comment">%     group linearly dependent pathways. The grouped model is irreversible,</span>
-0033 <span class="comment">%     and all gene information (genes, rxnGeneMat, grRules and the</span>
-0034 <span class="comment">%     gene-associated fields) is deleted (default false).</span>
-0035 <span class="comment">% constrainReversible : logical</span>
-0036 <span class="comment">%     check if there are reversible reactions which can only carry flux in</span>
-0037 <span class="comment">%     one direction, and if so constrain them to be irreversible. A reversible</span>
-0038 <span class="comment">%     reaction that is constrained to one direction is not split into two</span>
-0039 <span class="comment">%     reactions when groupLinear converts the model to irreversible, so the</span>
-0040 <span class="comment">%     metabolites that it connects can meet the condition for grouping (one</span>
-0041 <span class="comment">%     producing and one consuming reaction) (default false).</span>
-0042 <span class="comment">% reservedRxns : cell</span>
-0043 <span class="comment">%     cell array with reaction IDs that are not deleted by</span>
-0044 <span class="comment">%     deleteZeroInterval, deleteInaccessible and deleteMinMax and not merged</span>
-0045 <span class="comment">%     by groupLinear (default none).</span>
-0046 <span class="comment">% suppressWarnings : logical</span>
-0047 <span class="comment">%     true if warnings should be suppressed (default false).</span>
-0048 <span class="comment">%</span>
-0049 <span class="comment">% Returns</span>
-0050 <span class="comment">% -------</span>
-0051 <span class="comment">% reducedModel : struct</span>
-0052 <span class="comment">%     an updated model structure.</span>
-0053 <span class="comment">% deletedReactions : cell</span>
-0054 <span class="comment">%     a cell array with the IDs of all deleted reactions.</span>
-0055 <span class="comment">% deletedMetabolites : cell</span>
-0056 <span class="comment">%     a cell array with the IDs of all deleted metabolites.</span>
-0057 <span class="comment">%</span>
-0058 <span class="comment">% Examples</span>
-0059 <span class="comment">% --------</span>
-0060 <span class="comment">%     [reducedModel, deletedReactions, deletedMetabolites] = ...</span>
-0061 <span class="comment">%         simplifyModel(model, deleteUnconstrained, deleteDuplicates, ...</span>
-0062 <span class="comment">%         deleteZeroInterval, deleteInaccessible, deleteMinMax, ...</span>
-0063 <span class="comment">%         groupLinear, constrainReversible, reservedRxns, suppressWarnings);</span>
-0064 
-0065 p=parseRAVENargs(varargin, {<span class="string">'deleteUnconstrained'</span>,true; <span class="string">'deleteDuplicates'</span>,false; <span class="string">'deleteZeroInterval'</span>,false; <span class="string">'deleteInaccessible'</span>,false; <span class="string">'deleteMinMax'</span>,false; <span class="string">'groupLinear'</span>,false; <span class="string">'constrainReversible'</span>,false; <span class="string">'reservedRxns'</span>,[]; <span class="string">'suppressWarnings'</span>,false});
-0066 deleteUnconstrained=p.deleteUnconstrained;
-0067 deleteDuplicates=p.deleteDuplicates;
-0068 deleteZeroInterval=p.deleteZeroInterval;
-0069 deleteInaccessible=p.deleteInaccessible;
-0070 deleteMinMax=p.deleteMinMax;
-0071 groupLinear=p.groupLinear;
-0072 constrainReversible=p.constrainReversible;
-0073 reservedRxns=p.reservedRxns;
-0074 <span class="keyword">if</span> ~isempty(reservedRxns)
-0075     reservedRxns=convertCharArray(reservedRxns);
-0076 <span class="keyword">end</span>
-0077 suppressWarnings=p.suppressWarnings;
-0078 
-0079 reducedModel=model;
-0080 deletedReactions={};
-0081 deletedMetabolites={};
-0082 
-0083 <span class="keyword">if</span> deleteUnconstrained==true
-0084     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'unconstrained'</span>)
-0085         <span class="comment">%Remove unbalanced metabolites</span>
-0086         deletedMetabolites=reducedModel.mets(reducedModel.unconstrained~=0);
-0087         reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,reducedModel.unconstrained~=0,false,false,false,true);
-0088         reducedModel=rmfield(reducedModel,<span class="string">'unconstrained'</span>);
-0089     <span class="keyword">end</span>
-0090 <span class="keyword">end</span>
-0091 
-0092 <span class="keyword">if</span> deleteDuplicates==true
-0093     <span class="comment">%Merge duplicate reactions into the first occurrence and delete the</span>
-0094     <span class="comment">%others. Reactions with the same stoichiometry and reversibility are</span>
-0095     <span class="comment">%duplicates; the merged reaction keeps the widest bounds and the largest</span>
-0096     <span class="comment">%objective coefficient (see contractModel)</span>
-0097     [reducedModel, rxnsToDelete, ~]=<a href="contractModel.html" class="code" title="function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,varargin)">contractModel</a>(reducedModel);
-0098     deletedReactions=[deletedReactions; rxnsToDelete];
-0099 <span class="keyword">end</span>
-0100 
-0101 <span class="keyword">if</span> deleteZeroInterval==true
-0102     <span class="comment">%Find all reactions where both LB and UB are 0</span>
-0103     zeroIntervalReactions=and(reducedModel.lb==0,reducedModel.ub==0);
-0104     
-0105     rxnsToDelete=setdiff(reducedModel.rxns(zeroIntervalReactions),reservedRxns);
-0106     deletedReactions=[deletedReactions; rxnsToDelete];
-0107     
-0108     <span class="comment">%Remove reactions</span>
-0109     reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,rxnsToDelete);
+0026 <span class="comment">%     delete dead end reactions: reactions with a metabolite that the remaining</span>
+0027 <span class="comment">%     reactions only produce or only consume, in the directions that their</span>
+0028 <span class="comment">%     bounds allow, or that takes part in no other reaction (default false).</span>
+0029 <span class="comment">% deleteMinMax : logical</span>
+0030 <span class="comment">%     delete reactions that cannot carry a flux, as determined by haveFlux</span>
+0031 <span class="comment">%     after narrow bounds are widened, so that trace fluxes count. A reaction</span>
+0032 <span class="comment">%     that only a forced flux elsewhere prevents from carrying flux can be</span>
+0033 <span class="comment">%     kept. The run time grows with the number of</span>
+0034 <span class="comment">%     reactions, since haveFlux solves linear programs (default false).</span>
+0035 <span class="comment">% groupLinear : logical</span>
+0036 <span class="comment">%     group linearly dependent pathways. The grouped model is irreversible,</span>
+0037 <span class="comment">%     and all gene information (genes, rxnGeneMat, grRules and the</span>
+0038 <span class="comment">%     gene-associated fields) is deleted (default false).</span>
+0039 <span class="comment">% constrainReversible : logical</span>
+0040 <span class="comment">%     check if there are reversible reactions which can only carry flux in</span>
+0041 <span class="comment">%     one direction, and if so constrain them to be irreversible. A reversible</span>
+0042 <span class="comment">%     reaction that is constrained to one direction is not split into two</span>
+0043 <span class="comment">%     reactions when groupLinear converts the model to irreversible, so the</span>
+0044 <span class="comment">%     metabolites that it connects can meet the condition for grouping (one</span>
+0045 <span class="comment">%     producing and one consuming reaction) (default false).</span>
+0046 <span class="comment">% reservedRxns : cell</span>
+0047 <span class="comment">%     cell array with reaction IDs that are not deleted by</span>
+0048 <span class="comment">%     deleteZeroInterval, deleteInaccessible and deleteMinMax and not merged</span>
+0049 <span class="comment">%     by groupLinear (default none).</span>
+0050 <span class="comment">% suppressWarnings : logical</span>
+0051 <span class="comment">%     true if warnings should be suppressed (default false).</span>
+0052 <span class="comment">%</span>
+0053 <span class="comment">% Returns</span>
+0054 <span class="comment">% -------</span>
+0055 <span class="comment">% reducedModel : struct</span>
+0056 <span class="comment">%     an updated model structure.</span>
+0057 <span class="comment">% deletedReactions : cell</span>
+0058 <span class="comment">%     a cell array with the IDs of all deleted reactions, except those merged</span>
+0059 <span class="comment">%     into another reaction by groupLinear.</span>
+0060 <span class="comment">% deletedMetabolites : cell</span>
+0061 <span class="comment">%     a cell array with the IDs of all deleted metabolites, except those removed</span>
+0062 <span class="comment">%     by groupLinear.</span>
+0063 <span class="comment">%</span>
+0064 <span class="comment">% Examples</span>
+0065 <span class="comment">% --------</span>
+0066 <span class="comment">%     [reducedModel, deletedReactions, deletedMetabolites] = ...</span>
+0067 <span class="comment">%         simplifyModel(model, deleteUnconstrained, deleteDuplicates, ...</span>
+0068 <span class="comment">%         deleteZeroInterval, deleteInaccessible, deleteMinMax, ...</span>
+0069 <span class="comment">%         groupLinear, constrainReversible, reservedRxns, suppressWarnings);</span>
+0070 
+0071 p=parseRAVENargs(varargin, {<span class="string">'deleteUnconstrained'</span>,true; <span class="string">'deleteDuplicates'</span>,false; <span class="string">'deleteZeroInterval'</span>,false; <span class="string">'deleteInaccessible'</span>,false; <span class="string">'deleteMinMax'</span>,false; <span class="string">'groupLinear'</span>,false; <span class="string">'constrainReversible'</span>,false; <span class="string">'reservedRxns'</span>,[]; <span class="string">'suppressWarnings'</span>,false});
+0072 deleteUnconstrained=p.deleteUnconstrained;
+0073 deleteDuplicates=p.deleteDuplicates;
+0074 deleteZeroInterval=p.deleteZeroInterval;
+0075 deleteInaccessible=p.deleteInaccessible;
+0076 deleteMinMax=p.deleteMinMax;
+0077 groupLinear=p.groupLinear;
+0078 constrainReversible=p.constrainReversible;
+0079 reservedRxns=p.reservedRxns;
+0080 <span class="keyword">if</span> ~isempty(reservedRxns)
+0081     reservedRxns=convertCharArray(reservedRxns);
+0082 <span class="keyword">end</span>
+0083 suppressWarnings=p.suppressWarnings;
+0084 
+0085 reducedModel=model;
+0086 deletedReactions={};
+0087 deletedMetabolites={};
+0088 
+0089 <span class="keyword">if</span> deleteUnconstrained==true
+0090     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'unconstrained'</span>)
+0091         <span class="comment">%Remove unbalanced metabolites</span>
+0092         deletedMetabolites=reducedModel.mets(reducedModel.unconstrained~=0);
+0093         reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,reducedModel.unconstrained~=0,false,false,false,true);
+0094         reducedModel=rmfield(reducedModel,<span class="string">'unconstrained'</span>);
+0095     <span class="keyword">end</span>
+0096 <span class="keyword">end</span>
+0097 
+0098 <span class="keyword">if</span> deleteDuplicates==true
+0099     <span class="comment">%Merge duplicate reactions into the first occurrence and delete the</span>
+0100     <span class="comment">%others. Reactions with the same stoichiometry and reversibility are</span>
+0101     <span class="comment">%duplicates; the merged reaction keeps the widest bounds and the largest</span>
+0102     <span class="comment">%objective coefficient (see contractModel)</span>
+0103     [reducedModel, rxnsToDelete, ~]=<a href="contractModel.html" class="code" title="function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,varargin)">contractModel</a>(reducedModel);
+0104     deletedReactions=[deletedReactions; rxnsToDelete];
+0105 <span class="keyword">end</span>
+0106 
+0107 <span class="keyword">if</span> deleteZeroInterval==true
+0108     <span class="comment">%Find all reactions where both LB and UB are 0</span>
+0109     zeroIntervalReactions=and(reducedModel.lb==0,reducedModel.ub==0);
 0110     
-0111     <span class="comment">%Find metabolites that no longer are used and delete them</span>
-0112     notInUse=<a href="#_sub1" class="code" title="subfunction I=orphanedMets(model)">orphanedMets</a>(reducedModel);
-0113     deletedMetabolites=[deletedMetabolites;reducedModel.mets(notInUse)];
-0114     
-0115     <span class="comment">%Remove metabolites</span>
-0116     reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,notInUse);
-0117 <span class="keyword">end</span>
-0118 
-0119 <span class="keyword">if</span> deleteInaccessible==true
-0120     <span class="comment">%Print a warning if exchange metabolites have not been deleted yet. This</span>
-0121     <span class="comment">%often means that the only allowed products are the metabolites that</span>
-0122     <span class="comment">%are taken up be the system</span>
-0123     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'unconstrained'</span>) &amp;&amp; suppressWarnings==false
-0124         EM=<span class="string">'Removing dead-end reactions before removing exchange metabolites'</span>;
-0125         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0126     <span class="keyword">end</span>
-0127     
-0128     <span class="keyword">while</span> true
-0129         <span class="comment">%Find all metabolites that are only reactants or only products.</span>
-0130         <span class="comment">%Delete those metabolites and reactions. This is done until no more</span>
-0131         <span class="comment">%such reactions are found</span>
-0132         
-0133         <span class="comment">%Construct a stoichiometric matrix where all reactions are written</span>
-0134         <span class="comment">%as reversible</span>
-0135         
-0136         <span class="comment">%Add fake exchange reactions if model.b~=0</span>
-0137         in=any(reducedModel.b&lt;0,2);
-0138         out=any(reducedModel.b&gt;0,2);
-0139         I=speye(numel(reducedModel.mets));
-0140         revS=[reducedModel.S,reducedModel.S(:,reducedModel.lb&lt;0)*-1 I(:,in) I(:,out)*-1];
-0141         
-0142         metUsage=sum(abs(revS')&gt;0);
-0143         onlyProducts=sum(revS'&gt;0) == metUsage;
-0144         onlyReactants=sum(revS'&lt;0) == metUsage;
-0145         
-0146         <span class="comment">%Also remove metabolites that only participate in one reversible</span>
-0147         <span class="comment">%reaction Do not remove the ones in one reversible reaction if is</span>
-0148         <span class="comment">%also has a non-zero coefficient in model.b</span>
-0149         notInUse=onlyProducts | onlyReactants | (sum(abs(reducedModel.S')&gt;0)&lt;=1 &amp; (~in &amp; ~out)');
-0150         deletedRxn=false;
-0151         <span class="keyword">if</span> any(notInUse)
-0152             <span class="comment">%Find their corresponding reactions</span>
-0153             rxnsNotInUse=sum(abs(reducedModel.S(notInUse,:))&gt;0,1)&gt;0;
-0154             rxnsToDelete=setdiff(reducedModel.rxns(rxnsNotInUse),reservedRxns);
-0155             deletedReactions=[deletedReactions; rxnsToDelete];
-0156             
-0157             <span class="comment">%Remove reactions</span>
-0158             reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,rxnsToDelete);
-0159             
-0160             <span class="comment">%Remove metabolites. Recalculate since it could be that some</span>
-0161             <span class="comment">%cannot be deleted due to reserved rxns</span>
-0162             notInUse=<a href="#_sub1" class="code" title="subfunction I=orphanedMets(model)">orphanedMets</a>(reducedModel);
-0163             deletedMetabolites=[deletedMetabolites; reducedModel.mets(notInUse)];
-0164             reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,notInUse);
-0165             
-0166             <span class="comment">%It could happen that it just finds reserved reactions and gets</span>
-0167             <span class="comment">%stuck</span>
-0168             <span class="keyword">if</span> ~isempty(rxnsToDelete)
-0169                 deletedRxn=true;
-0170             <span class="keyword">end</span>
-0171         <span class="keyword">else</span>
-0172             <span class="keyword">break</span>;
-0173         <span class="keyword">end</span>
-0174         <span class="keyword">if</span> deletedRxn==false
-0175             <span class="keyword">break</span>;
-0176         <span class="keyword">end</span>
-0177     <span class="keyword">end</span>
-0178 <span class="keyword">end</span>
-0179 
-0180 <span class="keyword">if</span> deleteMinMax==true
-0181     <span class="comment">%Get reactions that cannot carry fluxes. This should be done</span>
-0182     <span class="comment">%algebraically if possible</span>
-0183     I=~haveFlux(reducedModel);
-0184     
-0185     <span class="comment">%Remove reactions</span>
-0186     rxnsToDelete=setdiff(reducedModel.rxns(I),reservedRxns);
-0187     deletedReactions=[deletedReactions; rxnsToDelete];
-0188     reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,rxnsToDelete);
-0189     
-0190     <span class="comment">%Remove metabolites</span>
-0191     notInUse=<a href="#_sub1" class="code" title="subfunction I=orphanedMets(model)">orphanedMets</a>(reducedModel);
-0192     deletedMetabolites=[deletedMetabolites; reducedModel.mets(notInUse)];
-0193     reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,notInUse);
-0194 <span class="keyword">end</span>
-0195 
-0196 <span class="keyword">if</span> constrainReversible==true
-0197     revs=find(reducedModel.rev);
-0198     <span class="comment">%getAllowedBounds treats an empty reaction list as all reactions</span>
-0199     <span class="keyword">if</span> ~isempty(revs)
-0200         [I,J]=getAllowedBounds(reducedModel,revs);
-0201     
-0202         I=abs(I);
-0203         J=abs(J);
-0204     
-0205         <span class="comment">%Get the &quot;small&quot; values</span>
-0206         K=I&lt;10^-10;
-0207         L=J&lt;10^-10;
-0208     
-0209         <span class="comment">%Keep the values where only one direction is zero (small)</span>
-0210         I(K==L)=[];
-0211         J(K==L)=[];
-0212         revs(K==L)=[];
-0213     
-0214         <span class="comment">%Change the reversibility of the remaining reactions</span>
-0215         reducedModel.rev(revs(J&gt;10^-10))=0; <span class="comment">%Ignore reverse direction</span>
-0216         reducedModel.lb(revs(J&gt;10^-10))=0;
-0217     
-0218         toSwitch=revs(I&gt;10^-10);
-0219         reducedModel.rev(toSwitch)=0; <span class="comment">%Change directionality</span>
-0220         reducedModel.ub(toSwitch)=reducedModel.lb(toSwitch)*-1;
-0221         reducedModel.lb(toSwitch)=0;
-0222         reducedModel.S(:,toSwitch)=reducedModel.S(:,toSwitch).*-1;
-0223         reducedModel.c(toSwitch)=reducedModel.c(toSwitch)*-1;
-0224     <span class="keyword">end</span>
-0225 <span class="keyword">end</span>
-0226 <span class="keyword">if</span> groupLinear==true
-0227     <span class="keyword">if</span>  suppressWarnings==false
-0228         fprintf(<span class="string">'NOTE: You have chosen to group linear reactions. This option does not keep track of gene/reaction associations when reactions are merged. Deleting all gene information\n'</span>);
-0229     <span class="keyword">end</span>
-0230     
-0231     reducedModel.genes={};
-0232     reducedModel.rxnGeneMat=sparse(numel(reducedModel.rxns),0);
-0233     reducedModel.grRules(:)={<span class="string">''</span>};
-0234     
-0235     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'geneShortNames'</span>)
-0236         reducedModel.geneShortNames={};
-0237     <span class="keyword">end</span>
-0238     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'proteins'</span>)
-0239         reducedModel.proteins={};
-0240     <span class="keyword">end</span>
-0241     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'geneMiriams'</span>)
-0242         reducedModel.geneMiriams={};
-0243     <span class="keyword">end</span>
-0244     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'geneComps'</span>)
-0245         reducedModel.geneComps=[];
-0246     <span class="keyword">end</span>
-0247     
-0248     <span class="comment">%Convert the model to irreversible</span>
-0249     irrevModel=<a href="convertToIrrev.html" class="code" title="function [irrevModel,matchRev,rev2irrev,irrev2rev]=convertToIrrev(model,varargin)">convertToIrrev</a>(reducedModel);
-0250     
-0251     <span class="comment">%Loop through and iteratively group linear reactions</span>
-0252     <span class="keyword">while</span> 1
-0253         <span class="comment">%Get the banned reaction indexes. Note that the indexes will change</span>
-0254         <span class="comment">%in each iteration, but the names will not as they will not be merged</span>
-0255         <span class="comment">%with any other reaction</span>
-0256         bannedIndexes=getIndexes(irrevModel,reservedRxns,<span class="string">'rxns'</span>);
-0257         
-0258         <span class="comment">%Select all metabolites that are only present as reactants/products</span>
-0259         <span class="comment">%in one reaction</span>
-0260         singleNegative=find(sum(irrevModel.S'&lt;0)==1);
-0261         singlePositive=find(sum(irrevModel.S'&gt;0)==1);
-0262         
-0263         <span class="comment">%Retrieve the common metabolites</span>
-0264         common=intersect(singleNegative,singlePositive);
-0265         
-0266         mergedSome=false;
+0111     rxnsToDelete=setdiff(reducedModel.rxns(zeroIntervalReactions),reservedRxns);
+0112     deletedReactions=[deletedReactions; rxnsToDelete];
+0113     
+0114     <span class="comment">%Remove reactions</span>
+0115     reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,rxnsToDelete);
+0116     
+0117     <span class="comment">%Find metabolites that no longer are used and delete them</span>
+0118     notInUse=<a href="#_sub1" class="code" title="subfunction I=orphanedMets(model)">orphanedMets</a>(reducedModel);
+0119     deletedMetabolites=[deletedMetabolites;reducedModel.mets(notInUse)];
+0120     
+0121     <span class="comment">%Remove metabolites</span>
+0122     reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,notInUse);
+0123 <span class="keyword">end</span>
+0124 
+0125 <span class="keyword">if</span> deleteInaccessible==true
+0126     <span class="comment">%Print a warning if exchange metabolites have not been deleted yet. This</span>
+0127     <span class="comment">%often means that the only allowed products are the metabolites that</span>
+0128     <span class="comment">%are taken up be the system</span>
+0129     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'unconstrained'</span>) &amp;&amp; suppressWarnings==false
+0130         EM=<span class="string">'Removing dead-end reactions before removing exchange metabolites'</span>;
+0131         warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0132     <span class="keyword">end</span>
+0133     
+0134     <span class="comment">%The search works on masks, and the reactions and metabolites are removed</span>
+0135     <span class="comment">%at the end. A reaction that only runs backwards does not count in its</span>
+0136     <span class="comment">%forward direction. A blocked reaction counts as if it were open</span>
+0137     <span class="comment">%forwards; deleteZeroInterval removes those</span>
+0138     keepRxns=true(numel(reducedModel.rxns),1);
+0139     keepMets=true(numel(reducedModel.mets),1);
+0140     isReserved=false(numel(reducedModel.rxns),1);
+0141     <span class="keyword">if</span> ~isempty(reservedRxns)
+0142         isReserved(ismember(reducedModel.rxns,reservedRxns))=true;
+0143     <span class="keyword">end</span>
+0144     backward=reducedModel.lb(:)&lt;0;
+0145     forward=~(backward &amp; reducedModel.ub(:)&lt;=0);
+0146     produced=double(reducedModel.S&gt;0);
+0147     consumed=double(reducedModel.S&lt;0);
+0148     involved=produced+consumed;
+0149     <span class="comment">%A non-zero model.b is an exchange of the metabolite</span>
+0150     in=any(reducedModel.b&lt;0,2);
+0151     out=any(reducedModel.b&gt;0,2);
+0152     
+0153     <span class="keyword">while</span> true
+0154         <span class="comment">%Find all metabolites that are only reactants or only products, or that</span>
+0155         <span class="comment">%participate in only one reaction. Delete those metabolites and</span>
+0156         <span class="comment">%reactions. This is done until no more such reactions are found</span>
+0157         fwd=double(keepRxns &amp; forward);
+0158         bwd=double(keepRxns &amp; backward);
+0159         nProducing=produced*fwd+consumed*bwd+in;
+0160         nConsuming=consumed*fwd+produced*bwd+out;
+0161         nReactions=involved*double(keepRxns);
+0162         notInUse=keepMets &amp; (nProducing==0 | nConsuming==0 | (nReactions&lt;=1 &amp; ~in &amp; ~out));
+0163         
+0164         rxnsNotInUse=keepRxns &amp; ~isReserved &amp; involved'*double(notInUse)&gt;0;
+0165         keepRxns(rxnsNotInUse)=false;
+0166         deletedReactions=[deletedReactions; sort(reducedModel.rxns(rxnsNotInUse))];
+0167         
+0168         <span class="comment">%Metabolites of a reserved reaction stay in the model</span>
+0169         orphaned=keepMets &amp; involved*double(keepRxns)==0 &amp; ~in &amp; ~out;
+0170         keepMets(orphaned)=false;
+0171         deletedMetabolites=[deletedMetabolites; reducedModel.mets(orphaned)];
+0172         
+0173         <span class="keyword">if</span> ~any(rxnsNotInUse)
+0174             <span class="keyword">break</span>;
+0175         <span class="keyword">end</span>
+0176     <span class="keyword">end</span>
+0177     reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,~keepRxns);
+0178     reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,~keepMets);
+0179 <span class="keyword">end</span>
+0180 
+0181 <span class="keyword">if</span> deleteMinMax==true
+0182     <span class="comment">%Get reactions that cannot carry fluxes. This should be done</span>
+0183     <span class="comment">%algebraically if possible</span>
+0184     <span class="comment">%Narrow bounds, such as those of a medium, are widened up to the largest</span>
+0185     <span class="comment">%bound of the model. This lifts trace fluxes, such as those of vitamins,</span>
+0186     <span class="comment">%above the flux that haveFlux requires. Forced fluxes are not changed</span>
+0187     wideModel=reducedModel;
+0188     bounds=abs([reducedModel.lb;reducedModel.ub]);
+0189     widest=max([1000;bounds(isfinite(bounds))]);
+0190     canReverse=wideModel.lb&lt;0;
+0191     canForward=wideModel.ub&gt;0;
+0192     wideModel.lb(canReverse)=max(wideModel.lb(canReverse)*1000,-widest);
+0193     wideModel.ub(canForward)=min(wideModel.ub(canForward)*1000,widest);
+0194     I=~haveFlux(wideModel);
+0195     
+0196     <span class="comment">%Remove reactions</span>
+0197     rxnsToDelete=setdiff(reducedModel.rxns(I),reservedRxns);
+0198     deletedReactions=[deletedReactions; rxnsToDelete];
+0199     reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,rxnsToDelete);
+0200     
+0201     <span class="comment">%Remove metabolites</span>
+0202     notInUse=<a href="#_sub1" class="code" title="subfunction I=orphanedMets(model)">orphanedMets</a>(reducedModel);
+0203     deletedMetabolites=[deletedMetabolites; reducedModel.mets(notInUse)];
+0204     reducedModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(reducedModel,notInUse);
+0205 <span class="keyword">end</span>
+0206 
+0207 <span class="keyword">if</span> constrainReversible==true
+0208     revs=find(reducedModel.rev);
+0209     <span class="comment">%getAllowedBounds treats an empty reaction list as all reactions</span>
+0210     <span class="keyword">if</span> ~isempty(revs)
+0211         [I,J]=getAllowedBounds(reducedModel,revs);
+0212     
+0213         I=abs(I);
+0214         J=abs(J);
+0215     
+0216         <span class="comment">%Get the &quot;small&quot; values</span>
+0217         K=I&lt;10^-10;
+0218         L=J&lt;10^-10;
+0219     
+0220         <span class="comment">%Keep the values where only one direction is zero (small)</span>
+0221         I(K==L)=[];
+0222         J(K==L)=[];
+0223         revs(K==L)=[];
+0224     
+0225         <span class="comment">%Change the reversibility of the remaining reactions</span>
+0226         reducedModel.rev(revs(J&gt;10^-10))=0; <span class="comment">%Ignore reverse direction</span>
+0227         reducedModel.lb(revs(J&gt;10^-10))=0;
+0228     
+0229         toSwitch=revs(I&gt;10^-10); <span class="comment">%Change directionality</span>
+0230         reducedModel=<a href="reverseRxns.html" class="code" title="function model=reverseRxns(model, rxns)">reverseRxns</a>(reducedModel,reducedModel.rxns(toSwitch));
+0231         reducedModel.rev(toSwitch)=0;
+0232         reducedModel.lb(toSwitch)=0;
+0233     <span class="keyword">end</span>
+0234 <span class="keyword">end</span>
+0235 <span class="keyword">if</span> groupLinear==true
+0236     <span class="keyword">if</span>  suppressWarnings==false
+0237         fprintf(<span class="string">'NOTE: You have chosen to group linear reactions. This option does not keep track of gene/reaction associations when reactions are merged. Deleting all gene information\n'</span>);
+0238     <span class="keyword">end</span>
+0239     
+0240     reg=ravenModelFields();
+0241     <span class="keyword">for</span> field={reg(strcmp({reg.type},<span class="string">'gene'</span>)).name}
+0242         <span class="keyword">if</span> isfield(reducedModel,field{1})
+0243             reducedModel.(field{1})=reducedModel.(field{1})([]);
+0244         <span class="keyword">end</span>
+0245     <span class="keyword">end</span>
+0246     reducedModel.genes={};
+0247     reducedModel.rxnGeneMat=sparse(numel(reducedModel.rxns),0);
+0248     reducedModel.grRules=repmat({<span class="string">''</span>},numel(reducedModel.rxns),1);
+0249     
+0250     <span class="comment">%Convert the model to irreversible</span>
+0251     irrevModel=<a href="convertToIrrev.html" class="code" title="function [irrevModel,matchRev,rev2irrev,irrev2rev]=convertToIrrev(model,varargin)">convertToIrrev</a>(reducedModel);
+0252     
+0253     <span class="comment">%Loop through and iteratively group linear reactions</span>
+0254     <span class="keyword">while</span> 1
+0255         <span class="comment">%Get the banned reaction indexes. Note that the indexes will change</span>
+0256         <span class="comment">%in each iteration, but the names will not as they will not be merged</span>
+0257         <span class="comment">%with any other reaction</span>
+0258         bannedIndexes=getIndexes(irrevModel,reservedRxns,<span class="string">'rxns'</span>);
+0259         
+0260         <span class="comment">%Select all metabolites that are only present as reactants/products</span>
+0261         <span class="comment">%in one reaction</span>
+0262         singleNegative=find(sum(irrevModel.S&lt;0,2)==1);
+0263         singlePositive=find(sum(irrevModel.S&gt;0,2)==1);
+0264         
+0265         <span class="comment">%Retrieve the common metabolites</span>
+0266         common=intersect(singleNegative,singlePositive);
 0267         
-0268         <span class="comment">%Loop through each of them and see if the reactions should be</span>
-0269         <span class="comment">%merged</span>
-0270         <span class="keyword">for</span> i=1:numel(common)
-0271             involvedRxns=find(irrevModel.S(common(i),:));
-0272             
-0273             <span class="comment">%Check so that one or both of the reactions have not been merged</span>
-0274             <span class="comment">%already</span>
-0275             <span class="keyword">if</span> numel(involvedRxns)==2 &amp;&amp; isempty(intersect(bannedIndexes,involvedRxns))
-0276                 <span class="comment">%Calculate how many times the second reaction has to be</span>
-0277                 <span class="comment">%multiplied before being merged with the first</span>
-0278                 stoichRatio=abs(irrevModel.S(common(i),involvedRxns(1))/irrevModel.S(common(i),involvedRxns(2)));
-0279                 
-0280                 <span class="comment">%Add the second to the first</span>
-0281                 irrevModel.S(:,involvedRxns(1))=irrevModel.S(:,involvedRxns(1))+irrevModel.S(:,involvedRxns(2))*stoichRatio;
-0282                 
-0283                 <span class="comment">%Clear the second reaction</span>
-0284                 irrevModel.S(:,involvedRxns(2))=0;
-0285                 
-0286                 <span class="comment">%This is to prevent numerical issues. It should be 0</span>
-0287                 <span class="comment">%already</span>
-0288                 irrevModel.S(common(i),involvedRxns(1))=0;
+0268         mergedSome=false;
+0269         
+0270         <span class="comment">%Loop through each of them and see if the reactions should be</span>
+0271         <span class="comment">%merged</span>
+0272         <span class="keyword">for</span> i=1:numel(common)
+0273             involvedRxns=find(irrevModel.S(common(i),:));
+0274             
+0275             <span class="comment">%Check so that one or both of the reactions have not been merged</span>
+0276             <span class="comment">%already</span>
+0277             <span class="keyword">if</span> numel(involvedRxns)==2 &amp;&amp; isempty(intersect(bannedIndexes,involvedRxns))
+0278                 <span class="comment">%Calculate how many times the second reaction has to be</span>
+0279                 <span class="comment">%multiplied before being merged with the first</span>
+0280                 stoichRatio=abs(irrevModel.S(common(i),involvedRxns(1))/irrevModel.S(common(i),involvedRxns(2)));
+0281                 
+0282                 <span class="comment">%Add the second to the first. A metabolite that cancels must not</span>
+0283                 <span class="comment">%keep a rounding residual as its coefficient</span>
+0284                 old=irrevModel.S(:,involvedRxns(1));
+0285                 added=irrevModel.S(:,involvedRxns(2))*stoichRatio;
+0286                 merged=old+added;
+0287                 merged(abs(merged)&lt;1e-10*max(abs(old),abs(added)))=0;
+0288                 irrevModel.S(:,involvedRxns(1))=merged;
 0289                 
-0290                 <span class="comment">%At this point the second reaction is certain to be deleted</span>
-0291                 <span class="comment">%in a later step and can therefore be ignored</span>
+0290                 <span class="comment">%Clear the second reaction</span>
+0291                 irrevModel.S(:,involvedRxns(2))=0;
 0292                 
-0293                 <span class="comment">%Recalculate the bounds for the new reaction. This can be</span>
-0294                 <span class="comment">%problematic since the scale of the bounds may change</span>
-0295                 <span class="comment">%dramatically. Let the most constraining reaction determine</span>
-0296                 <span class="comment">%the new bound</span>
-0297                 lb1=irrevModel.lb(involvedRxns(1));
-0298                 lb2=irrevModel.lb(involvedRxns(2));
-0299                 ub1=irrevModel.ub(involvedRxns(1));
-0300                 ub2=irrevModel.ub(involvedRxns(2));
-0301                 
-0302                 <span class="keyword">if</span> lb2~=-inf
-0303                     irrevModel.lb(involvedRxns(1))=max(lb1,lb2/stoichRatio);
-0304                 <span class="keyword">end</span>
-0305                 <span class="keyword">if</span> ub2~=inf
-0306                     irrevModel.ub(involvedRxns(1))=min(ub1,ub2/stoichRatio);
+0293                 <span class="comment">%At this point the second reaction is certain to be deleted</span>
+0294                 <span class="comment">%in a later step and can therefore be ignored</span>
+0295                 
+0296                 <span class="comment">%Recalculate the bounds for the new reaction. This can be</span>
+0297                 <span class="comment">%problematic since the scale of the bounds may change</span>
+0298                 <span class="comment">%dramatically. Let the most constraining reaction determine</span>
+0299                 <span class="comment">%the new bound</span>
+0300                 lb1=irrevModel.lb(involvedRxns(1));
+0301                 lb2=irrevModel.lb(involvedRxns(2));
+0302                 ub1=irrevModel.ub(involvedRxns(1));
+0303                 ub2=irrevModel.ub(involvedRxns(2));
+0304                 
+0305                 <span class="keyword">if</span> lb2~=-inf
+0306                     irrevModel.lb(involvedRxns(1))=max(lb1,lb2/stoichRatio);
 0307                 <span class="keyword">end</span>
-0308                 
-0309                 <span class="comment">%Then recalculate the objective coefficient. The resulting</span>
-0310                 <span class="comment">%coefficient is the weighted sum of the previous</span>
-0311                 irrevModel.c(involvedRxns(1))=irrevModel.c(involvedRxns(1))+irrevModel.c(involvedRxns(2))*stoichRatio;
-0312                 
-0313                 <span class="comment">%Iterate again</span>
-0314                 mergedSome=true;
-0315             <span class="keyword">end</span>
-0316         <span class="keyword">end</span>
-0317         
-0318         <span class="comment">%All possible reactions merged</span>
-0319         <span class="keyword">if</span> mergedSome==false
-0320             <span class="keyword">break</span>;
-0321         <span class="keyword">end</span>
-0322         
-0323         <span class="comment">%Now delete all reactions that involve no metabolites</span>
-0324         I=find(sum(irrevModel.S~=0)==0);
+0308                 <span class="keyword">if</span> ub2~=inf
+0309                     irrevModel.ub(involvedRxns(1))=min(ub1,ub2/stoichRatio);
+0310                 <span class="keyword">end</span>
+0311                 
+0312                 <span class="comment">%Then recalculate the objective coefficient. The resulting</span>
+0313                 <span class="comment">%coefficient is the weighted sum of the previous</span>
+0314                 irrevModel.c(involvedRxns(1))=irrevModel.c(involvedRxns(1))+irrevModel.c(involvedRxns(2))*stoichRatio;
+0315                 
+0316                 <span class="comment">%Iterate again</span>
+0317                 mergedSome=true;
+0318             <span class="keyword">end</span>
+0319         <span class="keyword">end</span>
+0320         
+0321         <span class="comment">%All possible reactions merged</span>
+0322         <span class="keyword">if</span> mergedSome==false
+0323             <span class="keyword">break</span>;
+0324         <span class="keyword">end</span>
 0325         
-0326         <span class="comment">%Remove reactions</span>
-0327         irrevModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(irrevModel,I);
+0326         <span class="comment">%Now delete all reactions that involve no metabolites</span>
+0327         I=find(sum(irrevModel.S~=0,1)==0);
 0328         
-0329         <span class="comment">%Remove metabolites</span>
-0330         notInUse=<a href="#_sub1" class="code" title="subfunction I=orphanedMets(model)">orphanedMets</a>(irrevModel);
-0331         irrevModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(irrevModel,notInUse);
-0332     <span class="keyword">end</span>
-0333     
-0334     reducedModel=irrevModel;
-0335 <span class="keyword">end</span>
-0336 <span class="keyword">end</span>
-0337 
-0338 <a name="_sub1" href="#_subfunctions" class="code">function I=orphanedMets(model)</a>
-0339 <span class="comment">%Metabolites that take part in no reaction, and can therefore be removed</span>
-0340 <span class="comment">%without changing what the model can do. Metabolites with a non-zero</span>
-0341 <span class="comment">%model.b are kept: b is a boundary condition on the metabolite, so removing</span>
-0342 <span class="comment">%the row would drop that constraint along with it.</span>
-0343 I=sum(model.S~=0,2)==0 &amp; ~any(model.b~=0,2);
-0344 <span class="keyword">end</span></pre></div>
+0329         <span class="comment">%Remove reactions</span>
+0330         irrevModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(irrevModel,I);
+0331         
+0332         <span class="comment">%Remove metabolites</span>
+0333         notInUse=<a href="#_sub1" class="code" title="subfunction I=orphanedMets(model)">orphanedMets</a>(irrevModel);
+0334         irrevModel=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(irrevModel,notInUse);
+0335     <span class="keyword">end</span>
+0336     
+0337     reducedModel=irrevModel;
+0338 <span class="keyword">end</span>
+0339 <span class="keyword">end</span>
+0340 
+0341 <a name="_sub1" href="#_subfunctions" class="code">function I=orphanedMets(model)</a>
+0342 <span class="comment">%Metabolites that take part in no reaction, and can therefore be removed</span>
+0343 <span class="comment">%without changing what the model can do. Metabolites with a non-zero</span>
+0344 <span class="comment">%model.b are kept: b is a boundary condition on the metabolite, so removing</span>
+0345 <span class="comment">%the row would drop that constraint along with it.</span>
+0346 I=sum(model.S~=0,2)==0 &amp; ~any(model.b~=0,2);
+0347 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

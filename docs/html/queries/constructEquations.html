@@ -39,7 +39,7 @@
  rxns : cell or logical or double
      either a cell array of reaction IDs, a logical vector with the same
      number of elements as reactions in the model, or a vector of reaction
-     indexes (default model.rxns).
+     indexes (default model.rxns). An empty cell array or mask selects none.
  useComps : logical
      include the compartment of each metabolite (default true).
  sortRevRxns : logical
@@ -101,7 +101,7 @@ This function is called by:
 0011 <span class="comment">% rxns : cell or logical or double</span>
 0012 <span class="comment">%     either a cell array of reaction IDs, a logical vector with the same</span>
 0013 <span class="comment">%     number of elements as reactions in the model, or a vector of reaction</span>
-0014 <span class="comment">%     indexes (default model.rxns).</span>
+0014 <span class="comment">%     indexes (default model.rxns). An empty cell array or mask selects none.</span>
 0015 <span class="comment">% useComps : logical</span>
 0016 <span class="comment">%     include the compartment of each metabolite (default true).</span>
 0017 <span class="comment">% sortRevRxns : logical</span>
@@ -139,7 +139,7 @@ This function is called by:
 0049 
 0050 p=parseRAVENargs(varargin, {<span class="string">'rxns'</span>,[]; <span class="string">'useComps'</span>,true; <span class="string">'sortRevRxns'</span>,false; <span class="string">'sortMetNames'</span>,false; <span class="string">'useMetID'</span>,false; <span class="string">'useFormula'</span>,false; <span class="string">'useRevField'</span>,true});
 0051 rxns=p.rxns;
-0052 <span class="keyword">if</span> isempty(rxns)
+0052 <span class="keyword">if</span> isequal(rxns,[])
 0053     rxns=model.rxns;
 0054 <span class="keyword">elseif</span> ~islogical(rxns) &amp;&amp; ~isnumeric(rxns)
 0055     rxns=convertCharArray(rxns);

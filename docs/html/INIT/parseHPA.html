@@ -34,6 +34,10 @@
  fileName : char
      comma- or tab-separated database dump of HPA protein data. For details
      regarding the format, see http://www.proteinatlas.org/about/download.
+     Rows that repeat a gene, tissue and cell type (as for tissues with
+     several entries in the column &quot;IHC tissue name&quot;) are reduced to the
+     row with the highest level, in the order High, Medium, Low, Not
+     detected and then any other level.
 
  Name-Value Arguments
  --------------------
@@ -84,56 +88,56 @@ This function is called by:
 0006 <span class="comment">% fileName : char</span>
 0007 <span class="comment">%     comma- or tab-separated database dump of HPA protein data. For details</span>
 0008 <span class="comment">%     regarding the format, see http://www.proteinatlas.org/about/download.</span>
-0009 <span class="comment">%</span>
-0010 <span class="comment">% Name-Value Arguments</span>
-0011 <span class="comment">% --------------------</span>
-0012 <span class="comment">% version : double</span>
-0013 <span class="comment">%     ignored; the format is inferred from the column headers (default 19).</span>
-0014 <span class="comment">%</span>
-0015 <span class="comment">% Returns</span>
-0016 <span class="comment">% -------</span>
-0017 <span class="comment">% hpaData : struct</span>
-0018 <span class="comment">%     parsed HPA data with fields:</span>
-0019 <span class="comment">%</span>
-0020 <span class="comment">%     - genes : cell array with the unique gene IDs (Ensembl in v&gt;=18)</span>
-0021 <span class="comment">%     - geneNames : cell array with the gene symbols (present in v&gt;=18 only)</span>
-0022 <span class="comment">%     - tissues : cell array with the tissue names (can repeat; one</span>
-0023 <span class="comment">%       entry per tissue-cell-type combination)</span>
-0024 <span class="comment">%     - celltypes : cell array with the cell type names for each tissue</span>
-0025 <span class="comment">%     - levels : cell array with the unique expression level labels</span>
-0026 <span class="comment">%     - types : cell array with the unique evidence types (v&lt;18 only)</span>
-0027 <span class="comment">%     - reliabilities : cell array with the unique reliability levels</span>
-0028 <span class="comment">%     - gene2Level : sparse gene × tissue-cell-type matrix; value i,j is</span>
-0029 <span class="comment">%       the index in hpaData.levels for gene i in tissue-cell-type j</span>
-0030 <span class="comment">%     - gene2Type : sparse gene × tissue-cell-type matrix (v&lt;18 only)</span>
-0031 <span class="comment">%     - gene2Reliability : sparse gene × tissue-cell-type matrix; value i,j</span>
-0032 <span class="comment">%       is the index in hpaData.reliabilities for gene i in tissue-cell-type j</span>
-0033 <span class="comment">%</span>
-0034 <span class="comment">% Examples</span>
-0035 <span class="comment">% --------</span>
-0036 <span class="comment">%     hpaData = parseHPA(fileName);</span>
-0037 
-0038 p=parseRAVENargs(varargin, {<span class="string">'version'</span>,19}); <span class="comment">%#ok&lt;NASGU&gt; retained for backward compat</span>
-0039 
-0040 fileName=char(fileName);
-0041 <span class="keyword">if</span> ~isfile(fileName)
-0042     error(<span class="string">'HPA file %s cannot be found'</span>, string(fileName));
-0043 <span class="keyword">end</span>
-0044 
-0045 <span class="comment">%Read header line and auto-detect delimiter</span>
-0046 fid=fopen(fileName,<span class="string">'r'</span>);
-0047 headerLine=fgetl(fid);
-0048 fclose(fid);
-0049 
-0050 <span class="keyword">if</span> any(headerLine==9)  <span class="comment">% char(9) = horizontal tab</span>
-0051     delim=sprintf(<span class="string">'\t'</span>);
-0052 <span class="keyword">else</span>
-0053     delim=<span class="string">','</span>;
-0054 <span class="keyword">end</span>
-0055 
-0056 <span class="comment">%Parse header and all data columns</span>
-0057 fid=fopen(fileName,<span class="string">'r'</span>);
-0058 headers=strsplit(fgetl(fid), delim);
+0009 <span class="comment">%     Rows that repeat a gene, tissue and cell type (as for tissues with</span>
+0010 <span class="comment">%     several entries in the column &quot;IHC tissue name&quot;) are reduced to the</span>
+0011 <span class="comment">%     row with the highest level, in the order High, Medium, Low, Not</span>
+0012 <span class="comment">%     detected and then any other level.</span>
+0013 <span class="comment">%</span>
+0014 <span class="comment">% Name-Value Arguments</span>
+0015 <span class="comment">% --------------------</span>
+0016 <span class="comment">% version : double</span>
+0017 <span class="comment">%     ignored; the format is inferred from the column headers (default 19).</span>
+0018 <span class="comment">%</span>
+0019 <span class="comment">% Returns</span>
+0020 <span class="comment">% -------</span>
+0021 <span class="comment">% hpaData : struct</span>
+0022 <span class="comment">%     parsed HPA data with fields:</span>
+0023 <span class="comment">%</span>
+0024 <span class="comment">%     - genes : cell array with the unique gene IDs (Ensembl in v&gt;=18)</span>
+0025 <span class="comment">%     - geneNames : cell array with the gene symbols (present in v&gt;=18 only)</span>
+0026 <span class="comment">%     - tissues : cell array with the tissue names (can repeat; one</span>
+0027 <span class="comment">%       entry per tissue-cell-type combination)</span>
+0028 <span class="comment">%     - celltypes : cell array with the cell type names for each tissue</span>
+0029 <span class="comment">%     - levels : cell array with the unique expression level labels</span>
+0030 <span class="comment">%     - types : cell array with the unique evidence types (v&lt;18 only)</span>
+0031 <span class="comment">%     - reliabilities : cell array with the unique reliability levels</span>
+0032 <span class="comment">%     - gene2Level : sparse gene × tissue-cell-type matrix; value i,j is</span>
+0033 <span class="comment">%       the index in hpaData.levels for gene i in tissue-cell-type j</span>
+0034 <span class="comment">%     - gene2Type : sparse gene × tissue-cell-type matrix (v&lt;18 only)</span>
+0035 <span class="comment">%     - gene2Reliability : sparse gene × tissue-cell-type matrix; value i,j</span>
+0036 <span class="comment">%       is the index in hpaData.reliabilities for gene i in tissue-cell-type j</span>
+0037 <span class="comment">%</span>
+0038 <span class="comment">% Examples</span>
+0039 <span class="comment">% --------</span>
+0040 <span class="comment">%     hpaData = parseHPA(fileName);</span>
+0041 
+0042 p=parseRAVENargs(varargin, {<span class="string">'version'</span>,19}); <span class="comment">%#ok&lt;NASGU&gt; retained for backward compat</span>
+0043 
+0044 fileName=char(fileName);
+0045 <span class="keyword">if</span> ~isfile(fileName)
+0046     error(<span class="string">'HPA file %s cannot be found'</span>, string(fileName));
+0047 <span class="keyword">end</span>
+0048 
+0049 <span class="comment">%Read the header line, detect the delimiter and parse all data columns. The</span>
+0050 <span class="comment">%column names can be quoted, and end with a carriage return in Windows files</span>
+0051 fid=fopen(fileName,<span class="string">'r'</span>);
+0052 headerLine=fgetl(fid);
+0053 <span class="keyword">if</span> any(headerLine==9)  <span class="comment">% char(9) = horizontal tab</span>
+0054     delim=sprintf(<span class="string">'\t'</span>);
+0055 <span class="keyword">else</span>
+0056     delim=<span class="string">','</span>;
+0057 <span class="keyword">end</span>
+0058 headers=strtrim(strrep(strsplit(headerLine,delim),<span class="string">'&quot;'</span>,<span class="string">''</span>));
 0059 fmtStr=strip(repmat(<span class="string">'%q '</span>,1,numel(headers)));
 0060 hpa=textscan(fid, fmtStr, <span class="string">'Delimiter'</span>,delim);
 0061 fclose(fid);
@@ -168,14 +172,22 @@ This function is called by:
 0090 nGenes=numel(hpaData.genes);
 0091 nTissues=max(K);
 0092 
-0093 hpaData.gene2Level=sparse(I,K,L,nGenes,nTissues);
-0094 hpaData.gene2Reliability=sparse(I,K,N,nGenes,nTissues);
-0095 
-0096 <span class="keyword">if</span> hasExprType
-0097     [hpaData.types, ~, M]=unique(hpa{ci(<span class="string">'Expression type'</span>)});
-0098     hpaData.gene2Type=sparse(I,K,M,nGenes,nTissues);
-0099 <span class="keyword">end</span>
-0100 <span class="keyword">end</span></pre></div>
+0093 <span class="comment">%Keep one row per gene, tissue and cell type: the one with the highest level</span>
+0094 levelOrder={<span class="string">'High'</span>,<span class="string">'Medium'</span>,<span class="string">'Low'</span>,<span class="string">'Not detected'</span>};
+0095 [~,levelRank]=ismember(hpaData.levels,levelOrder);
+0096 levelRank(levelRank==0)=numel(levelOrder)+1;
+0097 [~,byLevel]=sort(levelRank(L));
+0098 [~,firstRow]=unique((K(byLevel)-1)*nGenes+I(byLevel));
+0099 rows=byLevel(firstRow);
+0100 
+0101 hpaData.gene2Level=sparse(I(rows),K(rows),L(rows),nGenes,nTissues);
+0102 hpaData.gene2Reliability=sparse(I(rows),K(rows),N(rows),nGenes,nTissues);
+0103 
+0104 <span class="keyword">if</span> hasExprType
+0105     [hpaData.types, ~, M]=unique(hpa{ci(<span class="string">'Expression type'</span>)});
+0106     hpaData.gene2Type=sparse(I(rows),K(rows),M(rows),nGenes,nTissues);
+0107 <span class="keyword">end</span>
+0108 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

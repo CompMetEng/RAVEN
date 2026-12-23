@@ -1,0 +1,1354 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of unslimer</title>
+  <meta name="keywords" content="unslimer">
+  <meta name="description" content="unslimer  Convert a SLIME model into a pooled lipid model and a lipid config.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">lipids</a> &gt; unslimer.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for lipids&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>unslimer
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>unslimer  Convert a SLIME model into a pooled lipid model and a lipid config.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function [model, config] = unslimer(model, profile, varargin) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> unslimer  Convert a SLIME model into a pooled lipid model and a lipid config.
+
+ Each chain-specific lipid species is replaced by the metabolite of its class, the acyl-CoA
+ and fatty acid chains by pool metabolites, and the chain-specific reactions that become
+ identical are merged into one reaction. The SLIME pseudoreactions are removed and the lipid
+ pseudoreaction is rewritten for the pooled classes. The conventions of the SLIME model
+ (ids of the pseudoreactions, chain names, classes that stay chain-specific) come from the
+ profile. The config that slimer needs to expand the pooled model again is returned, with the
+ reactions that the balance of the chains alone does not expand as the SLIME model has them.
+ The Python counterpart is raven_toolbox.lipids.unslimer.
+
+ unslimer is meant to be run once, to derive the pooled model and the config from a SLIME model.
+ The conversion is not reproducible in every case: expanding the result again with slimer gives
+ back the SLIME model only where the chain balance and the rows of the exceptions table decide
+ every expansion. Where a SLIME model has reactions that the balance cannot tell apart and that
+ no exception covers, reactions with different names can collapse into one pooled reaction, and
+ unslimer stops with an error that lists them.
+
+ Parameters
+ ----------
+ model : struct
+     SLIME model.
+ profile : struct
+     profile from readLipidProfile.
+ condition : char, optional
+     name of the condition that the abundances of the SLIME model belong to (default 'REF').
+
+ Name-Value Arguments
+ --------------------
+ verbose : logical
+     true to print a summary (default true).
+
+ Returns
+ -------
+ model : struct
+     the pooled model.
+ config : struct
+     lipid config as readLipidConfig returns it; writeLipidConfig writes it.
+
+ Examples
+ --------
+     profile = readLipidProfile('data/yeastgem/config.yml');
+     [pooledModel, config] = unslimer(slimeModel, profile, 'REF');
+     writeLipidConfig(config, 'data/yeastgem/config.yml');
+
+ See also
+ --------
+ <a href="slimer.html" class="code" title="function model = slimer(model, config, varargin)">slimer</a>, <a href="readLipidProfile.html" class="code" title="function profile = readLipidProfile(configYml)">readLipidProfile</a>, <a href="writeLipidConfig.html" class="code" title="function writeLipidConfig(config, configYml)">writeLipidConfig</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="slimer.html" class="code" title="function model = slimer(model, config, varargin)">slimer</a>	slimer  Convert a pooled lipid model into the SLIME model.</li></ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function printLog(verbose, varargin)</a></li><li><a href="#_sub2" class="code">function [id, next] = takeId(next, prefix)</a></li><li><a href="#_sub3" class="code">function next = nextNumericIds(model)</a></li><li><a href="#_sub4" class="code">function map = indexMap(ids)</a></li><li><a href="#_sub5" class="code">function comp = compOf(model, metId)</a></li><li><a href="#_sub6" class="code">function kept = keepBackbone(kept, cls, comp, id, overwrite)</a></li><li><a href="#_sub7" class="code">function list = countValue(list, value)</a></li><li><a href="#_sub8" class="code">function value = mostCommon(list)</a></li><li><a href="#_sub9" class="code">function [labels, ids] = setEntry(labels, ids, label, id, overwrite)</a></li><li><a href="#_sub10" class="code">function add = fillRxnFields(model, add, n)</a></li><li><a href="#_sub11" class="code">function model = setColumns(model, rxnIds, metsOf, coeffsOf)</a></li><li><a href="#_sub12" class="code">function text = roundText(x)</a></li><li><a href="#_sub13" class="code">function name = mergedName(names, mergeNames)</a></li><li><a href="#_sub14" class="code">function terms = topLevelOr(rule)</a></li><li><a href="#_sub15" class="code">function rule = gprUnion(rules)</a></li><li><a href="#_sub16" class="code">function text = reactionChains(stoichIds, species, speciesById)</a></li><li><a href="#_sub17" class="code">function rows = findExceptions(model, config, original, parentOf, species, speciesById, poolOf,</a></li><li><a href="#_sub18" class="code">function items = participantItems(stoichIds, species, speciesById, poolOf, coaLabel, faLabel, pools)</a></li><li><a href="#_sub19" class="code">function text = normalisedChains(text)</a></li><li><a href="#_sub20" class="code">function t = tally(parents, keys)</a></li><li><a href="#_sub21" class="code">function c = countsOf(t, parent)</a></li><li><a href="#_sub22" class="code">function inv = readInventory(model, profile)</a></li><li><a href="#_sub23" class="code">function value = firstMost(items)</a></li><li><a href="#_sub24" class="code">function k = biomassEnd(model, b, inBiomass)</a></li><li><a href="#_sub25" class="code">function model = addNamedMets(model, add)</a></li><li><a href="#_sub26" class="code">function parsed = parseSpeciesName(name)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [model, config] = unslimer(model, profile, varargin)</a>
+0002 <span class="comment">% unslimer  Convert a SLIME model into a pooled lipid model and a lipid config.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% Each chain-specific lipid species is replaced by the metabolite of its class, the acyl-CoA</span>
+0005 <span class="comment">% and fatty acid chains by pool metabolites, and the chain-specific reactions that become</span>
+0006 <span class="comment">% identical are merged into one reaction. The SLIME pseudoreactions are removed and the lipid</span>
+0007 <span class="comment">% pseudoreaction is rewritten for the pooled classes. The conventions of the SLIME model</span>
+0008 <span class="comment">% (ids of the pseudoreactions, chain names, classes that stay chain-specific) come from the</span>
+0009 <span class="comment">% profile. The config that slimer needs to expand the pooled model again is returned, with the</span>
+0010 <span class="comment">% reactions that the balance of the chains alone does not expand as the SLIME model has them.</span>
+0011 <span class="comment">% The Python counterpart is raven_toolbox.lipids.unslimer.</span>
+0012 <span class="comment">%</span>
+0013 <span class="comment">% unslimer is meant to be run once, to derive the pooled model and the config from a SLIME model.</span>
+0014 <span class="comment">% The conversion is not reproducible in every case: expanding the result again with slimer gives</span>
+0015 <span class="comment">% back the SLIME model only where the chain balance and the rows of the exceptions table decide</span>
+0016 <span class="comment">% every expansion. Where a SLIME model has reactions that the balance cannot tell apart and that</span>
+0017 <span class="comment">% no exception covers, reactions with different names can collapse into one pooled reaction, and</span>
+0018 <span class="comment">% unslimer stops with an error that lists them.</span>
+0019 <span class="comment">%</span>
+0020 <span class="comment">% Parameters</span>
+0021 <span class="comment">% ----------</span>
+0022 <span class="comment">% model : struct</span>
+0023 <span class="comment">%     SLIME model.</span>
+0024 <span class="comment">% profile : struct</span>
+0025 <span class="comment">%     profile from readLipidProfile.</span>
+0026 <span class="comment">% condition : char, optional</span>
+0027 <span class="comment">%     name of the condition that the abundances of the SLIME model belong to (default 'REF').</span>
+0028 <span class="comment">%</span>
+0029 <span class="comment">% Name-Value Arguments</span>
+0030 <span class="comment">% --------------------</span>
+0031 <span class="comment">% verbose : logical</span>
+0032 <span class="comment">%     true to print a summary (default true).</span>
+0033 <span class="comment">%</span>
+0034 <span class="comment">% Returns</span>
+0035 <span class="comment">% -------</span>
+0036 <span class="comment">% model : struct</span>
+0037 <span class="comment">%     the pooled model.</span>
+0038 <span class="comment">% config : struct</span>
+0039 <span class="comment">%     lipid config as readLipidConfig returns it; writeLipidConfig writes it.</span>
+0040 <span class="comment">%</span>
+0041 <span class="comment">% Examples</span>
+0042 <span class="comment">% --------</span>
+0043 <span class="comment">%     profile = readLipidProfile('data/yeastgem/config.yml');</span>
+0044 <span class="comment">%     [pooledModel, config] = unslimer(slimeModel, profile, 'REF');</span>
+0045 <span class="comment">%     writeLipidConfig(config, 'data/yeastgem/config.yml');</span>
+0046 <span class="comment">%</span>
+0047 <span class="comment">% See also</span>
+0048 <span class="comment">% --------</span>
+0049 <span class="comment">% slimer, readLipidProfile, writeLipidConfig</span>
+0050 
+0051 condition = <span class="string">'REF'</span>;
+0052 <span class="keyword">if</span> ~isempty(varargin) &amp;&amp; (ischar(varargin{1}) || isstring(varargin{1})) <span class="keyword">...</span>
+0053         &amp;&amp; ~ismember(char(varargin{1}), {<span class="string">'verbose'</span>})
+0054     condition = char(varargin{1});
+0055     varargin(1) = [];
+0056 <span class="keyword">end</span>
+0057 p = parseRAVENargs(varargin, {<span class="string">'verbose'</span>, true});
+0058 report = @(varargin) <a href="#_sub1" class="code" title="subfunction printLog(verbose, varargin)">printLog</a>(p.verbose, varargin{:});
+0059 
+0060 layer = profile.slimeLayer;
+0061 faClass = <span class="string">'fatty acid'</span>;
+0062 absent = [setdiff({layer.backbone_rxn, layer.chain_rxn, layer.merge_rxn, layer.backbone_exchange, <span class="keyword">...</span>
+0063     layer.chain_exchange}, model.rxns), setdiff({layer.lipid_met}, model.mets)];
+0064 <span class="keyword">if</span> ~isempty(absent)
+0065     error(<span class="string">'unslimer:missingLayer'</span>, [<span class="string">'the model lacks %s of the SLIME layer in the profile; '</span> <span class="keyword">...</span>
+0066         <span class="string">'is it a SLIME model?'</span>], strjoin(absent, <span class="string">', '</span>));
+0067 <span class="keyword">end</span>
+0068 nextId = <a href="#_sub3" class="code" title="subfunction next = nextNumericIds(model)">nextNumericIds</a>(model);
+0069 <span class="keyword">if</span> ~isfield(model, <span class="string">'grRules'</span>)
+0070     model.grRules = repmat({<span class="string">''</span>}, numel(model.rxns), 1);
+0071     model.genes = cell(0, 1);
+0072     model.rxnGeneMat = sparse(numel(model.rxns), 0);
+0073 <span class="keyword">end</span>
+0074 report(<span class="string">'Input: %d reactions, %d metabolites\n'</span>, numel(model.rxns), numel(model.mets));
+0075 
+0076 inv = <a href="#_sub22" class="code" title="subfunction inv = readInventory(model, profile)">readInventory</a>(model, profile);
+0077 total = 0;
+0078 <span class="keyword">for</span> i = 1:numel(inv.chains)
+0079     total = total + inv.chainMolar(i);
+0080 <span class="keyword">end</span>
+0081 fraction = inv.chainMolar / total;
+0082 nSplit = nnz(~cellfun(@isempty, {inv.species.splitRxnId}));
+0083 report(<span class="string">'  %d lipid classes, %d species, %d split reactions on the biomass path\n'</span>, <span class="keyword">...</span>
+0084     numel(inv.classes), numel(inv.species), nSplit);
+0085 
+0086 <span class="comment">% --- abundances, read before the SLIME layer is removed ----------------------------------------</span>
+0087 rxnIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.rxns);
+0088 metIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.mets);
+0089 jBackbone = rxnIdx(layer.backbone_rxn);
+0090 jChain = rxnIdx(layer.chain_rxn);
+0091 bioMetOfClass = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+0092 <span class="keyword">for</span> i = 1:numel(inv.classes)
+0093     <span class="keyword">if</span> ~isempty(inv.classes(i).biomassMet)
+0094         bioMetOfClass(inv.classes(i).biomassMet) = inv.classes(i).name;
+0095     <span class="keyword">end</span>
+0096 <span class="keyword">end</span>
+0097 classAbundance = struct(<span class="string">'key'</span>, {}, <span class="string">'condition'</span>, {}, <span class="string">'value'</span>, {});
+0098 plainBiomass = struct(<span class="string">'name'</span>, {}, <span class="string">'met'</span>, {});
+0099 col = model.S(:, jBackbone);
+0100 <span class="keyword">for</span> k = find(col &lt; 0)'
+0101     <span class="keyword">if</span> isKey(bioMetOfClass, model.mets{k})
+0102         classAbundance(end+1) = struct(<span class="string">'key'</span>, bioMetOfClass(model.mets{k}), <span class="keyword">...</span>
+0103             <span class="string">'condition'</span>, condition, <span class="string">'value'</span>, -full(col(k))); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0104     <span class="keyword">else</span>
+0105         <span class="comment">% a real metabolite in mmol; its abundance is the mass this coefficient makes</span>
+0106         mass = formulaMass(formulaCounts(model.metFormulas{k}));
+0107         classAbundance(end+1) = struct(<span class="string">'key'</span>, model.metNames{k}, <span class="string">'condition'</span>, condition, <span class="keyword">...</span>
+0108             <span class="string">'value'</span>, -full(col(k)) * mass / 1000); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0109         plainBiomass(end+1) = struct(<span class="string">'name'</span>, model.metNames{k}, <span class="string">'met'</span>, model.mets{k}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0110     <span class="keyword">end</span>
+0111 <span class="keyword">end</span>
+0112 chainAbundance = struct(<span class="string">'key'</span>, {}, <span class="string">'condition'</span>, {}, <span class="string">'value'</span>, {});
+0113 <span class="keyword">for</span> i = 1:numel(inv.chains)
+0114     chainAbundance(end+1) = struct(<span class="string">'key'</span>, inv.chains(i).label, <span class="string">'condition'</span>, condition, <span class="keyword">...</span>
+0115         <span class="string">'value'</span>, -full(model.S(metIdx(inv.chains(i).chainMet), jChain))); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0116 <span class="keyword">end</span>
+0117 
+0118 <span class="comment">% --- class metabolites --------------------------------------------------------------------------</span>
+0119 isSplitRxn = contains(model.rxnNames, <span class="string">'SLIME rxn'</span>);
+0120 slimeRxnIds = model.rxns(isSplitRxn);
+0121 layerRxnIds = {layer.backbone_rxn, layer.chain_rxn, layer.merge_rxn, layer.backbone_exchange, <span class="keyword">...</span>
+0122     layer.chain_exchange};
+0123 transports = {inv.classes.transportRxn};
+0124 transports = transports(~cellfun(@isempty, transports));
+0125 layerValues = struct2cell(layer)';
+0126 isBackboneName = endsWith(model.metNames, <span class="string">' backbone'</span>);
+0127 isBackbone = isBackboneName &amp; ~ismember(model.mets, layerValues);
+0128 backboneMets = model.mets(isBackbone);
+0129 classNames = {inv.classes.name};
+0130 kept = struct(<span class="string">'cls'</span>, {}, <span class="string">'comp'</span>, {}, <span class="string">'id'</span>, {});
+0131 setKept = @<a href="#_sub6" class="code" title="subfunction kept = keepBackbone(kept, cls, comp, id, overwrite)">keepBackbone</a>;
+0132 <span class="keyword">for</span> i = 1:numel(inv.classes)
+0133     c = inv.classes(i);
+0134     <span class="keyword">if</span> ~isempty(c.backboneMet)
+0135         kept = setKept(kept, c.name, <a href="#_sub5" class="code" title="subfunction comp = compOf(model, metId)">compOf</a>(model, c.backboneMet), c.backboneMet, true);
+0136         kept = setKept(kept, c.name, <a href="#_sub5" class="code" title="subfunction comp = compOf(model, metId)">compOf</a>(model, c.biomassMet), c.biomassMet, true);
+0137     <span class="keyword">end</span>
+0138 <span class="keyword">end</span>
+0139 excludedRxns = [slimeRxnIds(:); layerRxnIds(:); transports(:)];
+0140 backboneNameOf = @(id) model.metNames{metIdx(id)}(1:end-numel(<span class="string">' backbone'</span>));
+0141 <span class="keyword">for</span> b = 1:numel(backboneMets)
+0142     id = backboneMets{b};
+0143     cls = backboneNameOf(id);
+0144     rxns = find(model.S(metIdx(id), :) ~= 0);
+0145     others = false;
+0146     <span class="keyword">for</span> j = rxns
+0147         <span class="keyword">if</span> ismember(model.rxns{j}, excludedRxns)
+0148             <span class="keyword">continue</span>;
+0149         <span class="keyword">end</span>
+0150         mets = find(model.S(:, j) ~= 0);
+0151         <span class="keyword">if</span> all(isBackboneName(mets))
+0152             <span class="keyword">continue</span>;
+0153         <span class="keyword">end</span>
+0154         others = true;
+0155         <span class="keyword">break</span>;
+0156     <span class="keyword">end</span>
+0157     <span class="keyword">if</span> others &amp;&amp; ismember(cls, classNames)
+0158         kept = setKept(kept, cls, <a href="#_sub5" class="code" title="subfunction comp = compOf(model, metId)">compOf</a>(model, id), id, false);
+0159     <span class="keyword">end</span>
+0160 <span class="keyword">end</span>
+0161 
+0162 species = inv.species;
+0163 nonFa = ~strcmp({species.lipidClass}, faClass);
+0164 neededKeys = [strcat({species(nonFa).lipidClass}, char(1), {species(nonFa).comp}), <span class="keyword">...</span>
+0165     strcat({kept.cls}, char(1), {kept.comp})];
+0166 neededKeys = sort(unique(neededKeys));
+0167 neededPairs = cellfun(@(t) strsplit(t, char(1), <span class="string">'CollapseDelimiters'</span>, false), neededKeys, <span class="keyword">...</span>
+0168     <span class="string">'UniformOutput'</span>, false);
+0169 
+0170 <span class="comment">% most common charge per class (first seen wins a tie)</span>
+0171 charge = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'any'</span>);
+0172 <span class="keyword">for</span> i = 1:numel(species)
+0173     cls = species(i).lipidClass;
+0174     list = zeros(0, 2);
+0175     <span class="keyword">if</span> isKey(charge, cls)
+0176         list = charge(cls);
+0177     <span class="keyword">end</span>
+0178     charge(cls) = <a href="#_sub7" class="code" title="subfunction list = countValue(list, value)">countValue</a>(list, model.metCharges(metIdx(species(i).metId)));
+0179 <span class="keyword">end</span>
+0180 
+0181 speciesPlaces = unique(strcat({species(nonFa).lipidClass}, char(1), {species(nonFa).comp}));
+0182 unexpanded = struct(<span class="string">'lipidClass'</span>, {}, <span class="string">'comp'</span>, {}, <span class="string">'met'</span>, {});
+0183 [~, order] = sortrows([{kept.cls}', {kept.comp}', {kept.id}']);
+0184 <span class="keyword">for</span> k = order'
+0185     c = inv.classes(strcmp(classNames, kept(k).cls));
+0186     key = [kept(k).cls char(1) kept(k).comp];
+0187     <span class="keyword">if</span> ~ismember(key, speciesPlaces) &amp;&amp; ~ismember(kept(k).id, {c.backboneMet, c.biomassMet})
+0188         unexpanded(end+1) = struct(<span class="string">'lipidClass'</span>, kept(k).cls, <span class="string">'comp'</span>, kept(k).comp, <span class="keyword">...</span>
+0189             <span class="string">'met'</span>, kept(k).id); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0190         <span class="keyword">if</span> isempty(c.backboneFormula)
+0191             inv.classes(strcmp(classNames, kept(k).cls)).backboneFormula = <span class="keyword">...</span>
+0192                 model.metFormulas{metIdx(kept(k).id)};
+0193         <span class="keyword">end</span>
+0194     <span class="keyword">end</span>
+0195 <span class="keyword">end</span>
+0196 
+0197 <span class="comment">% a class metabolite that slimer left in place, because a skipped reaction still uses it, is the</span>
+0198 <span class="comment">% class metabolite of its compartment already</span>
+0199 leftPooled = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+0200 isOutside = ~ismember(model.rxns, [slimeRxnIds(:); layerRxnIds(:)]);
+0201 <span class="keyword">for</span> i = find(ismember(model.metNames, classNames))'
+0202     id = model.mets{i};
+0203     <span class="keyword">if</span> ismember(id, [{species.metId}, {kept.id}, layerValues]) || ~any(model.S(i, isOutside))
+0204         <span class="keyword">continue</span>;
+0205     <span class="keyword">end</span>
+0206     key = [model.metNames{i} char(1) <a href="#_sub5" class="code" title="subfunction comp = compOf(model, metId)">compOf</a>(model, id)];
+0207     <span class="keyword">if</span> ~isKey(leftPooled, key)
+0208         leftPooled(key) = id;
+0209     <span class="keyword">end</span>
+0210 <span class="keyword">end</span>
+0211 
+0212 classMet = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);   <span class="comment">% class|comp -&gt; id</span>
+0213 newMets = struct(<span class="string">'mets'</span>, {{}}, <span class="string">'metNames'</span>, {{}}, <span class="string">'compartments'</span>, {{}}, <span class="string">'metFormulas'</span>, {{}}, <span class="keyword">...</span>
+0214     <span class="string">'metCharges'</span>, []);
+0215 <span class="keyword">for</span> k = 1:numel(neededPairs)
+0216     cls = neededPairs{k}{1};
+0217     comp = neededPairs{k}{2};
+0218     c = inv.classes(strcmp(classNames, cls));
+0219     row = find(strcmp({kept.cls}, cls) &amp; strcmp({kept.comp}, comp), 1);
+0220     z = <a href="#_sub8" class="code" title="subfunction value = mostCommon(list)">mostCommon</a>(charge(cls));
+0221     <span class="keyword">if</span> isempty(row) &amp;&amp; isKey(leftPooled, [cls char(1) comp])
+0222         id = leftPooled([cls char(1) comp]);
+0223         j = metIdx(id);
+0224         model.metFormulas{j} = c.formula;
+0225         model.metCharges(j) = z;
+0226     <span class="keyword">elseif</span> isempty(row)
+0227         [id, nextId] = <a href="#_sub2" class="code" title="subfunction [id, next] = takeId(next, prefix)">takeId</a>(nextId, <span class="string">'s'</span>);
+0228         newMets.mets{end+1, 1} = id;
+0229         newMets.metNames{end+1, 1} = cls;
+0230         newMets.compartments{end+1, 1} = comp;
+0231         newMets.metFormulas{end+1, 1} = c.formula;
+0232         newMets.metCharges(end+1, 1) = z;
+0233     <span class="keyword">else</span>
+0234         id = kept(row).id;
+0235         j = metIdx(id);
+0236         model.metNames{j} = cls;
+0237         model.metFormulas{j} = c.formula;
+0238         model.metCharges(j) = z;
+0239     <span class="keyword">end</span>
+0240     classMet([cls char(1) comp]) = id;
+0241 <span class="keyword">end</span>
+0242 model = <a href="#_sub25" class="code" title="subfunction model = addNamedMets(model, add)">addNamedMets</a>(model, newMets);
+0243 metIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.mets);
+0244 <span class="keyword">for</span> i = 1:numel(species)
+0245     <span class="keyword">if</span> ~strcmp(species(i).lipidClass, faClass)
+0246         species(i).parentMet = classMet([species(i).lipidClass char(1) species(i).comp]);
+0247     <span class="keyword">end</span>
+0248 <span class="keyword">end</span>
+0249 report(<span class="string">'  %d class metabolites, %d with the id of the backbone they replace\n'</span>, <span class="keyword">...</span>
+0250     numel(neededPairs), numel(unique({kept.id})));
+0251 
+0252 <span class="comment">% --- pools --------------------------------------------------------------------------------------</span>
+0253 speciesIds = {species.metId};
+0254 collapseFrom = speciesIds(nonFa);
+0255 collapseTo = {species(nonFa).parentMet};
+0256 <span class="keyword">for</span> k = 1:numel(kept)
+0257     <span class="keyword">if</span> ~ismember(kept(k).id, collapseFrom)
+0258         collapseFrom{end+1} = kept(k).id; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0259         collapseTo{end+1} = classMet([kept(k).cls char(1) kept(k).comp]); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0260     <span class="keyword">end</span>
+0261 <span class="keyword">end</span>
+0262 collapse = containers.Map(collapseFrom, collapseTo);
+0263 coaLabel = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+0264 faLabel = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+0265 <span class="keyword">for</span> i = 1:numel(inv.chains)
+0266     <span class="keyword">for</span> m = inv.chains(i).acylCoa
+0267         coaLabel(m{1}) = inv.chains(i).label;
+0268     <span class="keyword">end</span>
+0269     <span class="keyword">for</span> m = inv.chains(i).fattyAcid
+0270         faLabel(m{1}) = inv.chains(i).label;
+0271     <span class="keyword">end</span>
+0272 <span class="keyword">end</span>
+0273 
+0274 excludedFromLipid = [slimeRxnIds(:); layerRxnIds(:)];
+0275 inCollapse = ismember(model.mets, collapseFrom);
+0276 usesCollapse = full(any(model.S(inCollapse, :) ~= 0, 1))';
+0277 lipidIdx = find(usesCollapse &amp; ~ismember(model.rxns, excludedFromLipid))';
+0278 lipidRxnIds = model.rxns(lipidIdx);
+0279 
+0280 <span class="comment">% pooled metabolites by kind and compartment: labels and ids in order of first use</span>
+0281 kinds = {<span class="string">'acyl_coa'</span>, <span class="string">'fatty_acid'</span>};
+0282 labelMaps = {coaLabel, faLabel};
+0283 pooled = struct(<span class="string">'acyl_coa'</span>, containers.Map(), <span class="string">'fatty_acid'</span>, containers.Map());
+0284 <span class="keyword">for</span> kk = 1:2
+0285     labels = labelMaps{kk};
+0286     <span class="keyword">for</span> j = lipidIdx
+0287         <span class="keyword">for</span> k = find(model.S(:, j) ~= 0)'
+0288             <span class="keyword">if</span> isKey(labels, model.mets{k})
+0289                 comp = model.comps{model.metComps(k)};
+0290                 entry = struct(<span class="string">'labels'</span>, {{}}, <span class="string">'ids'</span>, {{}});
+0291                 <span class="keyword">if</span> isKey(pooled.(kinds{kk}), comp)
+0292                     entry = pooled.(kinds{kk})(comp);
+0293                 <span class="keyword">end</span>
+0294                 [entry.labels, entry.ids] = <a href="#_sub9" class="code" title="subfunction [labels, ids] = setEntry(labels, ids, label, id, overwrite)">setEntry</a>(entry.labels, entry.ids, labels(model.mets{k}), model.mets{k});
+0295                 pooled.(kinds{kk})(comp) = entry;
+0296             <span class="keyword">end</span>
+0297         <span class="keyword">end</span>
+0298     <span class="keyword">end</span>
+0299 <span class="keyword">end</span>
+0300 
+0301 faIdx = find(strcmp(classNames, faClass), 1);
+0302 pools = struct(<span class="string">'kind'</span>, {}, <span class="string">'comp'</span>, {}, <span class="string">'met'</span>, {}, <span class="string">'rxn'</span>, {});
+0303 template = struct(<span class="string">'acyl_coa'</span>, {{<span class="string">'acyl-CoA'</span>, <span class="string">'acyl-CoA pool'</span>}}, <span class="string">'fatty_acid'</span>, {{<span class="string">'fatty acid'</span>, <span class="string">'fatty acid pool'</span>}});
+0304 <span class="comment">% a pool metabolite that slimer left in place, because a skipped reaction still uses it, is the pool</span>
+0305 <span class="comment">% metabolite of its compartment already</span>
+0306 leftPools = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+0307 isOutside = ~ismember(model.rxns, [slimeRxnIds(:); layerRxnIds(:)]);
+0308 poolNames = {template.acyl_coa{1}, template.fatty_acid{1}};
+0309 <span class="keyword">for</span> i = find(ismember(model.metNames, poolNames))'
+0310     id = model.mets{i};
+0311     <span class="keyword">if</span> ismember(id, [coaLabel.keys, faLabel.keys, {species.metId}, {kept.id}, layerValues]) <span class="keyword">...</span>
+0312             || ~any(model.S(i, isOutside))
+0313         <span class="keyword">continue</span>;
+0314     <span class="keyword">end</span>
+0315     key = [model.metNames{i} char(1) <a href="#_sub5" class="code" title="subfunction comp = compOf(model, metId)">compOf</a>(model, id)];
+0316     <span class="keyword">if</span> ~isKey(leftPools, key)
+0317         leftPools(key) = id;
+0318     <span class="keyword">end</span>
+0319 <span class="keyword">end</span>
+0320 metEdits = struct(<span class="string">'id'</span>, {}, <span class="string">'name'</span>, {}, <span class="string">'formula'</span>, {}, <span class="string">'charge'</span>, {});
+0321 newPoolMets = struct(<span class="string">'mets'</span>, {{}}, <span class="string">'metNames'</span>, {{}}, <span class="string">'compartments'</span>, {{}}, <span class="string">'metFormulas'</span>, {{}}, <span class="keyword">...</span>
+0322     <span class="string">'metCharges'</span>, []);
+0323 poolRxns = struct(<span class="string">'id'</span>, {}, <span class="string">'name'</span>, {}, <span class="string">'mets'</span>, {}, <span class="string">'coeffs'</span>, {});
+0324 compName = containers.Map(model.comps, model.comps);
+0325 <span class="keyword">if</span> isfield(model, <span class="string">'compNames'</span>) &amp;&amp; numel(model.compNames) == numel(model.comps)
+0326     compName = containers.Map(model.comps, model.compNames);
+0327 <span class="keyword">end</span>
+0328 <span class="keyword">for</span> kk = 1:2
+0329     kind = kinds{kk};
+0330     membersByComp = containers.Map(pooled.(kind).keys, pooled.(kind).values);
+0331     <span class="keyword">if</span> strcmp(kind, <span class="string">'fatty_acid'</span>) &amp;&amp; ~isempty(faIdx)
+0332         <span class="keyword">if</span> ~isKey(membersByComp, <span class="string">'c'</span>)
+0333             membersByComp(<span class="string">'c'</span>) = struct(<span class="string">'labels'</span>, {{}}, <span class="string">'ids'</span>, {{}});
+0334         <span class="keyword">end</span>
+0335         entry = membersByComp(<span class="string">'c'</span>);
+0336         <span class="keyword">for</span> i = 1:numel(inv.chains)
+0337             <span class="keyword">for</span> m = inv.chains(i).fattyAcid
+0338                 <span class="keyword">if</span> strcmp(<a href="#_sub5" class="code" title="subfunction comp = compOf(model, metId)">compOf</a>(model, m{1}), <span class="string">'c'</span>)
+0339                     [entry.labels, entry.ids] = <a href="#_sub9" class="code" title="subfunction [labels, ids] = setEntry(labels, ids, label, id, overwrite)">setEntry</a>(entry.labels, entry.ids, <span class="keyword">...</span>
+0340                         inv.chains(i).label, m{1}, false);
+0341                 <span class="keyword">end</span>
+0342             <span class="keyword">end</span>
+0343         <span class="keyword">end</span>
+0344         membersByComp(<span class="string">'c'</span>) = entry;
+0345         <span class="keyword">if</span> isKey(pooled.fatty_acid, <span class="string">'c'</span>)
+0346             pooled.fatty_acid(<span class="string">'c'</span>) = entry;
+0347         <span class="keyword">end</span>
+0348     <span class="keyword">end</span>
+0349     comps = sort(membersByComp.keys);
+0350     poolMet = containers.Map();
+0351     <span class="keyword">for</span> c = 1:numel(comps)
+0352         comp = comps{c};
+0353         entry = membersByComp(comp);
+0354         exampleId = entry.ids{1};
+0355         example = metIdx(exampleId);
+0356         <span class="keyword">if</span> isKey(coaLabel, exampleId)
+0357             exLabel = coaLabel(exampleId);
+0358         <span class="keyword">else</span>
+0359             exLabel = faLabel(exampleId);
+0360         <span class="keyword">end</span>
+0361         generic = formulaChains(model.metFormulas{example}, {exLabel}, <span class="string">'generic'</span>);
+0362         <span class="keyword">if</span> strcmp(kind, <span class="string">'fatty_acid'</span>) &amp;&amp; ~isempty(faIdx) &amp;&amp; strcmp(comp, <span class="string">'c'</span>)
+0363             id = inv.classes(faIdx).biomassMet;
+0364             metEdits(end+1) = struct(<span class="string">'id'</span>, id, <span class="string">'name'</span>, template.(kind){1}, <span class="string">'formula'</span>, generic, <span class="keyword">...</span>
+0365                 <span class="string">'charge'</span>, model.metCharges(example)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0366         <span class="keyword">elseif</span> isKey(leftPools, [template.(kind){1} char(1) comp])
+0367             id = leftPools([template.(kind){1} char(1) comp]);
+0368             metEdits(end+1) = struct(<span class="string">'id'</span>, id, <span class="string">'name'</span>, template.(kind){1}, <span class="string">'formula'</span>, generic, <span class="keyword">...</span>
+0369                 <span class="string">'charge'</span>, model.metCharges(example)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0370         <span class="keyword">else</span>
+0371             [id, nextId] = <a href="#_sub2" class="code" title="subfunction [id, next] = takeId(next, prefix)">takeId</a>(nextId, <span class="string">'s'</span>);
+0372             newPoolMets.mets{end+1, 1} = id;
+0373             newPoolMets.metNames{end+1, 1} = template.(kind){1};
+0374             newPoolMets.compartments{end+1, 1} = comp;
+0375             newPoolMets.metFormulas{end+1, 1} = generic;
+0376             newPoolMets.metCharges(end+1, 1) = model.metCharges(example);
+0377         <span class="keyword">end</span>
+0378         poolMet(comp) = id;
+0379         <span class="keyword">if</span> strcmp(kind, <span class="string">'fatty_acid'</span>)
+0380             classMet([faClass char(1) comp]) = id;
+0381         <span class="keyword">end</span>
+0382     <span class="keyword">end</span>
+0383     <span class="keyword">for</span> c = 1:numel(comps)
+0384         comp = comps{c};
+0385         entry = membersByComp(comp);
+0386         [lab, order] = sort(entry.labels);
+0387         ids = entry.ids(order);
+0388         share = zeros(1, numel(lab));
+0389         <span class="keyword">for</span> i = 1:numel(lab)
+0390             share(i) = fraction(strcmp({inv.chains.label}, lab{i}));
+0391         <span class="keyword">end</span>
+0392         norm = 0;
+0393         <span class="keyword">for</span> i = 1:numel(lab)
+0394             norm = norm + share(i);
+0395         <span class="keyword">end</span>
+0396         [id, nextId] = <a href="#_sub2" class="code" title="subfunction [id, next] = takeId(next, prefix)">takeId</a>(nextId, <span class="string">'r'</span>);
+0397         poolRxns(end+1) = struct(<span class="string">'id'</span>, id, <span class="keyword">...</span>
+0398             <span class="string">'name'</span>, sprintf(<span class="string">'%s, %s'</span>, template.(kind){2}, compName(comp)), <span class="keyword">...</span>
+0399             <span class="string">'mets'</span>, {[ids(:)', {poolMet(comp)}]}, <span class="string">'coeffs'</span>, [-share / norm, 1]); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0400         pools(end+1) = struct(<span class="string">'kind'</span>, kind, <span class="string">'comp'</span>, comp, <span class="string">'met'</span>, poolMet(comp), <span class="string">'rxn'</span>, id); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0401         <span class="keyword">if</span> numel(lab) &lt; numel(inv.chains)
+0402             report(<span class="string">'  NOTE: %s in [%s] has only %s; their ratio is renormalised\n'</span>, <span class="keyword">...</span>
+0403                 template.(kind){2}, comp, strjoin(lab, <span class="string">', '</span>));
+0404         <span class="keyword">end</span>
+0405     <span class="keyword">end</span>
+0406 <span class="keyword">end</span>
+0407 model = <a href="#_sub25" class="code" title="subfunction model = addNamedMets(model, add)">addNamedMets</a>(model, newPoolMets);
+0408 <span class="keyword">for</span> e = metEdits
+0409     j = find(strcmp(model.mets, e.id), 1);
+0410     model.metNames{j} = e.name;
+0411     model.metFormulas{j} = e.formula;
+0412     model.metCharges(j) = e.charge;
+0413 <span class="keyword">end</span>
+0414 <span class="keyword">for</span> i = 1:numel(species)
+0415     <span class="keyword">if</span> strcmp(species(i).lipidClass, faClass)
+0416         species(i).parentMet = poolMet(<span class="string">'c'</span>);
+0417     <span class="keyword">end</span>
+0418 <span class="keyword">end</span>
+0419 <span class="comment">% poolMet holds the last kind (fatty acid) only, as intended: fatty acid species go to its pool</span>
+0420 poolRxnStruct = struct(<span class="string">'rxns'</span>, {{poolRxns.id}'}, <span class="string">'rxnNames'</span>, {{poolRxns.name}'}, <span class="keyword">...</span>
+0421     <span class="string">'mets'</span>, {{poolRxns.mets}'}, <span class="string">'stoichCoeffs'</span>, {{poolRxns.coeffs}'}, <span class="keyword">...</span>
+0422     <span class="string">'lb'</span>, -1000 * ones(numel(poolRxns), 1), <span class="string">'ub'</span>, 1000 * ones(numel(poolRxns), 1));
+0423 poolRxnStruct = <a href="#_sub10" class="code" title="subfunction add = fillRxnFields(model, add, n)">fillRxnFields</a>(model, poolRxnStruct, numel(poolRxns));
+0424 model = addRxns(model, poolRxnStruct);
+0425 model = <a href="#_sub11" class="code" title="subfunction model = setColumns(model, rxnIds, metsOf, coeffsOf)">setColumns</a>(model, poolRxnStruct.rxns, poolRxnStruct.mets, poolRxnStruct.stoichCoeffs);
+0426 rxnIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.rxns);
+0427 
+0428 <span class="comment">% --- rewrite the lipid reactions -----------------------------------------------------------------</span>
+0429 original = struct(<span class="string">'id'</span>, lipidRxnIds(:), <span class="string">'stoichIds'</span>, cell(numel(lipidIdx), 1), <span class="keyword">...</span>
+0430     <span class="string">'stoichCoeffs'</span>, [], <span class="string">'name'</span>, [], <span class="string">'gpr'</span>, [], <span class="string">'note'</span>, []);
+0431 poolOf = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+0432 <span class="keyword">for</span> kk = 1:2
+0433     labels = labelMaps{kk};
+0434     <span class="keyword">for</span> id = labels.keys
+0435         comp = <a href="#_sub5" class="code" title="subfunction comp = compOf(model, metId)">compOf</a>(model, id{1});
+0436         poolIdx = find(strcmp({pools.kind}, kinds{kk}) &amp; strcmp({pools.comp}, comp), 1);
+0437         <span class="keyword">if</span> ~isempty(poolIdx) &amp;&amp; isKey(pooled.(kinds{kk}), comp) <span class="keyword">...</span>
+0438                 &amp;&amp; ismember(id{1}, pooled.(kinds{kk})(comp).ids)
+0439             poolOf(id{1}) = pools(poolIdx).met;
+0440         <span class="keyword">end</span>
+0441     <span class="keyword">end</span>
+0442 <span class="keyword">end</span>
+0443 hasNotes = isfield(model, <span class="string">'rxnNotes'</span>) &amp;&amp; numel(model.rxnNotes) == numel(model.rxns);
+0444 hasConf = isfield(model, <span class="string">'rxnConfidenceScores'</span>) &amp;&amp; numel(model.rxnConfidenceScores) == numel(model.rxns);
+0445 newCols = cell(numel(lipidRxnIds), 2);
+0446 <span class="keyword">for</span> n = 1:numel(lipidRxnIds)
+0447     j = rxnIdx(lipidRxnIds{n});
+0448     ks = find(model.S(:, j) ~= 0)';
+0449     original(n).stoichIds = model.mets(ks)';
+0450     original(n).stoichCoeffs = full(model.S(ks, j))';
+0451     original(n).name = model.rxnNames{j};
+0452     original(n).gpr = model.grRules{j};
+0453     original(n).note = <span class="string">''</span>;
+0454     <span class="keyword">if</span> hasNotes
+0455         original(n).note = model.rxnNotes{j};
+0456     <span class="keyword">end</span>
+0457     targets = cell(1, numel(ks));
+0458     <span class="keyword">for</span> q = 1:numel(ks)
+0459         id = model.mets{ks(q)};
+0460         <span class="keyword">if</span> isKey(collapse, id)
+0461             targets{q} = collapse(id);
+0462         <span class="keyword">elseif</span> isKey(poolOf, id)
+0463             targets{q} = poolOf(id);
+0464         <span class="keyword">else</span>
+0465             targets{q} = id;
+0466         <span class="keyword">end</span>
+0467     <span class="keyword">end</span>
+0468     [uniqueTargets, ~, g] = unique(targets, <span class="string">'stable'</span>);
+0469     sums = accumarray(g(:), original(n).stoichCoeffs(:))';
+0470     keep = abs(sums) &gt; 1e-12;
+0471     newCols{n, 1} = uniqueTargets(keep);
+0472     newCols{n, 2} = sums(keep);
+0473 <span class="keyword">end</span>
+0474 empty = cellfun(@isempty, newCols(:, 1));
+0475 <span class="keyword">if</span> any(empty)
+0476     error(<span class="string">'unslimer:emptyReaction'</span>, <span class="string">'reactions empty after collapse: %s'</span>, <span class="keyword">...</span>
+0477         strjoin(lipidRxnIds(find(empty, 10)), <span class="string">', '</span>));
+0478 <span class="keyword">end</span>
+0479 model = <a href="#_sub11" class="code" title="subfunction model = setColumns(model, rxnIds, metsOf, coeffsOf)">setColumns</a>(model, lipidRxnIds, newCols(:, 1), newCols(:, 2));
+0480 
+0481 <span class="comment">% --- remove the SLIME layer ----------------------------------------------------------------------</span>
+0482 excludedBackbones = backboneMets(~ismember(backboneMets, collapseFrom));
+0483 inMets = ismember(model.mets, [excludedBackbones(:); collapseFrom(:)]);
+0484 isExcl = ismember(model.mets, excludedBackbones);
+0485 nOther = full(sum(model.S(~inMets, :) ~= 0, 1));
+0486 nExcl = full(sum(model.S(isExcl, :) ~= 0, 1));
+0487 nAny = full(sum(model.S ~= 0, 1));
+0488 blockedIdx = find(nAny &gt; 0 &amp; nOther == 0 &amp; nExcl &gt; 0 &amp; ~ismember(model.rxns', transports));
+0489 blockedTransports = model.rxns(blockedIdx);
+0490 removed = [sort(slimeRxnIds(:)); blockedTransports(:); {layer.backbone_rxn; layer.chain_rxn; <span class="keyword">...</span>
+0491     layer.backbone_exchange; layer.chain_exchange}];
+0492 model = removeReactions(model, removed, false, false, false);
+0493 report(<span class="string">'  removed %d split reactions, %d transports of backbones off the biomass path, and the backbone and chain pseudoreactions\n'</span>, <span class="keyword">...</span>
+0494     numel(slimeRxnIds), numel(blockedTransports));
+0495 rxnIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.rxns);
+0496 metIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.mets);
+0497 
+0498 <span class="comment">% --- merge duplicates ----------------------------------------------------------------------------</span>
+0499 lookupSpecies = {};
+0500 lookupClass = {};
+0501 <span class="keyword">for</span> i = 1:numel(species)
+0502     c = inv.classes(strcmp(classNames, species(i).lipidClass));
+0503     <span class="keyword">if</span> strcmp(c.nameStyle, <span class="string">'lookup'</span>)
+0504         lookupSpecies{end+1} = model.metNames{metIdx(species(i).metId)}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0505         lookupClass{end+1} = species(i).lipidClass; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0506     <span class="keyword">end</span>
+0507 <span class="keyword">end</span>
+0508 [~, order] = sort(-cellfun(@numel, lookupSpecies));
+0509 lookupSpecies = lookupSpecies(order);
+0510 lookupClass = lookupClass(order);
+0511 
+0512 groupKeys = cell(numel(lipidRxnIds), 1);
+0513 <span class="keyword">for</span> n = 1:numel(lipidRxnIds)
+0514     j = rxnIdx(lipidRxnIds{n});
+0515     ks = find(model.S(:, j) ~= 0)';
+0516     ids = model.mets(ks)';
+0517     coeffs = full(model.S(ks, j))';
+0518     [ids, order] = sort(ids);
+0519     coeffs = coeffs(order);
+0520     parts = cell(1, numel(ids));
+0521     <span class="keyword">for</span> q = 1:numel(ids)
+0522         parts{q} = sprintf(<span class="string">'%s:%s'</span>, ids{q}, <a href="#_sub12" class="code" title="subfunction text = roundText(x)">roundText</a>(coeffs(q)));
+0523     <span class="keyword">end</span>
+0524     groupKeys{n} = sprintf(<span class="string">'%s|%.17g|%.17g'</span>, strjoin(parts, <span class="string">','</span>), model.lb(j), model.ub(j));
+0525 <span class="keyword">end</span>
+0526 [~, firstIdx, g] = unique(groupKeys, <span class="string">'stable'</span>);
+0527 nGroups = numel(firstIdx);
+0528 parentOf = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+0529 toRemove = {};
+0530 survivorUpdates = struct(<span class="string">'id'</span>, {}, <span class="string">'name'</span>, {}, <span class="string">'gpr'</span>, {}, <span class="string">'members'</span>, {});
+0531 mergeNames = profile.mergeNames;
+0532 <span class="keyword">for</span> k = 1:nGroups
+0533     members = lipidRxnIds(g == k);
+0534     members = sort(members(:));
+0535     survivor = members{1};
+0536     memberIdx = cellfun(@(id) find(strcmp({original.id}, id), 1), members);
+0537     names = cell(1, numel(members));
+0538     <span class="keyword">for</span> q = 1:numel(members)
+0539         nm = regexprep(original(memberIdx(q)).name, <span class="string">'\s*\((?:\d+-)?\d+:\d+(?:[,;|]\s*(?:\d+-)?\d+:\d+)*\)'</span>, <span class="string">''</span>);
+0540         nm = strtrim(regexprep(nm, <span class="string">'\s{2,}'</span>, <span class="string">' '</span>));
+0541         <span class="keyword">for</span> s = 1:numel(lookupSpecies)
+0542             nm = strrep(nm, lookupSpecies{s}, lookupClass{s});
+0543         <span class="keyword">end</span>
+0544         names{q} = nm;
+0545     <span class="keyword">end</span>
+0546     names = unique(names);
+0547     merged = <a href="#_sub13" class="code" title="subfunction name = mergedName(names, mergeNames)">mergedName</a>(names, mergeNames);
+0548     <span class="keyword">if</span> isempty(merged)
+0549         error(<span class="string">'unslimer:namesDiffer'</span>, [<span class="string">'reactions %s become identical but their names differ: '</span> <span class="keyword">...</span>
+0550             <span class="string">'%s'</span>], strjoin(members', <span class="string">', '</span>), strjoin(names, <span class="string">', '</span>));
+0551     <span class="keyword">end</span>
+0552     <span class="keyword">if</span> hasConf
+0553         conf = model.rxnConfidenceScores(cellfun(@(id) rxnIdx(id), members));
+0554         <span class="keyword">if</span> numel(unique(conf(~isnan(conf)))) &gt; 1 || (any(isnan(conf)) &amp;&amp; any(~isnan(conf)))
+0555             error(<span class="string">'unslimer:confidenceDiffers'</span>, [<span class="string">'reactions %s become identical but their '</span> <span class="keyword">...</span>
+0556                 <span class="string">'confidence scores differ'</span>], strjoin(members', <span class="string">', '</span>));
+0557         <span class="keyword">end</span>
+0558     <span class="keyword">end</span>
+0559     <span class="keyword">for</span> q = 1:numel(members)
+0560         parentOf(members{q}) = survivor;
+0561     <span class="keyword">end</span>
+0562     toRemove = [toRemove; members(2:end)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0563     survivorUpdates(end+1) = struct(<span class="string">'id'</span>, survivor, <span class="string">'name'</span>, merged, <span class="keyword">...</span>
+0564         <span class="string">'gpr'</span>, <a href="#_sub15" class="code" title="subfunction rule = gprUnion(rules)">gprUnion</a>({original(memberIdx).gpr}), <span class="string">'members'</span>, {members}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0565 <span class="keyword">end</span>
+0566 <span class="keyword">for</span> u = survivorUpdates
+0567     j = rxnIdx(u.id);
+0568     model.rxnNames{j} = u.name;
+0569     model.grRules{j} = u.gpr;
+0570     <span class="keyword">if</span> isfield(model, <span class="string">'rxnGeneMat'</span>) &amp;&amp; size(model.rxnGeneMat, 1) == numel(model.rxns)
+0571         rows = cellfun(@(id) rxnIdx(id), u.members);
+0572         model.rxnGeneMat(j, :) = any(model.rxnGeneMat(rows, :), 1);
+0573     <span class="keyword">end</span>
+0574 <span class="keyword">end</span>
+0575 model = removeReactions(model, toRemove, false, false, false);
+0576 report(<span class="string">'  merged %d lipid reactions into %d\n'</span>, numel(lipidRxnIds), nGroups);
+0577 rxnIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.rxns);
+0578 metIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.mets);
+0579 stoichKeys = cell(nGroups, 1);
+0580 survivors = {survivorUpdates.id};
+0581 <span class="keyword">for</span> k = 1:nGroups
+0582     j = rxnIdx(survivors{k});
+0583     ks = find(model.S(:, j) ~= 0)';
+0584     [ids, order] = sort(model.mets(ks)');
+0585     coeffs = full(model.S(ks, j))';
+0586     parts = arrayfun(@(q) sprintf(<span class="string">'%s:%s'</span>, ids{q}, <a href="#_sub12" class="code" title="subfunction text = roundText(x)">roundText</a>(coeffs(order(q)))), 1:numel(ids), <span class="keyword">...</span>
+0587         <span class="string">'UniformOutput'</span>, false);
+0588     stoichKeys{k} = strjoin(parts, <span class="string">','</span>);
+0589 <span class="keyword">end</span>
+0590 [~, ~, gs] = unique(stoichKeys, <span class="string">'stable'</span>);
+0591 <span class="keyword">for</span> k = 1:max(gs)
+0592     same = find(gs == k)';
+0593     <span class="keyword">if</span> numel(same) &gt; 1
+0594         texts = arrayfun(@(q) sprintf(<span class="string">'%s [%g, %g]'</span>, survivors{q}, model.lb(rxnIdx(survivors{q})), <span class="keyword">...</span>
+0595             model.ub(rxnIdx(survivors{q}))), same, <span class="string">'UniformOutput'</span>, false);
+0596         report(<span class="string">'  NOTE: reactions with identical stoichiometry and different bounds, left unmerged: %s\n'</span>, <span class="keyword">...</span>
+0597             strjoin(texts, <span class="string">', '</span>));
+0598     <span class="keyword">end</span>
+0599 <span class="keyword">end</span>
+0600 
+0601 <span class="comment">% --- lipid pseudoreaction ------------------------------------------------------------------------</span>
+0602 meanR = 0;
+0603 <span class="keyword">for</span> i = 1:numel(inv.chains)
+0604     n = sscanf(inv.chains(i).label, <span class="string">'%d:%d'</span>);   <span class="comment">% the alkyl part R of C:D is C(C-1) H(2(C-1)+1-2D)</span>
+0605     meanR = meanR + fraction(i) * formulaMass(struct(<span class="string">'C'</span>, n(1) - 1, <span class="string">'H'</span>, 2 * (n(1) - 1) + 1 - 2 * n(2)));
+0606 <span class="keyword">end</span>
+0607 jMerge = rxnIdx(layer.merge_rxn);
+0608 mergeIds = {};
+0609 mergeCoeffs = [];
+0610 <span class="keyword">for</span> i = 1:numel(classAbundance)
+0611     key = classAbundance(i).key;
+0612     grams = classAbundance(i).value;
+0613     plainRow = find(strcmp({plainBiomass.name}, key), 1);
+0614     <span class="keyword">if</span> ~isempty(plainRow)
+0615         id = plainBiomass(plainRow).met;
+0616         mw = formulaMass(formulaCounts(model.metFormulas{metIdx(id)}));
+0617     <span class="keyword">else</span>
+0618         c = inv.classes(strcmp(classNames, key));
+0619         id = c.biomassMet;
+0620         counts = formulaCounts(c.formula);
+0621         mw = formulaMass(counts) + counts.R * meanR;
+0622     <span class="keyword">end</span>
+0623     mergeIds{end+1} = id; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0624     mergeCoeffs(end+1) = -grams / (mw / 1000); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0625 <span class="keyword">end</span>
+0626 mergeIds{end+1} = layer.lipid_met;
+0627 mergeCoeffs(end+1) = 1;
+0628 model = <a href="#_sub11" class="code" title="subfunction model = setColumns(model, rxnIds, metsOf, coeffsOf)">setColumns</a>(model, {layer.merge_rxn}, {mergeIds}, {mergeCoeffs});
+0629 model.rxnNames{jMerge} = <span class="string">'lipid pseudoreaction'</span>;
+0630 model.lb(jMerge) = 0;
+0631 model.ub(jMerge) = 1000;
+0632 <span class="keyword">if</span> isfield(model, <span class="string">'rev'</span>)
+0633     model.rev(jMerge) = 0;
+0634 <span class="keyword">end</span>
+0635 
+0636 <span class="comment">% --- remove orphaned metabolites -----------------------------------------------------------------</span>
+0637 used = full(any(model.S ~= 0, 2));
+0638 isChainMet = ~cellfun(@isempty, regexp(model.metNames, <span class="string">'^C\d+:\d+ chain$'</span>, <span class="string">'once'</span>));
+0639 isSpeciesMet = ismember(model.mets, speciesIds(nonFa));
+0640 orphan = ~used &amp; (isSpeciesMet | isChainMet | ismember(model.mets, {layer.backbone_met, layer.chain_met}) <span class="keyword">...</span>
+0641     | ismember(model.mets, backboneMets));
+0642 model = removeMets(model, model.mets(orphan), false, false, false, false);
+0643 leftover = model.mets(endsWith(model.metNames, <span class="string">' backbone'</span>) <span class="keyword">...</span>
+0644     &amp; ~ismember(cellfun(@(n) n(1:end-numel(<span class="string">' backbone'</span>)), model.metNames, <span class="string">'UniformOutput'</span>, false), <span class="keyword">...</span>
+0645     profile.excludedClasses));
+0646 <span class="keyword">if</span> ~isempty(leftover)
+0647     error(<span class="string">'unslimer:backbonesLeft'</span>, <span class="string">'backbone metabolites left in the pooled model: %s'</span>, <span class="keyword">...</span>
+0648         strjoin(leftover', <span class="string">', '</span>));
+0649 <span class="keyword">end</span>
+0650 report(<span class="string">'  removed %d metabolites\n'</span>, nnz(orphan));
+0651 rxnIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.rxns);
+0652 metIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.mets);
+0653 
+0654 <span class="comment">% --- config --------------------------------------------------------------------------------------</span>
+0655 config = struct();
+0656 config.tables = <span class="string">'lipids/'</span>;
+0657 config.defaultCondition = condition;
+0658 config.pooledBiomassRxn = layer.merge_rxn;
+0659 config.slimeLayer = layer;
+0660 config.chains = inv.chains;
+0661 config.excludedClasses = profile.excludedClasses(:)';
+0662 config.pools = pools;
+0663 plainRows = struct(<span class="string">'name'</span>, {}, <span class="string">'positions'</span>, {}, <span class="string">'nameStyle'</span>, {}, <span class="string">'formula'</span>, {}, <span class="string">'splitComp'</span>, {}, <span class="keyword">...</span>
+0664     <span class="string">'backboneMet'</span>, {}, <span class="string">'backboneFormula'</span>, {}, <span class="string">'transportRxn'</span>, {}, <span class="string">'biomassMet'</span>, {});
+0665 <span class="keyword">for</span> i = 1:numel(plainBiomass)
+0666     plainRows(end+1) = struct(<span class="string">'name'</span>, plainBiomass(i).name, <span class="string">'positions'</span>, 0, <span class="string">'nameStyle'</span>, <span class="string">''</span>, <span class="keyword">...</span>
+0667         <span class="string">'formula'</span>, model.metFormulas{metIdx(plainBiomass(i).met)}, <span class="string">'splitComp'</span>, <span class="string">''</span>, <span class="keyword">...</span>
+0668         <span class="string">'backboneMet'</span>, <span class="string">''</span>, <span class="string">'backboneFormula'</span>, <span class="string">''</span>, <span class="string">'transportRxn'</span>, <span class="string">''</span>, <span class="keyword">...</span>
+0669         <span class="string">'biomassMet'</span>, plainBiomass(i).met); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0670 <span class="keyword">end</span>
+0671 [~, order] = sort({inv.classes.name});
+0672 config.classes = [inv.classes(order), plainRows];
+0673 speciesKeys = cell(numel(species), 1);
+0674 <span class="keyword">for</span> i = 1:numel(species)
+0675     speciesKeys{i} = strjoin([{species(i).lipidClass, species(i).comp}, species(i).chains], char(1));
+0676 <span class="keyword">end</span>
+0677 [~, order] = sort(speciesKeys);
+0678 config.species = species(order);
+0679 
+0680 nonFaIds = speciesIds(nonFa);
+0681 speciesById = containers.Map(speciesIds, num2cell(1:numel(species)));
+0682 reactionRows = struct(<span class="string">'parentRxn'</span>, {}, <span class="string">'chains'</span>, {}, <span class="string">'rxnId'</span>, {}, <span class="string">'name'</span>, {}, <span class="string">'gpr'</span>, {}, <span class="string">'note'</span>, {}, <span class="keyword">...</span>
+0683     <span class="string">'participants'</span>, {});
+0684 <span class="keyword">for</span> n = 1:numel(original)
+0685     <span class="keyword">if</span> ~any(ismember(original(n).stoichIds, nonFaIds))
+0686         <span class="keyword">continue</span>;
+0687     <span class="keyword">end</span>
+0688     parent = parentOf(original(n).id);
+0689     jParent = rxnIdx(parent);
+0690     parentNote = <span class="string">''</span>;
+0691     <span class="keyword">if</span> hasNotes
+0692         parentNote = model.rxnNotes{jParent};
+0693     <span class="keyword">end</span>
+0694     gpr = original(n).gpr;
+0695     <span class="keyword">if</span> strcmp(gpr, model.grRules{jParent})
+0696         gpr = <span class="string">''</span>;
+0697     <span class="keyword">end</span>
+0698     note = original(n).note;
+0699     <span class="keyword">if</span> strcmp(note, parentNote)
+0700         note = <span class="string">''</span>;
+0701     <span class="keyword">end</span>
+0702     reactionRows(end+1) = struct(<span class="string">'parentRxn'</span>, parent, <span class="keyword">...</span>
+0703         <span class="string">'chains'</span>, <a href="#_sub16" class="code" title="subfunction text = reactionChains(stoichIds, species, speciesById)">reactionChains</a>(original(n).stoichIds, species, speciesById), <span class="keyword">...</span>
+0704         <span class="string">'rxnId'</span>, original(n).id, <span class="string">'name'</span>, original(n).name, <span class="string">'gpr'</span>, gpr, <span class="string">'note'</span>, note, <span class="keyword">...</span>
+0705         <span class="string">'participants'</span>, strjoin(sort(<a href="#_sub18" class="code" title="subfunction items = participantItems(stoichIds, species, speciesById, poolOf, coaLabel, faLabel, pools)">participantItems</a>(original(n).stoichIds, species, speciesById, <span class="keyword">...</span>
+0706         poolOf, coaLabel, faLabel, pools)), <span class="string">','</span>)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0707 <span class="keyword">end</span>
+0708 [~, order] = sort(strcat({reactionRows.parentRxn}, char(1), {reactionRows.rxnId}));
+0709 config.reactions = reactionRows(order);
+0710 config.exceptions = struct(<span class="string">'parentRxn'</span>, {}, <span class="string">'action'</span>, {}, <span class="string">'mapping'</span>, {});
+0711 config.unexpanded = unexpanded;
+0712 config.classAbundance = classAbundance;
+0713 config.chainAbundance = chainAbundance;
+0714 
+0715 config.exceptions = <a href="#_sub17" class="code" title="subfunction rows = findExceptions(model, config, original, parentOf, species, speciesById, poolOf, ">findExceptions</a>(model, config, original, parentOf, species, speciesById, <span class="keyword">...</span>
+0716     poolOf, coaLabel, faLabel, pools, condition, report);
+0717 report(<span class="string">'Output: %d reactions, %d metabolites\n'</span>, numel(model.rxns), numel(model.mets));
+0718 <span class="keyword">end</span>
+0719 
+0720 <span class="comment">%% Helpers -------------------------------------------------------------------------------------</span>
+0721 <a name="_sub1" href="#_subfunctions" class="code">function printLog(verbose, varargin)</a>
+0722 <span class="keyword">if</span> verbose
+0723     fprintf(varargin{:});
+0724 <span class="keyword">end</span>
+0725 <span class="keyword">end</span>
+0726 
+0727 <a name="_sub2" href="#_subfunctions" class="code">function [id, next] = takeId(next, prefix)</a>
+0728 id = sprintf(<span class="string">'%s_%04d'</span>, prefix, next.(prefix));
+0729 next.(prefix) = next.(prefix) + 1;
+0730 <span class="keyword">end</span>
+0731 
+0732 <a name="_sub3" href="#_subfunctions" class="code">function next = nextNumericIds(model)</a>
+0733 <span class="comment">% The next free numeric s_ and r_ ids, counted from the ids of the model.</span>
+0734 next = struct(<span class="string">'s'</span>, 0, <span class="string">'r'</span>, 0);
+0735 <span class="keyword">for</span> ids = {model.mets, model.rxns}
+0736     tokens = regexp(ids{1}, <span class="string">'^([sr])_(\d+)$'</span>, <span class="string">'tokens'</span>, <span class="string">'once'</span>);
+0737     <span class="keyword">for</span> i = 1:numel(tokens)
+0738         <span class="keyword">if</span> ~isempty(tokens{i})
+0739             next.(tokens{i}{1}) = max(next.(tokens{i}{1}), str2double(tokens{i}{2}) + 1);
+0740         <span class="keyword">end</span>
+0741     <span class="keyword">end</span>
+0742 <span class="keyword">end</span>
+0743 <span class="keyword">end</span>
+0744 
+0745 <a name="_sub4" href="#_subfunctions" class="code">function map = indexMap(ids)</a>
+0746 <span class="keyword">if</span> isempty(ids)
+0747     map = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'double'</span>);
+0748 <span class="keyword">else</span>
+0749     map = containers.Map(ids, num2cell(1:numel(ids)));
+0750 <span class="keyword">end</span>
+0751 <span class="keyword">end</span>
+0752 
+0753 <a name="_sub5" href="#_subfunctions" class="code">function comp = compOf(model, metId)</a>
+0754 comp = model.comps{model.metComps(find(strcmp(model.mets, metId), 1))};
+0755 <span class="keyword">end</span>
+0756 
+0757 <a name="_sub6" href="#_subfunctions" class="code">function kept = keepBackbone(kept, cls, comp, id, overwrite)</a>
+0758 row = find(strcmp({kept.cls}, cls) &amp; strcmp({kept.comp}, comp), 1);
+0759 <span class="keyword">if</span> isempty(row)
+0760     kept(end+1) = struct(<span class="string">'cls'</span>, cls, <span class="string">'comp'</span>, comp, <span class="string">'id'</span>, id);
+0761 <span class="keyword">elseif</span> overwrite
+0762     kept(row).id = id;
+0763 <span class="keyword">end</span>
+0764 <span class="keyword">end</span>
+0765 
+0766 <a name="_sub7" href="#_subfunctions" class="code">function list = countValue(list, value)</a>
+0767 <span class="comment">% list is a matrix of [value, count] rows in order of first appearance.</span>
+0768 row = [];
+0769 <span class="keyword">for</span> k = 1:size(list, 1)
+0770     <span class="keyword">if</span> isequaln(list(k, 1), value)
+0771         row = k;
+0772         <span class="keyword">break</span>;
+0773     <span class="keyword">end</span>
+0774 <span class="keyword">end</span>
+0775 <span class="keyword">if</span> isempty(row)
+0776     list(end+1, :) = [value, 1];
+0777 <span class="keyword">else</span>
+0778     list(row, 2) = list(row, 2) + 1;
+0779 <span class="keyword">end</span>
+0780 <span class="keyword">end</span>
+0781 
+0782 <a name="_sub8" href="#_subfunctions" class="code">function value = mostCommon(list)</a>
+0783 [~, k] = max(list(:, 2));      <span class="comment">% the first row of the highest count</span>
+0784 value = list(k, 1);
+0785 <span class="keyword">end</span>
+0786 
+0787 <a name="_sub9" href="#_subfunctions" class="code">function [labels, ids] = setEntry(labels, ids, label, id, overwrite)</a>
+0788 <span class="keyword">if</span> nargin &lt; 5
+0789     overwrite = true;
+0790 <span class="keyword">end</span>
+0791 k = find(strcmp(labels, label), 1);
+0792 <span class="keyword">if</span> isempty(k)
+0793     labels{end+1} = label;
+0794     ids{end+1} = id;
+0795 <span class="keyword">elseif</span> overwrite
+0796     ids{k} = id;
+0797 <span class="keyword">end</span>
+0798 <span class="keyword">end</span>
+0799 
+0800 <a name="_sub10" href="#_subfunctions" class="code">function add = fillRxnFields(model, add, n)</a>
+0801 <span class="comment">% The fields addRxns needs for the other reaction attributes of the model.</span>
+0802 add.subSystems = repmat({{<span class="string">''</span>}}, n, 1);
+0803 <span class="keyword">if</span> isfield(model, <span class="string">'grRules'</span>)
+0804     add.grRules = repmat({<span class="string">''</span>}, n, 1);
+0805 <span class="keyword">end</span>
+0806 <span class="keyword">if</span> isfield(model, <span class="string">'rxnNotes'</span>)
+0807     add.rxnNotes = repmat({<span class="string">''</span>}, n, 1);
+0808 <span class="keyword">end</span>
+0809 <span class="keyword">if</span> isfield(model, <span class="string">'rxnConfidenceScores'</span>)
+0810     add.rxnConfidenceScores = NaN(n, 1);
+0811 <span class="keyword">end</span>
+0812 <span class="keyword">end</span>
+0813 
+0814 <a name="_sub11" href="#_subfunctions" class="code">function model = setColumns(model, rxnIds, metsOf, coeffsOf)</a>
+0815 <span class="comment">% Replace the stoichiometry of the reactions: metsOf{i} are metabolite ids, coeffsOf{i} the</span>
+0816 <span class="comment">% coefficients, both as they are.</span>
+0817 [~, rxnIdx] = ismember(rxnIds, model.rxns);
+0818 [i, j, v] = find(model.S);
+0819 drop = ismember(j, rxnIdx);
+0820 i = i(~drop);
+0821 j = j(~drop);
+0822 v = v(~drop);
+0823 metMap = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.mets);
+0824 <span class="keyword">for</span> n = 1:numel(rxnIds)
+0825     ids = metsOf{n};
+0826     rows = cellfun(@(id) metMap(id), ids(:));
+0827     i = [i; rows]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0828     j = [j; repmat(rxnIdx(n), numel(rows), 1)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0829     v = [v; coeffsOf{n}(:)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0830 <span class="keyword">end</span>
+0831 model.S = sparse(i, j, v, numel(model.mets), numel(model.rxns));
+0832 <span class="keyword">end</span>
+0833 
+0834 <a name="_sub12" href="#_subfunctions" class="code">function text = roundText(x)</a>
+0835 text = sprintf(<span class="string">'%.10f'</span>, x);
+0836 <span class="keyword">if</span> strcmp(text, <span class="string">'-0.0000000000'</span>)
+0837     text = <span class="string">'0.0000000000'</span>;
+0838 <span class="keyword">end</span>
+0839 <span class="keyword">end</span>
+0840 
+0841 <a name="_sub13" href="#_subfunctions" class="code">function name = mergedName(names, mergeNames)</a>
+0842 name = <span class="string">''</span>;
+0843 <span class="keyword">if</span> numel(names) == 1
+0844     name = names{1};
+0845     <span class="keyword">return</span>;
+0846 <span class="keyword">end</span>
+0847 <span class="keyword">for</span> i = 1:numel(mergeNames)
+0848     <span class="keyword">if</span> isequal(sort(names), sort(unique(mergeNames(i).members)))
+0849         name = mergeNames(i).name;
+0850         <span class="keyword">return</span>;
+0851     <span class="keyword">end</span>
+0852 <span class="keyword">end</span>
+0853 <span class="keyword">end</span>
+0854 
+0855 <a name="_sub14" href="#_subfunctions" class="code">function terms = topLevelOr(rule)</a>
+0856 terms = {};
+0857 depth = 0;
+0858 start = 1;
+0859 i = 1;
+0860 <span class="keyword">while</span> i &lt;= numel(rule)
+0861     <span class="keyword">if</span> rule(i) == <span class="string">'('</span>
+0862         depth = depth + 1;
+0863     <span class="keyword">elseif</span> rule(i) == <span class="string">')'</span>
+0864         depth = depth - 1;
+0865     <span class="keyword">end</span>
+0866     <span class="keyword">if</span> depth == 0 &amp;&amp; i + 3 &lt;= numel(rule) &amp;&amp; strcmp(rule(i:i+3), <span class="string">' or '</span>)
+0867         terms{end+1} = strtrim(rule(start:i-1)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0868         start = i + 4;
+0869         i = i + 4;
+0870         <span class="keyword">continue</span>;
+0871     <span class="keyword">end</span>
+0872     i = i + 1;
+0873 <span class="keyword">end</span>
+0874 terms{end+1} = strtrim(rule(start:end));
+0875 terms = terms(~cellfun(@isempty, terms));
+0876 <span class="keyword">end</span>
+0877 
+0878 <a name="_sub15" href="#_subfunctions" class="code">function rule = gprUnion(rules)</a>
+0879 terms = {};
+0880 <span class="keyword">for</span> i = 1:numel(rules)
+0881     <span class="keyword">for</span> t = <a href="#_sub14" class="code" title="subfunction terms = topLevelOr(rule)">topLevelOr</a>(rules{i})
+0882         <span class="keyword">if</span> ~ismember(t{1}, terms)
+0883             terms{end+1} = t{1}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0884         <span class="keyword">end</span>
+0885     <span class="keyword">end</span>
+0886 <span class="keyword">end</span>
+0887 rule = strjoin(terms, <span class="string">' or '</span>);
+0888 <span class="keyword">end</span>
+0889 
+0890 <a name="_sub16" href="#_subfunctions" class="code">function text = reactionChains(stoichIds, species, speciesById)</a>
+0891 <span class="comment">% The chain configurations of the widest participants of a reaction, as in reactions.tsv.</span>
+0892 configs = {};
+0893 <span class="keyword">for</span> i = 1:numel(stoichIds)
+0894     <span class="keyword">if</span> isKey(speciesById, stoichIds{i})
+0895         configs{end+1} = species(speciesById(stoichIds{i})).chains; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0896     <span class="keyword">end</span>
+0897 <span class="keyword">end</span>
+0898 width = max(cellfun(@(c) nnz(~cellfun(@isempty, c)), configs));
+0899 texts = {};
+0900 <span class="keyword">for</span> i = 1:numel(configs)
+0901     <span class="keyword">if</span> nnz(~cellfun(@isempty, configs{i})) == width
+0902         t = strjoin(configs{i}, <span class="string">';'</span>);
+0903         <span class="keyword">if</span> ~ismember(t, texts)
+0904             texts{end+1} = t; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0905         <span class="keyword">end</span>
+0906     <span class="keyword">end</span>
+0907 <span class="keyword">end</span>
+0908 text = strjoin(texts, <span class="string">'|'</span>);
+0909 <span class="keyword">end</span>
+0910 
+0911 <a name="_sub17" href="#_subfunctions" class="code">function rows = findExceptions(model, config, original, parentOf, species, speciesById, poolOf, </a><span class="keyword">...</span>
+0912         coaLabel, faLabel, pools, condition, report)
+0913 <span class="comment">% Expand the pooled model with slimer's balance and list what differs from the input model.</span>
+0914 <span class="comment">%</span>
+0915 <span class="comment">% For every pooled reaction whose expansion differs from the input, one 'map' row per</span>
+0916 <span class="comment">% chain-specific reaction of the input gives the configuration of each participant.</span>
+0917 faClass = <span class="string">'fatty acid'</span>;
+0918 first = <a href="slimer.html" class="code" title="function model = slimer(model, config, varargin)">slimer</a>(model, config, condition, <span class="string">'ambiguity'</span>, <span class="string">'first'</span>, <span class="string">'plan'</span>, true, <span class="string">'verbose'</span>, false);
+0919 strict = <a href="slimer.html" class="code" title="function model = slimer(model, config, varargin)">slimer</a>(model, config, condition, <span class="string">'ambiguity'</span>, <span class="string">'strict'</span>, <span class="string">'plan'</span>, true, <span class="string">'verbose'</span>, false);
+0920 failed = union(first.failed, strict.failed);
+0921 mine = <a href="#_sub20" class="code" title="subfunction t = tally(parents, keys)">tally</a>(first.parents, first.keys);
+0922 published = <a href="#_sub20" class="code" title="subfunction t = tally(parents, keys)">tally</a>({config.reactions.parentRxn}, <span class="keyword">...</span>
+0923     arrayfun(@(r) <a href="#_sub19" class="code" title="subfunction text = normalisedChains(text)">normalisedChains</a>(r.chains), config.reactions, <span class="string">'UniformOutput'</span>, false));
+0924 allParents = union(mine.keys, published.keys);
+0925 differing = {};
+0926 <span class="keyword">for</span> i = 1:numel(allParents)
+0927     p = allParents{i};
+0928     <span class="keyword">if</span> ~isequal(<a href="#_sub21" class="code" title="subfunction c = countsOf(t, parent)">countsOf</a>(mine, p), <a href="#_sub21" class="code" title="subfunction c = countsOf(t, parent)">countsOf</a>(published, p)) || ismember(p, failed)
+0929         differing{end+1} = p; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0930     <span class="keyword">end</span>
+0931 <span class="keyword">end</span>
+0932 
+0933 nonFaIds = {};
+0934 <span class="keyword">for</span> i = 1:numel(species)
+0935     <span class="keyword">if</span> ~strcmp(species(i).lipidClass, faClass)
+0936         nonFaIds{end+1} = species(i).metId; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0937     <span class="keyword">end</span>
+0938 <span class="keyword">end</span>
+0939 rows = struct(<span class="string">'parentRxn'</span>, {}, <span class="string">'action'</span>, {}, <span class="string">'mapping'</span>, {});
+0940 [~, order] = sort({original.id});
+0941 <span class="keyword">for</span> n = order
+0942     parent = parentOf(original(n).id);
+0943     stoichIds = original(n).stoichIds;
+0944     <span class="keyword">if</span> ~ismember(parent, differing) || ~any(ismember(stoichIds, nonFaIds))
+0945         <span class="keyword">continue</span>;
+0946     <span class="keyword">end</span>
+0947     items = <a href="#_sub18" class="code" title="subfunction items = participantItems(stoichIds, species, speciesById, poolOf, coaLabel, faLabel, pools)">participantItems</a>(stoichIds, species, speciesById, poolOf, coaLabel, faLabel, pools);
+0948     rows(end+1) = struct(<span class="string">'parentRxn'</span>, parent, <span class="string">'action'</span>, <span class="string">'map'</span>, <span class="string">'mapping'</span>, strjoin(items, <span class="string">','</span>)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0949 <span class="keyword">end</span>
+0950 report(<span class="string">'  %d pooled reactions expand differently from the input and get %d rows in exceptions.tsv\n'</span>, <span class="keyword">...</span>
+0951     numel(differing), numel(rows));
+0952 <span class="keyword">end</span>
+0953 
+0954 <a name="_sub18" href="#_subfunctions" class="code">function items = participantItems(stoichIds, species, speciesById, poolOf, coaLabel, faLabel, pools)</a>
+0955 <span class="comment">% The met=chains items of the class and pool participants of a chain-specific reaction.</span>
+0956 faClass = <span class="string">'fatty acid'</span>;
+0957 items = {};
+0958 <span class="keyword">for</span> k = 1:numel(stoichIds)
+0959     id = stoichIds{k};
+0960     <span class="keyword">if</span> isKey(speciesById, id)
+0961         s = species(speciesById(id));
+0962         <span class="keyword">if</span> ~strcmp(s.lipidClass, faClass)
+0963             items{end+1} = sprintf(<span class="string">'%s=%s'</span>, s.parentMet, strjoin(s.chains, <span class="string">';'</span>)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0964         <span class="keyword">else</span>
+0965             poolIdx = find(strcmp({pools.kind}, <span class="string">'fatty_acid'</span>) &amp; strcmp({pools.comp}, s.comp), 1);
+0966             items{end+1} = sprintf(<span class="string">'%s=%s'</span>, pools(poolIdx).met, s.chains{1}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0967         <span class="keyword">end</span>
+0968     <span class="keyword">elseif</span> isKey(poolOf, id)
+0969         <span class="keyword">if</span> isKey(coaLabel, id)
+0970             label = coaLabel(id);
+0971         <span class="keyword">else</span>
+0972             label = faLabel(id);
+0973         <span class="keyword">end</span>
+0974         items{end+1} = sprintf(<span class="string">'%s=%s'</span>, poolOf(id), label); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0975     <span class="keyword">end</span>
+0976 <span class="keyword">end</span>
+0977 <span class="keyword">end</span>
+0978 
+0979 <a name="_sub19" href="#_subfunctions" class="code">function text = normalisedChains(text)</a>
+0980 text = strjoin(sort(unique(strsplit(text, <span class="string">'|'</span>, <span class="string">'CollapseDelimiters'</span>, false))), <span class="string">'|'</span>);
+0981 <span class="keyword">end</span>
+0982 
+0983 <a name="_sub20" href="#_subfunctions" class="code">function t = tally(parents, keys)</a>
+0984 <span class="comment">% number of expansions per parent and key</span>
+0985 t = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'any'</span>);
+0986 <span class="keyword">for</span> i = 1:numel(parents)
+0987     <span class="keyword">if</span> isKey(t, parents{i})
+0988         m = t(parents{i});
+0989     <span class="keyword">else</span>
+0990         m = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'double'</span>);
+0991     <span class="keyword">end</span>
+0992     <span class="keyword">if</span> isKey(m, keys{i})
+0993         m(keys{i}) = m(keys{i}) + 1;
+0994     <span class="keyword">else</span>
+0995         m(keys{i}) = 1;
+0996     <span class="keyword">end</span>
+0997     t(parents{i}) = m;
+0998 <span class="keyword">end</span>
+0999 <span class="keyword">end</span>
+1000 
+1001 <a name="_sub21" href="#_subfunctions" class="code">function c = countsOf(t, parent)</a>
+1002 <span class="comment">% sorted keys and counts of one parent, for comparison</span>
+1003 <span class="keyword">if</span> ~isKey(t, parent)
+1004     c = {{}, []};
+1005     <span class="keyword">return</span>;
+1006 <span class="keyword">end</span>
+1007 m = t(parent);
+1008 k = sort(m.keys);
+1009 c = {k, cellfun(@(x) m(x), k)};
+1010 <span class="keyword">end</span>
+1011 
+1012 <span class="comment">%% Reading the SLIME model -----------------------------------------------------------------------</span>
+1013 <a name="_sub22" href="#_subfunctions" class="code">function inv = readInventory(model, profile)</a>
+1014 layer = profile.slimeLayer;
+1015 faClass = <span class="string">'fatty acid'</span>;
+1016 metIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.mets);
+1017 rxnIdx = <a href="#_sub4" class="code" title="subfunction map = indexMap(ids)">indexMap</a>(model.rxns);
+1018 
+1019 <span class="comment">% chains</span>
+1020 jChain = rxnIdx(layer.chain_rxn);
+1021 col = model.S(:, jChain);
+1022 cand = find(col &lt; 0)';
+1023 [~, order] = sort(model.mets(cand));
+1024 cand = cand(order);
+1025 chains = struct(<span class="string">'label'</span>, {}, <span class="string">'formula'</span>, {}, <span class="string">'chainMet'</span>, {}, <span class="string">'acylCoa'</span>, {}, <span class="string">'fattyAcid'</span>, {}, <span class="string">'code'</span>, {});
+1026 chainMolar = [];
+1027 names = {profile.chainNames.label};
+1028 <span class="keyword">for</span> k = cand
+1029     tokens = regexp(model.metNames{k}, <span class="string">'^C(\d+:\d+) chain$'</span>, <span class="string">'tokens'</span>, <span class="string">'once'</span>);
+1030     <span class="keyword">if</span> isempty(tokens)
+1031         <span class="keyword">continue</span>;
+1032     <span class="keyword">end</span>
+1033     label = tokens{1};
+1034     row = find(strcmp(names, label), 1);
+1035     <span class="keyword">if</span> isempty(row)
+1036         error(<span class="string">'unslimer:unknownChain'</span>, <span class="string">'the profile has no chain_names entry for %s'</span>, label);
+1037     <span class="keyword">end</span>
+1038     cn = profile.chainNames(row);
+1039     acyl = sort(model.mets(ismember(model.metNames, cn.acylCoa)))';
+1040     fatty = sort(model.mets(strcmp(model.metNames, cn.fattyAcid)))';
+1041     chains(end+1) = struct(<span class="string">'label'</span>, label, <span class="string">'formula'</span>, model.metFormulas{k}, <span class="string">'chainMet'</span>, model.mets{k}, <span class="keyword">...</span>
+1042         <span class="string">'acylCoa'</span>, {acyl}, <span class="string">'fattyAcid'</span>, {fatty}, <span class="string">'code'</span>, <span class="string">''</span>); <span class="comment">%#ok&lt;AGROW&gt;</span>
+1043     chainMolar(end+1) = -full(col(k)) / (formulaMass(formulaCounts(model.metFormulas{k})) / 1000); <span class="comment">%#ok&lt;AGROW&gt;</span>
+1044 <span class="keyword">end</span>
+1045 
+1046 <span class="comment">% names of the lookup classes</span>
+1047 lookupNames = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'any'</span>);
+1048 <span class="keyword">for</span> i = 1:numel(profile.lookupClasses)
+1049     <span class="keyword">for</span> c = 1:numel(chains)
+1050         fa = profile.chainNames(strcmp(names, chains(c).label)).fattyAcid;
+1051         lookupNames(strrep(profile.lookupClasses(i).template, <span class="string">'{fatty_acid}'</span>, fa)) = <span class="keyword">...</span>
+1052             {profile.lookupClasses(i).class, chains(c).label};
+1053     <span class="keyword">end</span>
+1054 <span class="keyword">end</span>
+1055 faLabel = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'char'</span>);
+1056 <span class="keyword">for</span> c = 1:numel(chains)
+1057     <span class="keyword">for</span> m = chains(c).fattyAcid
+1058         faLabel(m{1}) = chains(c).label;
+1059     <span class="keyword">end</span>
+1060 <span class="keyword">end</span>
+1061 
+1062 <span class="comment">% split reactions: species metabolite -&gt; reaction index</span>
+1063 splitOf = containers.Map(<span class="string">'KeyType'</span>, <span class="string">'char'</span>, <span class="string">'ValueType'</span>, <span class="string">'double'</span>);
+1064 <span class="keyword">for</span> j = find(contains(model.rxnNames, <span class="string">'SLIME rxn'</span>))'
+1065     ks = find(model.S(:, j) &lt; 0)';
+1066     ks = ks(~strcmp(model.metNames(ks), <span class="string">'H+'</span>));
+1067     <span class="keyword">if</span> numel(ks) ~= 1
+1068         error(<span class="string">'unslimer:badSplit'</span>, <span class="string">'split reaction %s does not have exactly one substrate'</span>, model.rxns{j});
+1069     <span class="keyword">end</span>
+1070     splitOf(model.mets{ks}) = j;
+1071 <span class="keyword">end</span>
+1072 
+1073 species = struct(<span class="string">'lipidClass'</span>, {}, <span class="string">'comp'</span>, {}, <span class="string">'chains'</span>, {}, <span class="string">'parentMet'</span>, {}, <span class="string">'metId'</span>, {}, <span class="keyword">...</span>
+1074     <span class="string">'name'</span>, {}, <span class="string">'formula'</span>, {}, <span class="string">'splitRxnId'</span>, {});
+1075 styleOf = {};       <span class="comment">% style of each species, in the order of the species</span>
+1076 <span class="keyword">for</span> k = 1:numel(model.mets)
+1077     parsed = <a href="#_sub26" class="code" title="subfunction parsed = parseSpeciesName(name)">parseSpeciesName</a>(model.metNames{k});
+1078     <span class="keyword">if</span> ~isempty(parsed)
+1079         cls = parsed.cls;
+1080         style = parsed.style;
+1081         chainsOf = parsed.chains;
+1082     <span class="keyword">elseif</span> isKey(lookupNames, model.metNames{k})
+1083         v = lookupNames(model.metNames{k});
+1084         cls = v{1};
+1085         style = <span class="string">'lookup'</span>;
+1086         chainsOf = {v{2}};
+1087     <span class="keyword">elseif</span> isKey(faLabel, model.mets{k}) &amp;&amp; isKey(splitOf, model.mets{k})
+1088         cls = faClass;
+1089         style = <span class="string">'metabolite'</span>;
+1090         chainsOf = {faLabel(model.mets{k})};
+1091     <span class="keyword">else</span>
+1092         <span class="keyword">continue</span>;
+1093     <span class="keyword">end</span>
+1094     <span class="keyword">if</span> ismember(cls, profile.excludedClasses)
+1095         <span class="keyword">continue</span>;
+1096     <span class="keyword">end</span>
+1097     species(end+1) = struct(<span class="string">'lipidClass'</span>, cls, <span class="string">'comp'</span>, model.comps{model.metComps(k)}, <span class="keyword">...</span>
+1098         <span class="string">'chains'</span>, {chainsOf}, <span class="string">'parentMet'</span>, <span class="string">''</span>, <span class="string">'metId'</span>, model.mets{k}, <span class="string">'name'</span>, model.metNames{k}, <span class="keyword">...</span>
+1099         <span class="string">'formula'</span>, <span class="string">''</span>, <span class="string">'splitRxnId'</span>, <span class="string">''</span>); <span class="comment">%#ok&lt;AGROW&gt;</span>
+1100     styleOf{end+1} = style; <span class="comment">%#ok&lt;AGROW&gt;</span>
+1101 <span class="keyword">end</span>
+1102 
+1103 backboneCol = model.S(:, rxnIdx(layer.backbone_rxn));
+1104 inBiomass = model.mets(backboneCol &lt; 0);
+1105 classNames = sort(unique({species.lipidClass}));
+1106 classes = struct(<span class="string">'name'</span>, {}, <span class="string">'positions'</span>, {}, <span class="string">'nameStyle'</span>, {}, <span class="string">'formula'</span>, {}, <span class="string">'splitComp'</span>, {}, <span class="keyword">...</span>
+1107     <span class="string">'backboneMet'</span>, {}, <span class="string">'backboneFormula'</span>, {}, <span class="string">'transportRxn'</span>, {}, <span class="string">'biomassMet'</span>, {});
+1108 <span class="keyword">for</span> ci = 1:numel(classNames)
+1109     cls = classNames{ci};
+1110     memberIdx = find(strcmp({species.lipidClass}, cls));
+1111     style = <a href="#_sub23" class="code" title="subfunction value = firstMost(items)">firstMost</a>(styleOf(memberIdx));
+1112     generic = cell(1, numel(memberIdx));
+1113     <span class="keyword">for</span> q = 1:numel(memberIdx)
+1114         s = species(memberIdx(q));
+1115         generic{q} = formulaChains(model.metFormulas{metIdx(s.metId)}, s.chains(~cellfun(@isempty, s.chains)), <span class="string">'generic'</span>);
+1116     <span class="keyword">end</span>
+1117     classFormula = <a href="#_sub23" class="code" title="subfunction value = firstMost(items)">firstMost</a>(generic);
+1118     <span class="keyword">for</span> q = 1:numel(memberIdx)
+1119         <span class="keyword">if</span> ~strcmp(generic{q}, classFormula)
+1120             species(memberIdx(q)).formula = model.metFormulas{metIdx(species(memberIdx(q)).metId)};
+1121         <span class="keyword">end</span>
+1122     <span class="keyword">end</span>
+1123     c = struct(<span class="string">'name'</span>, cls, <span class="string">'positions'</span>, max(cellfun(@numel, {species(memberIdx).chains})), <span class="keyword">...</span>
+1124         <span class="string">'nameStyle'</span>, style, <span class="string">'formula'</span>, classFormula, <span class="string">'splitComp'</span>, <span class="string">''</span>, <span class="string">'backboneMet'</span>, <span class="string">''</span>, <span class="keyword">...</span>
+1125         <span class="string">'backboneFormula'</span>, <span class="string">''</span>, <span class="string">'transportRxn'</span>, <span class="string">''</span>, <span class="string">'biomassMet'</span>, <span class="string">''</span>);
+1126     splits = [];
+1127     <span class="keyword">for</span> q = memberIdx
+1128         <span class="keyword">if</span> isKey(splitOf, species(q).metId)
+1129             splits(end+1) = splitOf(species(q).metId); <span class="comment">%#ok&lt;AGROW&gt;</span>
+1130         <span class="keyword">end</span>
+1131     <span class="keyword">end</span>
+1132     <span class="keyword">if</span> ~isempty(splits)
+1133         backbone = {};
+1134         <span class="keyword">for</span> j = splits
+1135             <span class="keyword">for</span> k = find(model.S(:, j) &gt; 0)'
+1136                 <span class="keyword">if</span> endsWith(model.metNames{k}, <span class="string">' backbone'</span>)
+1137                     backbone{end+1} = model.mets{k}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+1138                 <span class="keyword">end</span>
+1139             <span class="keyword">end</span>
+1140         <span class="keyword">end</span>
+1141         backbone = unique(backbone);
+1142         <span class="keyword">if</span> numel(backbone) ~= 1
+1143             error(<span class="string">'unslimer:backbone'</span>, <span class="string">'the split reactions of %s have %d backbone metabolites'</span>, <span class="keyword">...</span>
+1144                 cls, numel(backbone));
+1145         <span class="keyword">end</span>
+1146         b = metIdx(backbone{1});
+1147         biomassMet = <a href="#_sub24" class="code" title="subfunction k = biomassEnd(model, b, inBiomass)">biomassEnd</a>(model, b, inBiomass);
+1148         <span class="keyword">if</span> ~isempty(biomassMet)
+1149             c.splitComp = model.comps{model.metComps(b)};
+1150             c.backboneMet = model.mets{b};
+1151             c.backboneFormula = model.metFormulas{b};
+1152             c.biomassMet = model.mets{biomassMet};
+1153             <span class="keyword">if</span> biomassMet ~= b
+1154                 j = find(full(sum(model.S ~= 0, 1)) == 2 &amp; model.S(b, :) ~= 0 &amp; model.S(biomassMet, :) ~= 0, 1);
+1155                 <span class="keyword">if</span> isempty(j)
+1156                     error(<span class="string">'unslimer:noTransport'</span>, <span class="string">'no transport reaction from %s to %s'</span>, <span class="keyword">...</span>
+1157                         model.mets{b}, model.mets{biomassMet});
+1158                 <span class="keyword">end</span>
+1159                 c.transportRxn = model.rxns{j};
+1160             <span class="keyword">end</span>
+1161             <span class="keyword">for</span> q = memberIdx
+1162                 <span class="keyword">if</span> isKey(splitOf, species(q).metId)
+1163                     species(q).splitRxnId = model.rxns{splitOf(species(q).metId)};
+1164                 <span class="keyword">end</span>
+1165             <span class="keyword">end</span>
+1166         <span class="keyword">end</span>
+1167     <span class="keyword">end</span>
+1168     classes(end+1) = c; <span class="comment">%#ok&lt;AGROW&gt;</span>
+1169 <span class="keyword">end</span>
+1170 
+1171 <span class="keyword">for</span> i = 1:numel(species)
+1172     c = classes(strcmp({classes.name}, species(i).lipidClass));
+1173     <span class="keyword">if</span> ismember(c.nameStyle, {<span class="string">'positional'</span>, <span class="string">'single'</span>}) &amp;&amp; strcmp(speciesName(c, species(i).chains), species(i).name)
+1174         species(i).name = <span class="string">''</span>;
+1175     <span class="keyword">end</span>
+1176 <span class="keyword">end</span>
+1177 inv = struct(<span class="string">'chains'</span>, chains, <span class="string">'chainMolar'</span>, chainMolar, <span class="string">'classes'</span>, classes, <span class="string">'species'</span>, species);
+1178 <span class="keyword">end</span>
+1179 
+1180 <a name="_sub23" href="#_subfunctions" class="code">function value = firstMost(items)</a>
+1181 <span class="comment">% the most frequent item; the first one seen wins a tie</span>
+1182 [u, ~, g] = unique(items, <span class="string">'stable'</span>);
+1183 [~, k] = max(accumarray(g(:), 1));
+1184 value = u{k};
+1185 <span class="keyword">end</span>
+1186 
+1187 <a name="_sub24" href="#_subfunctions" class="code">function k = biomassEnd(model, b, inBiomass)</a>
+1188 <span class="comment">% index of the metabolite in the lipid backbone pseudoreaction that backbone b reaches</span>
+1189 k = [];
+1190 <span class="keyword">if</span> ismember(model.mets{b}, inBiomass)
+1191     k = b;
+1192     <span class="keyword">return</span>;
+1193 <span class="keyword">end</span>
+1194 <span class="keyword">for</span> j = find(model.S(b, :) ~= 0)
+1195     <span class="keyword">for</span> m = find(model.S(:, j) ~= 0)'
+1196         <span class="keyword">if</span> m ~= b &amp;&amp; strcmp(model.metNames{m}, model.metNames{b}) &amp;&amp; ismember(model.mets{m}, inBiomass)
+1197             k = m;
+1198             <span class="keyword">return</span>;
+1199         <span class="keyword">end</span>
+1200     <span class="keyword">end</span>
+1201 <span class="keyword">end</span>
+1202 <span class="keyword">end</span>
+1203 
+1204 <a name="_sub25" href="#_subfunctions" class="code">function model = addNamedMets(model, add)</a>
+1205 <span class="comment">% addMets refuses a name that exists in the compartment, a pooled model may have it. The</span>
+1206 <span class="comment">% metabolites are added with their ids as names and renamed.</span>
+1207 <span class="keyword">if</span> isempty(add.mets)
+1208     <span class="keyword">return</span>;
+1209 <span class="keyword">end</span>
+1210 names = add.metNames;
+1211 add.metNames = add.mets;
+1212 model = addMets(model, add, false);
+1213 [~, idx] = ismember(add.mets, model.mets);
+1214 model.metNames(idx) = names;
+1215 <span class="keyword">end</span>
+1216 
+1217 <a name="_sub26" href="#_subfunctions" class="code">function parsed = parseSpeciesName(name)</a>
+1218 <span class="comment">% parseSpeciesName  Split a species name with a chain annotation into class, style and chains.</span>
+1219 <span class="comment">%</span>
+1220 <span class="comment">% 'phosphatidylcholine (1-16:0, 2-18:1, 4-16:1)' gives the class 'phosphatidylcholine', the</span>
+1221 <span class="comment">% style 'positional' and the chains {'16:0','18:1','','16:1'}; '1-monoglyceride (16:0)' gives</span>
+1222 <span class="comment">% the style 'single' and the chains {'16:0'}.</span>
+1223 <span class="comment">%</span>
+1224 <span class="comment">% Parameters</span>
+1225 <span class="comment">% ----------</span>
+1226 <span class="comment">% name : char</span>
+1227 <span class="comment">%     metabolite name.</span>
+1228 <span class="comment">%</span>
+1229 <span class="comment">% Returns</span>
+1230 <span class="comment">% -------</span>
+1231 <span class="comment">% parsed : struct</span>
+1232 <span class="comment">%     struct with the fields cls, style and chains, or [] when the name has no chain</span>
+1233 <span class="comment">%     annotation.</span>
+1234 
+1235 parsed = [];
+1236 tokens = regexp(name, <span class="string">'^(.*?)\s*\(([^()]*\d+:\d+[^()]*)\)$'</span>, <span class="string">'tokens'</span>, <span class="string">'once'</span>);
+1237 <span class="keyword">if</span> isempty(tokens)
+1238     <span class="keyword">return</span>;
+1239 <span class="keyword">end</span>
+1240 parts = strtrim(strsplit(tokens{2}, <span class="string">','</span>));
+1241 <span class="keyword">if</span> numel(parts) == 1 &amp;&amp; ~isempty(regexp(parts{1}, <span class="string">'^\d+:\d+$'</span>, <span class="string">'once'</span>))
+1242     parsed = struct(<span class="string">'cls'</span>, tokens{1}, <span class="string">'style'</span>, <span class="string">'single'</span>, <span class="string">'chains'</span>, {parts});
+1243     <span class="keyword">return</span>;
+1244 <span class="keyword">end</span>
+1245 positions = zeros(1, numel(parts));
+1246 labels = cell(1, numel(parts));
+1247 <span class="keyword">for</span> i = 1:numel(parts)
+1248     p = regexp(parts{i}, <span class="string">'^(\d+)-(\d+:\d+)$'</span>, <span class="string">'tokens'</span>, <span class="string">'once'</span>);
+1249     <span class="keyword">if</span> isempty(p)
+1250         <span class="keyword">return</span>;
+1251     <span class="keyword">end</span>
+1252     positions(i) = str2double(p{1});
+1253     labels{i} = p{2};
+1254 <span class="keyword">end</span>
+1255 chains = repmat({<span class="string">''</span>}, 1, max(positions));
+1256 chains(positions) = labels;
+1257 parsed = struct(<span class="string">'cls'</span>, tokens{1}, <span class="string">'style'</span>, <span class="string">'positional'</span>, <span class="string">'chains'</span>, {chains});
+1258 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

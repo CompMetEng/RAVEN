@@ -51,7 +51,9 @@
      remove genes that no remaining reaction uses. Takes effect only when
      removeUnusedRxns is true (default false).
  removeUnusedComps : logical
-     remove compartments that contain no metabolite (default false).
+     remove compartments that contain no metabolite. Reactions and genes that are
+     assigned to a removed compartment (rxnComps, geneComps) are assigned to the
+     first compartment (default false).
 
  Returns
  -------
@@ -70,7 +72,7 @@ This function calls:
 <li><a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>	removeReactions  Delete a set of reactions from a model.</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="mergeCompartments.html" class="code" title="function [model, deletedRxns, duplicateRxns]=mergeCompartments(model,varargin)">mergeCompartments</a>	mergeCompartments  Merge all compartments in a model.</li><li><a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>	removeReactions  Delete a set of reactions from a model.</li><li><a href="simplifyModel.html" class="code" title="function [reducedModel, deletedReactions, deletedMetabolites]=simplifyModel(model,varargin)">simplifyModel</a>	simplifyModel  Simplify a model by deleting reactions and metabolites.</li></ul>
+<li><a href="mergeCompartments.html" class="code" title="function [model, deletedRxns, duplicateRxns]=mergeCompartments(model,varargin)">mergeCompartments</a>	mergeCompartments  Merge all compartments in a model.</li><li><a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>	removeReactions  Delete a set of reactions from a model.</li><li><a href="replaceMets.html" class="code" title="function [model, removedRxns, idxDuplRxns]=replaceMets(model,metabolite,replacement,varargin)">replaceMets</a>	replaceMets  Replace a metabolite with another already in the model.</li><li><a href="simplifyModel.html" class="code" title="function [reducedModel, deletedReactions, deletedMetabolites]=simplifyModel(model,varargin)">simplifyModel</a>	simplifyModel  Simplify a model by deleting reactions and metabolites.</li></ul>
 <!-- crossreference -->
 
 
@@ -101,112 +103,93 @@ This function is called by:
 0023 <span class="comment">%     remove genes that no remaining reaction uses. Takes effect only when</span>
 0024 <span class="comment">%     removeUnusedRxns is true (default false).</span>
 0025 <span class="comment">% removeUnusedComps : logical</span>
-0026 <span class="comment">%     remove compartments that contain no metabolite (default false).</span>
-0027 <span class="comment">%</span>
-0028 <span class="comment">% Returns</span>
-0029 <span class="comment">% -------</span>
-0030 <span class="comment">% reducedModel : struct</span>
-0031 <span class="comment">%     an updated model structure.</span>
-0032 <span class="comment">%</span>
-0033 <span class="comment">% Examples</span>
-0034 <span class="comment">% --------</span>
-0035 <span class="comment">%     reducedModel = removeMets(model, metsToRemove, isNames, ...</span>
-0036 <span class="comment">%         removeUnusedRxns, removeUnusedGenes, removeUnusedComps);</span>
-0037 <span class="keyword">if</span> ~islogical(metsToRemove) &amp;&amp; ~isnumeric(metsToRemove)
-0038     metsToRemove=convertCharArray(metsToRemove);
-0039 <span class="keyword">end</span>
-0040 
-0041 p=parseRAVENargs(varargin, {<span class="string">'isNames'</span>,false; <span class="string">'removeUnusedRxns'</span>,false; <span class="string">'removeUnusedGenes'</span>,false; <span class="string">'removeUnusedComps'</span>,false});
-0042 isNames=p.isNames;
-0043 removeUnusedRxns=p.removeUnusedRxns;
-0044 removeUnusedGenes=p.removeUnusedGenes;
-0045 removeUnusedComps=p.removeUnusedComps;
-0046 
-0047 <span class="comment">%Check that metsToRemove is a cell array</span>
-0048 <span class="keyword">if</span> isNames==true &amp;&amp; ~iscell(metsToRemove)
-0049     error(<span class="string">'Must supply a cell array of strings if isNames=true'</span>);
-0050 <span class="keyword">end</span>
-0051 
-0052 reducedModel=model;
+0026 <span class="comment">%     remove compartments that contain no metabolite. Reactions and genes that are</span>
+0027 <span class="comment">%     assigned to a removed compartment (rxnComps, geneComps) are assigned to the</span>
+0028 <span class="comment">%     first compartment (default false).</span>
+0029 <span class="comment">%</span>
+0030 <span class="comment">% Returns</span>
+0031 <span class="comment">% -------</span>
+0032 <span class="comment">% reducedModel : struct</span>
+0033 <span class="comment">%     an updated model structure.</span>
+0034 <span class="comment">%</span>
+0035 <span class="comment">% Examples</span>
+0036 <span class="comment">% --------</span>
+0037 <span class="comment">%     reducedModel = removeMets(model, metsToRemove, isNames, ...</span>
+0038 <span class="comment">%         removeUnusedRxns, removeUnusedGenes, removeUnusedComps);</span>
+0039 <span class="keyword">if</span> ~islogical(metsToRemove) &amp;&amp; ~isnumeric(metsToRemove)
+0040     metsToRemove=convertCharArray(metsToRemove);
+0041 <span class="keyword">end</span>
+0042 
+0043 p=parseRAVENargs(varargin, {<span class="string">'isNames'</span>,false; <span class="string">'removeUnusedRxns'</span>,false; <span class="string">'removeUnusedGenes'</span>,false; <span class="string">'removeUnusedComps'</span>,false});
+0044 isNames=p.isNames;
+0045 removeUnusedRxns=p.removeUnusedRxns;
+0046 removeUnusedGenes=p.removeUnusedGenes;
+0047 removeUnusedComps=p.removeUnusedComps;
+0048 
+0049 <span class="comment">%Check that metsToRemove is a cell array</span>
+0050 <span class="keyword">if</span> isNames==true &amp;&amp; ~iscell(metsToRemove)
+0051     error(<span class="string">'Must supply a cell array of strings if isNames=true'</span>);
+0052 <span class="keyword">end</span>
 0053 
-0054 <span class="keyword">if</span> isNames==false
-0055     indexesToDelete=getIndexes(model,metsToRemove,<span class="string">'mets'</span>);
-0056 <span class="keyword">else</span>
-0057     indexesToDelete=[];
-0058     <span class="keyword">for</span> i=1:numel(metsToRemove)
-0059         indexesToDelete=[indexesToDelete;find(strcmp(metsToRemove(i),model.metNames))];
-0060     <span class="keyword">end</span>
-0061 <span class="keyword">end</span>
-0062 
-0063 <span class="comment">%Remove metabolites</span>
-0064 <span class="keyword">if</span> ~isempty(indexesToDelete)
-0065     reducedModel.mets(indexesToDelete)=[];
-0066     reducedModel.S(indexesToDelete,:)=[];
-0067     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'b'</span>)
-0068         reducedModel.b(indexesToDelete,:)=[];
-0069     <span class="keyword">end</span>
-0070     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metNames'</span>)
-0071         reducedModel.metNames(indexesToDelete)=[];
+0054 reducedModel=model;
+0055 
+0056 <span class="keyword">if</span> isNames==false
+0057     indexesToDelete=getIndexes(model,metsToRemove,<span class="string">'mets'</span>);
+0058 <span class="keyword">else</span>
+0059     indexesToDelete=[];
+0060     <span class="keyword">for</span> i=1:numel(metsToRemove)
+0061         indexesToDelete=[indexesToDelete;find(strcmp(metsToRemove(i),model.metNames))];
+0062     <span class="keyword">end</span>
+0063 <span class="keyword">end</span>
+0064 
+0065 <span class="comment">%Remove metabolites</span>
+0066 <span class="keyword">if</span> ~isempty(indexesToDelete)
+0067     reg=ravenModelFields();
+0068     <span class="keyword">for</span> f={reg(strcmp({reg.type},<span class="string">'met'</span>)).name}
+0069         <span class="keyword">if</span> isfield(reducedModel,f{1})
+0070             reducedModel.(f{1})(indexesToDelete)=[];
+0071         <span class="keyword">end</span>
 0072     <span class="keyword">end</span>
-0073     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metComps'</span>)
-0074         reducedModel.metComps(indexesToDelete)=[];
-0075     <span class="keyword">end</span>
-0076     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'inchis'</span>)
-0077         reducedModel.inchis(indexesToDelete)=[];
-0078     <span class="keyword">end</span>
-0079     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metSmiles'</span>)
-0080         reducedModel.metSmiles(indexesToDelete)=[];
-0081     <span class="keyword">end</span>
-0082     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metFormulas'</span>)
-0083         reducedModel.metFormulas(indexesToDelete)=[];
-0084     <span class="keyword">end</span>
-0085     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metMiriams'</span>)
-0086         reducedModel.metMiriams(indexesToDelete)=[];
-0087     <span class="keyword">end</span>
-0088     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'unconstrained'</span>)
-0089         reducedModel.unconstrained(indexesToDelete)=[];
-0090     <span class="keyword">end</span>
-0091     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metFrom'</span>)
-0092         reducedModel.metFrom(indexesToDelete)=[];
-0093     <span class="keyword">end</span>
-0094     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metCharges'</span>)
-0095         reducedModel.metCharges(indexesToDelete)=[];
+0073     reducedModel.S(indexesToDelete,:)=[];
+0074     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'b'</span>)
+0075         reducedModel.b(indexesToDelete,:)=[];
+0076     <span class="keyword">end</span>
+0077 <span class="keyword">end</span>
+0078 
+0079 <span class="comment">%Remove unused reactions</span>
+0080 <span class="keyword">if</span> removeUnusedRxns==true
+0081     <span class="comment">%Get unused reactions</span>
+0082     [~, a]=find(reducedModel.S);
+0083     rxnsToRemove=1:numel(reducedModel.rxns);
+0084     rxnsToRemove(a)=[];
+0085     reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,rxnsToRemove,false,removeUnusedGenes);
+0086 <span class="keyword">end</span>
+0087 
+0088 <span class="comment">%Remove unused compartments</span>
+0089 <span class="keyword">if</span> removeUnusedComps==true
+0090     isUsed=ismember((1:numel(reducedModel.comps))',reducedModel.metComps);
+0091     reg=ravenModelFields();
+0092     <span class="keyword">for</span> f={reg(strcmp({reg.type},<span class="string">'comp'</span>)).name}
+0093         <span class="keyword">if</span> isfield(reducedModel,f{1})
+0094             reducedModel.(f{1})=reducedModel.(f{1})(isUsed);
+0095         <span class="keyword">end</span>
 0096     <span class="keyword">end</span>
-0097     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metDeltaG'</span>)
-0098         reducedModel.metDeltaG(indexesToDelete)=[];
-0099     <span class="keyword">end</span>
-0100     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'metNotes'</span>)
-0101         reducedModel.metNotes(indexesToDelete)=[];
-0102     <span class="keyword">end</span>    
-0103 <span class="keyword">end</span>
-0104 
-0105 <span class="comment">%Remove unused reactions</span>
-0106 <span class="keyword">if</span> removeUnusedRxns==true
-0107     <span class="comment">%Get unused reactions</span>
-0108     [~, a]=find(reducedModel.S);
-0109     rxnsToRemove=1:numel(reducedModel.rxns);
-0110     rxnsToRemove(a)=[];
-0111     reducedModel=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(reducedModel,rxnsToRemove,false,removeUnusedGenes);
-0112 <span class="keyword">end</span>
-0113 
-0114 <span class="comment">%Remove unused compartments</span>
-0115 <span class="keyword">if</span> removeUnusedComps==true
-0116     oldComps=reducedModel.comps;
-0117     I=ismember(1:numel(oldComps),reducedModel.metComps);
-0118     <span class="keyword">if</span> ~all(I)
-0119         reducedModel.comps(~I)=[];
-0120         reducedModel.compNames(~I)=[];
-0121         <span class="keyword">if</span> isfield(reducedModel,<span class="string">'compOutside'</span>)
-0122             reducedModel.compOutside(~I)=[];
-0123         <span class="keyword">end</span>
-0124         <span class="keyword">if</span> isfield(reducedModel,<span class="string">'compMiriams'</span>)
-0125             reducedModel.compMiriams(~I)=[];
-0126         <span class="keyword">end</span>
-0127         [~, J]=ismember(oldComps(reducedModel.metComps),reducedModel.comps);
-0128         reducedModel.metComps=J;
-0129     <span class="keyword">end</span>
-0130 <span class="keyword">end</span>
-0131 <span class="keyword">end</span></pre></div>
+0097     <span class="comment">%Reactions and genes of a removed compartment go to the first one</span>
+0098     newIndex=cumsum(isUsed);
+0099     newIndex(~isUsed)=1;
+0100     <span class="keyword">for</span> f={<span class="string">'metComps'</span>,<span class="string">'rxnComps'</span>,<span class="string">'geneComps'</span>}
+0101         <span class="keyword">if</span> isfield(reducedModel,f{1})
+0102             values=reducedModel.(f{1});
+0103             isIndex=values&gt;=1 &amp; values&lt;=numel(newIndex);
+0104             values(isIndex)=newIndex(values(isIndex));
+0105             reducedModel.(f{1})=values;
+0106         <span class="keyword">end</span>
+0107     <span class="keyword">end</span>
+0108     <span class="keyword">if</span> isfield(reducedModel,<span class="string">'compOutside'</span>)
+0109         reducedModel.compOutside(~ismember(reducedModel.compOutside,reducedModel.comps))={<span class="string">''</span>};
+0110     <span class="keyword">end</span>
+0111 <span class="keyword">end</span>
+0112 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

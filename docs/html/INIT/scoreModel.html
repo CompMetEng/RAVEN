@@ -51,9 +51,14 @@
      - levels : GENESxTISSUES array with the expression level for each gene in
        each tissue and cell type. NaN marks a gene that was not measured.
      - threshold : a single value or a vector of gene expression thresholds,
-       above which genes are considered to be &quot;expressed&quot;. If omitted, the
-       mean expression level of each gene across all tissues in arrayData
-       is used as the threshold.
+       above which genes are considered to be &quot;expressed&quot; (default 1, for
+       levels in TPM). This default has changed in RAVEN 3, to follow what
+       has been the standard for ftINIT: the code of the ftINIT publication
+       and the Human-GEM guide use 1 TPM. RAVEN 2 used the mean level of
+       each gene across all tissues in arrayData, so that a model
+       depended on the other samples in the data. That reference is set with
+       arrayData.threshold = mean(arrayData.levels,2,'omitnan').
+       Levels in another unit need another threshold.
  tissue : char
      tissue to score for. Must exist in either hpaData.tissues or
      arrayData.tissues (matched without regard to case); otherwise an error
@@ -62,10 +67,10 @@
  Name-Value Arguments
  --------------------
  celltype : char
-     cell type to score for. Must exist in either hpaData.celltypes or
-     arrayData.celltypes (matched without regard to case); otherwise an error
-     is raised (default [], which uses all cell types of the tissue,
-     combined as set by multipleCellScoring).
+     cell type to score for. Must exist for this tissue in either
+     hpaData.celltypes or arrayData.celltypes (matched without regard to
+     case); otherwise an error is raised (default [], which uses all cell
+     types of the tissue, combined as set by multipleCellScoring).
  noGeneScore : double
      score for reactions without genes (default -2).
  isozymeScoring : char
@@ -83,7 +88,9 @@
      structure with numerical scores for the expression level categories from
      HPA. The structure has a &quot;names&quot; and a &quot;scores&quot; field. The default names
      are High, Medium, Low, None, Strong, Moderate, Weak, Negative and Not
-     detected, with the scores 20, 15, 10, -8, 20, 15, 10, -8 and -8.
+     detected, with the scores 20, 15, 10, -8, 20, 15, 10, -8 and -8. A
+     level in hpaData without a score (such as Ascending, Descending, Not
+     representative and N/A) counts as no data for that gene and tissue.
  dataPrecedence : char
      how hpaData takes precedence over arrayData when both are supplied
      (default &quot;gene&quot;):
@@ -150,268 +157,268 @@ This function is called by:
 0023 <span class="comment">%     - levels : GENESxTISSUES array with the expression level for each gene in</span>
 0024 <span class="comment">%       each tissue and cell type. NaN marks a gene that was not measured.</span>
 0025 <span class="comment">%     - threshold : a single value or a vector of gene expression thresholds,</span>
-0026 <span class="comment">%       above which genes are considered to be &quot;expressed&quot;. If omitted, the</span>
-0027 <span class="comment">%       mean expression level of each gene across all tissues in arrayData</span>
-0028 <span class="comment">%       is used as the threshold.</span>
-0029 <span class="comment">% tissue : char</span>
-0030 <span class="comment">%     tissue to score for. Must exist in either hpaData.tissues or</span>
-0031 <span class="comment">%     arrayData.tissues (matched without regard to case); otherwise an error</span>
-0032 <span class="comment">%     is raised.</span>
-0033 <span class="comment">%</span>
-0034 <span class="comment">% Name-Value Arguments</span>
-0035 <span class="comment">% --------------------</span>
-0036 <span class="comment">% celltype : char</span>
-0037 <span class="comment">%     cell type to score for. Must exist in either hpaData.celltypes or</span>
-0038 <span class="comment">%     arrayData.celltypes (matched without regard to case); otherwise an error</span>
-0039 <span class="comment">%     is raised (default [], which uses all cell types of the tissue,</span>
-0040 <span class="comment">%     combined as set by multipleCellScoring).</span>
-0041 <span class="comment">% noGeneScore : double</span>
-0042 <span class="comment">%     score for reactions without genes (default -2).</span>
-0043 <span class="comment">% isozymeScoring : char</span>
-0044 <span class="comment">%     determines how scores are calculated for reactions with multiple genes</span>
-0045 <span class="comment">%     joined by &quot;OR&quot; expression(s) (&quot;min&quot;, &quot;max&quot;, &quot;median&quot;, &quot;average&quot;)</span>
-0046 <span class="comment">%     (default &quot;max&quot;).</span>
-0047 <span class="comment">% complexScoring : char</span>
-0048 <span class="comment">%     determines how scores are calculated for reactions with multiple genes</span>
-0049 <span class="comment">%     joined by &quot;AND&quot; expression(s) (&quot;min&quot;, &quot;max&quot;, &quot;median&quot;, &quot;average&quot;)</span>
-0050 <span class="comment">%     (default &quot;min&quot;).</span>
-0051 <span class="comment">% multipleCellScoring : char</span>
-0052 <span class="comment">%     determines how scores are calculated when several cell types are used</span>
-0053 <span class="comment">%     (&quot;max&quot; or &quot;average&quot;) (default &quot;max&quot;).</span>
-0054 <span class="comment">% hpaLevelScores : struct</span>
-0055 <span class="comment">%     structure with numerical scores for the expression level categories from</span>
-0056 <span class="comment">%     HPA. The structure has a &quot;names&quot; and a &quot;scores&quot; field. The default names</span>
-0057 <span class="comment">%     are High, Medium, Low, None, Strong, Moderate, Weak, Negative and Not</span>
-0058 <span class="comment">%     detected, with the scores 20, 15, 10, -8, 20, 15, 10, -8 and -8.</span>
-0059 <span class="comment">% dataPrecedence : char</span>
-0060 <span class="comment">%     how hpaData takes precedence over arrayData when both are supplied</span>
-0061 <span class="comment">%     (default &quot;gene&quot;):</span>
-0062 <span class="comment">%</span>
-0063 <span class="comment">%     - &quot;gene&quot; : per gene. A gene with HPA data is scored from it, a gene</span>
-0064 <span class="comment">%       without is scored from arrayData, and a rule can mix the two.</span>
-0065 <span class="comment">%     - &quot;reaction&quot; : per rule. As soon as any one gene in a rule has HPA data,</span>
-0066 <span class="comment">%       the whole rule is scored from HPA alone and its array-only genes count</span>
-0067 <span class="comment">%       as unmeasured.</span>
-0068 <span class="comment">%</span>
-0069 <span class="comment">% Returns</span>
-0070 <span class="comment">% -------</span>
-0071 <span class="comment">% rxnScores : double</span>
-0072 <span class="comment">%     scores for each of the reactions in model.</span>
-0073 <span class="comment">% geneScores : double</span>
-0074 <span class="comment">%     scores for each of the genes in model. Genes which are not in the</span>
-0075 <span class="comment">%     dataset(s) have NaN as scores. removeLowScoreGenes reads NaN as &quot;no</span>
-0076 <span class="comment">%     evidence&quot; and leaves the gene in place, and prunes genes with a</span>
-0077 <span class="comment">%     negative score.</span>
-0078 <span class="comment">% hpaScores : double</span>
-0079 <span class="comment">%     scores for each of the genes in model if only taking hpaData into</span>
-0080 <span class="comment">%     account. Genes which are not in the dataset(s) have -Inf as scores.</span>
-0081 <span class="comment">% arrayScores : double</span>
-0082 <span class="comment">%     scores for each of the genes in model if only taking arrayData into</span>
-0083 <span class="comment">%     account. Genes which are not in the dataset(s) have -Inf as scores.</span>
-0084 
-0085 p=parseRAVENargs(varargin, {<span class="string">'celltype'</span>,[]; <span class="string">'noGeneScore'</span>,[]; <span class="string">'isozymeScoring'</span>,[]; <span class="string">'complexScoring'</span>,[]; <span class="string">'multipleCellScoring'</span>,[]; <span class="string">'hpaLevelScores'</span>,[]; <span class="string">'dataPrecedence'</span>,[]});
-0086 celltype=p.celltype;
-0087 noGeneScore=p.noGeneScore;
-0088 isozymeScoring=p.isozymeScoring;
-0089 complexScoring=p.complexScoring;
-0090 multipleCellScoring=p.multipleCellScoring;
-0091 hpaLevelScores=p.hpaLevelScores;
-0092 dataPrecedence=p.dataPrecedence;
-0093 <span class="keyword">if</span> isempty(noGeneScore)
-0094     noGeneScore = -2;
-0095 <span class="keyword">end</span>
-0096 <span class="keyword">if</span> isempty(dataPrecedence)
-0097     dataPrecedence = <span class="string">'gene'</span>;
-0098 <span class="keyword">end</span>
-0099 dataPrecedence = lower(char(dataPrecedence));
-0100 <span class="keyword">if</span> isempty(isozymeScoring)
-0101     isozymeScoring = <span class="string">'max'</span>;
+0026 <span class="comment">%       above which genes are considered to be &quot;expressed&quot; (default 1, for</span>
+0027 <span class="comment">%       levels in TPM). This default has changed in RAVEN 3, to follow what</span>
+0028 <span class="comment">%       has been the standard for ftINIT: the code of the ftINIT publication</span>
+0029 <span class="comment">%       and the Human-GEM guide use 1 TPM. RAVEN 2 used the mean level of</span>
+0030 <span class="comment">%       each gene across all tissues in arrayData, so that a model</span>
+0031 <span class="comment">%       depended on the other samples in the data. That reference is set with</span>
+0032 <span class="comment">%       arrayData.threshold = mean(arrayData.levels,2,'omitnan').</span>
+0033 <span class="comment">%       Levels in another unit need another threshold.</span>
+0034 <span class="comment">% tissue : char</span>
+0035 <span class="comment">%     tissue to score for. Must exist in either hpaData.tissues or</span>
+0036 <span class="comment">%     arrayData.tissues (matched without regard to case); otherwise an error</span>
+0037 <span class="comment">%     is raised.</span>
+0038 <span class="comment">%</span>
+0039 <span class="comment">% Name-Value Arguments</span>
+0040 <span class="comment">% --------------------</span>
+0041 <span class="comment">% celltype : char</span>
+0042 <span class="comment">%     cell type to score for. Must exist for this tissue in either</span>
+0043 <span class="comment">%     hpaData.celltypes or arrayData.celltypes (matched without regard to</span>
+0044 <span class="comment">%     case); otherwise an error is raised (default [], which uses all cell</span>
+0045 <span class="comment">%     types of the tissue, combined as set by multipleCellScoring).</span>
+0046 <span class="comment">% noGeneScore : double</span>
+0047 <span class="comment">%     score for reactions without genes (default -2).</span>
+0048 <span class="comment">% isozymeScoring : char</span>
+0049 <span class="comment">%     determines how scores are calculated for reactions with multiple genes</span>
+0050 <span class="comment">%     joined by &quot;OR&quot; expression(s) (&quot;min&quot;, &quot;max&quot;, &quot;median&quot;, &quot;average&quot;)</span>
+0051 <span class="comment">%     (default &quot;max&quot;).</span>
+0052 <span class="comment">% complexScoring : char</span>
+0053 <span class="comment">%     determines how scores are calculated for reactions with multiple genes</span>
+0054 <span class="comment">%     joined by &quot;AND&quot; expression(s) (&quot;min&quot;, &quot;max&quot;, &quot;median&quot;, &quot;average&quot;)</span>
+0055 <span class="comment">%     (default &quot;min&quot;).</span>
+0056 <span class="comment">% multipleCellScoring : char</span>
+0057 <span class="comment">%     determines how scores are calculated when several cell types are used</span>
+0058 <span class="comment">%     (&quot;max&quot; or &quot;average&quot;) (default &quot;max&quot;).</span>
+0059 <span class="comment">% hpaLevelScores : struct</span>
+0060 <span class="comment">%     structure with numerical scores for the expression level categories from</span>
+0061 <span class="comment">%     HPA. The structure has a &quot;names&quot; and a &quot;scores&quot; field. The default names</span>
+0062 <span class="comment">%     are High, Medium, Low, None, Strong, Moderate, Weak, Negative and Not</span>
+0063 <span class="comment">%     detected, with the scores 20, 15, 10, -8, 20, 15, 10, -8 and -8. A</span>
+0064 <span class="comment">%     level in hpaData without a score (such as Ascending, Descending, Not</span>
+0065 <span class="comment">%     representative and N/A) counts as no data for that gene and tissue.</span>
+0066 <span class="comment">% dataPrecedence : char</span>
+0067 <span class="comment">%     how hpaData takes precedence over arrayData when both are supplied</span>
+0068 <span class="comment">%     (default &quot;gene&quot;):</span>
+0069 <span class="comment">%</span>
+0070 <span class="comment">%     - &quot;gene&quot; : per gene. A gene with HPA data is scored from it, a gene</span>
+0071 <span class="comment">%       without is scored from arrayData, and a rule can mix the two.</span>
+0072 <span class="comment">%     - &quot;reaction&quot; : per rule. As soon as any one gene in a rule has HPA data,</span>
+0073 <span class="comment">%       the whole rule is scored from HPA alone and its array-only genes count</span>
+0074 <span class="comment">%       as unmeasured.</span>
+0075 <span class="comment">%</span>
+0076 <span class="comment">% Returns</span>
+0077 <span class="comment">% -------</span>
+0078 <span class="comment">% rxnScores : double</span>
+0079 <span class="comment">%     scores for each of the reactions in model.</span>
+0080 <span class="comment">% geneScores : double</span>
+0081 <span class="comment">%     scores for each of the genes in model. Genes which are not in the</span>
+0082 <span class="comment">%     dataset(s) have NaN as scores. removeLowScoreGenes reads NaN as &quot;no</span>
+0083 <span class="comment">%     evidence&quot; and leaves the gene in place, and prunes genes with a</span>
+0084 <span class="comment">%     negative score.</span>
+0085 <span class="comment">% hpaScores : double</span>
+0086 <span class="comment">%     scores for each of the genes in model if only taking hpaData into</span>
+0087 <span class="comment">%     account. Genes which are not in the dataset(s) have -Inf as scores.</span>
+0088 <span class="comment">% arrayScores : double</span>
+0089 <span class="comment">%     scores for each of the genes in model if only taking arrayData into</span>
+0090 <span class="comment">%     account. Genes which are not in the dataset(s) have -Inf as scores.</span>
+0091 
+0092 p=parseRAVENargs(varargin, {<span class="string">'celltype'</span>,[]; <span class="string">'noGeneScore'</span>,[]; <span class="string">'isozymeScoring'</span>,[]; <span class="string">'complexScoring'</span>,[]; <span class="string">'multipleCellScoring'</span>,[]; <span class="string">'hpaLevelScores'</span>,[]; <span class="string">'dataPrecedence'</span>,[]});
+0093 celltype=p.celltype;
+0094 noGeneScore=p.noGeneScore;
+0095 isozymeScoring=p.isozymeScoring;
+0096 complexScoring=p.complexScoring;
+0097 multipleCellScoring=p.multipleCellScoring;
+0098 hpaLevelScores=p.hpaLevelScores;
+0099 dataPrecedence=p.dataPrecedence;
+0100 <span class="keyword">if</span> isempty(noGeneScore)
+0101     noGeneScore = -2;
 0102 <span class="keyword">end</span>
-0103 <span class="keyword">if</span> isempty(complexScoring)
-0104     complexScoring = <span class="string">'min'</span>;
+0103 <span class="keyword">if</span> isempty(dataPrecedence)
+0104     dataPrecedence = <span class="string">'gene'</span>;
 0105 <span class="keyword">end</span>
-0106 <span class="keyword">if</span> isempty(multipleCellScoring)
-0107     multipleCellScoring = <span class="string">'max'</span>;
-0108 <span class="keyword">end</span>
-0109 <span class="keyword">if</span> isempty(hpaLevelScores)
-0110     <span class="comment">% The first four are for APE, the other ones for staining</span>
-0111     hpaLevelScores.names = {<span class="string">'High'</span> <span class="string">'Medium'</span> <span class="string">'Low'</span> <span class="string">'None'</span> <span class="string">'Strong'</span> <span class="string">'Moderate'</span> <span class="string">'Weak'</span> <span class="string">'Negative'</span> <span class="string">'Not detected'</span>};
-0112     hpaLevelScores.scores = [20 15 10 -8 20 15 10 -8 -8];
-0113 <span class="keyword">end</span>
-0114 
-0115 <span class="keyword">if</span> isempty(hpaData) &amp;&amp; isempty(arrayData)
-0116     EM = <span class="string">'Must supply hpaData, arrayData or both'</span>;
-0117     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0118 <span class="keyword">end</span>
-0119 <span class="keyword">if</span> ~ismember(lower(isozymeScoring),{<span class="string">'min'</span>,<span class="string">'max'</span>,<span class="string">'median'</span>,<span class="string">'average'</span>})
-0120     EM = <span class="string">'Valid options for isozymeScoring are &quot;min&quot;, &quot;max&quot;, &quot;median&quot;, or &quot;average&quot;'</span>;
-0121     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0122 <span class="keyword">end</span>
-0123 <span class="keyword">if</span> ~ismember(lower(complexScoring),{<span class="string">'min'</span>,<span class="string">'max'</span>,<span class="string">'median'</span>,<span class="string">'average'</span>})
-0124     EM = <span class="string">'Valid options for complexScoring are &quot;min&quot;, &quot;max&quot;, &quot;median&quot;, or &quot;average&quot;'</span>;
-0125     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0126 <span class="keyword">end</span>
-0127 <span class="keyword">if</span> ~ismember(lower(multipleCellScoring),{<span class="string">'max'</span>,<span class="string">'average'</span>})
-0128     EM = <span class="string">'Valid options for multipleCellScoring are &quot;max&quot; or &quot;average&quot;'</span>;
-0129     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0130 <span class="keyword">end</span>
-0131 <span class="keyword">if</span> ~ismember(dataPrecedence,{<span class="string">'gene'</span>,<span class="string">'reaction'</span>})
-0132     EM = <span class="string">'Valid options for dataPrecedence are &quot;gene&quot; or &quot;reaction&quot;'</span>;
-0133     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0134 <span class="keyword">end</span>
-0135 
-0136 
-0137 <span class="comment">% Throw an error if array data for only one tissue is supplied without</span>
-0138 <span class="comment">% specifying threshold values</span>
-0139 <span class="keyword">if</span> ~isempty(arrayData)
-0140     <span class="keyword">if</span> numel(unique(arrayData.tissues)) &lt; 2
-0141         <span class="keyword">if</span> ~isfield(arrayData,<span class="string">'threshold'</span>) || isempty(arrayData.threshold)
-0142             EM = <span class="string">'arrayData must contain measurements for at least two celltypes/tissues since the score is calculated based on the expression level compared to the overall average'</span>;
-0143             error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0144         <span class="keyword">end</span>
-0145     <span class="keyword">end</span>
-0146 <span class="keyword">end</span>
-0147 
-0148 <span class="comment">% Process arrayData.threshold if necessary</span>
-0149 <span class="keyword">if</span> isfield(arrayData,<span class="string">'threshold'</span>) &amp;&amp; (numel(arrayData.threshold) == 1)
-0150     <span class="comment">% if only a single gene threshold value is provided, then just</span>
-0151     <span class="comment">% duplicate this value for all genes.</span>
-0152     arrayData.threshold = arrayData.threshold*ones(size(arrayData.genes));
-0153 <span class="keyword">end</span>
-0154 
-0155 <span class="comment">% This is so the code can ignore which combination of input data is used</span>
-0156 <span class="keyword">if</span> isempty(arrayData)
-0157     arrayData.genes={};
-0158     arrayData.tissues={};
-0159     arrayData.celltypes={};
-0160     arrayData.levels=[];
-0161     arrayData.threshold=[];
-0162 <span class="keyword">end</span>
-0163 <span class="keyword">if</span> isempty(hpaData)
-0164     hpaData.genes={};
-0165     hpaData.tissues={};
-0166     hpaData.celltypes={};
-0167     hpaData.levels={};
-0168     hpaData.types={};
-0169     hpaData.reliabilities={};
-0170     hpaData.gene2Level=[];
-0171     hpaData.gene2Type=[];
-0172     hpaData.gene2Reliability=[];
-0173 <span class="keyword">end</span>
-0174 
-0175 <span class="comment">% Check that the tissue exists</span>
-0176 <span class="keyword">if</span> ~ismember(upper(tissue),upper(hpaData.tissues)) &amp;&amp; ~ismember(upper(tissue),upper(arrayData.tissues))
-0177     EM = <span class="string">'The tissue name does not match'</span>;
-0178     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0179 <span class="keyword">end</span>
-0180 <span class="keyword">if</span> any(celltype)
-0181     <span class="comment">% Check that both data types has cell type defined if that is to be used</span>
-0182     <span class="keyword">if</span> ~isfield(hpaData,<span class="string">'celltypes'</span>) || ~isfield(arrayData,<span class="string">'celltypes'</span>)
-0183         EM = <span class="string">'Both hpaData and arrayData must contain cell type information if cell type is to be used'</span>;
-0184         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0185     <span class="keyword">end</span>
-0186     <span class="keyword">if</span> ~ismember(upper(celltype),upper(hpaData.celltypes)) &amp;&amp; ~ismember(upper(celltype),upper(arrayData.celltypes))
-0187         EM = <span class="string">'The cell type name does not match'</span>;
-0188         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0189     <span class="keyword">end</span>
-0190 <span class="keyword">end</span>
-0191 
-0192 <span class="comment">% Some preprocessing of the structures to increase efficiency</span>
-0193 <span class="comment">% Remove all tissues that are not the correct one</span>
-0194 J = ~strcmpi(hpaData.tissues,tissue);
-0195 
-0196 <span class="comment">%If cell type is supplied, then only keep that cell type</span>
-0197 <span class="keyword">if</span> any(celltype)
-0198     J = J | ~strcmpi(hpaData.celltypes,celltype);
-0199 <span class="keyword">end</span>
-0200 
-0201 hpaData.tissues(J)=[];
-0202 <span class="keyword">if</span> isfield(hpaData,<span class="string">'celltypes'</span>)
-0203     hpaData.celltypes(J)=[];
-0204 <span class="keyword">end</span>
-0205 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Level'</span>)
-0206     hpaData.gene2Level(:,J)=[];
-0207 <span class="keyword">end</span>
-0208 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Type'</span>)
-0209     hpaData.gene2Type(:,J)=[];
-0210 <span class="keyword">end</span>
-0211 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Reliability'</span>)
-0212     hpaData.gene2Reliability(:,J)=[];
-0213 <span class="keyword">end</span>
-0214 
-0215 <span class="comment">% Remove all genes from the structures that are not in model or that are not</span>
-0216 <span class="comment">% measured in the tissue</span>
-0217 <span class="keyword">if</span> ~isempty(hpaData.genes) <span class="comment">% This should not be necessary, but the summation is a 0x1 matrix and the other is []</span>
-0218     I = ~ismember(hpaData.genes,model.genes) | sum(hpaData.gene2Level,2) == 0;
-0219 <span class="keyword">else</span>
-0220     I = [];
-0221 <span class="keyword">end</span>
-0222 hpaData.genes(I) = [];
-0223 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Level'</span>)
-0224     hpaData.gene2Level(I,:) = [];
+0106 dataPrecedence = lower(char(dataPrecedence));
+0107 <span class="keyword">if</span> isempty(isozymeScoring)
+0108     isozymeScoring = <span class="string">'max'</span>;
+0109 <span class="keyword">end</span>
+0110 <span class="keyword">if</span> isempty(complexScoring)
+0111     complexScoring = <span class="string">'min'</span>;
+0112 <span class="keyword">end</span>
+0113 <span class="keyword">if</span> isempty(multipleCellScoring)
+0114     multipleCellScoring = <span class="string">'max'</span>;
+0115 <span class="keyword">end</span>
+0116 <span class="keyword">if</span> isempty(hpaLevelScores)
+0117     <span class="comment">% The first four are for APE, the other ones for staining</span>
+0118     hpaLevelScores.names = {<span class="string">'High'</span> <span class="string">'Medium'</span> <span class="string">'Low'</span> <span class="string">'None'</span> <span class="string">'Strong'</span> <span class="string">'Moderate'</span> <span class="string">'Weak'</span> <span class="string">'Negative'</span> <span class="string">'Not detected'</span>};
+0119     hpaLevelScores.scores = [20 15 10 -8 20 15 10 -8 -8];
+0120 <span class="keyword">end</span>
+0121 
+0122 <span class="keyword">if</span> isempty(hpaData) &amp;&amp; isempty(arrayData)
+0123     EM = <span class="string">'Must supply hpaData, arrayData or both'</span>;
+0124     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0125 <span class="keyword">end</span>
+0126 <span class="keyword">if</span> ~ismember(lower(isozymeScoring),{<span class="string">'min'</span>,<span class="string">'max'</span>,<span class="string">'median'</span>,<span class="string">'average'</span>})
+0127     EM = <span class="string">'Valid options for isozymeScoring are &quot;min&quot;, &quot;max&quot;, &quot;median&quot;, or &quot;average&quot;'</span>;
+0128     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0129 <span class="keyword">end</span>
+0130 <span class="keyword">if</span> ~ismember(lower(complexScoring),{<span class="string">'min'</span>,<span class="string">'max'</span>,<span class="string">'median'</span>,<span class="string">'average'</span>})
+0131     EM = <span class="string">'Valid options for complexScoring are &quot;min&quot;, &quot;max&quot;, &quot;median&quot;, or &quot;average&quot;'</span>;
+0132     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0133 <span class="keyword">end</span>
+0134 <span class="keyword">if</span> ~ismember(lower(multipleCellScoring),{<span class="string">'max'</span>,<span class="string">'average'</span>})
+0135     EM = <span class="string">'Valid options for multipleCellScoring are &quot;max&quot; or &quot;average&quot;'</span>;
+0136     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0137 <span class="keyword">end</span>
+0138 <span class="keyword">if</span> ~ismember(dataPrecedence,{<span class="string">'gene'</span>,<span class="string">'reaction'</span>})
+0139     EM = <span class="string">'Valid options for dataPrecedence are &quot;gene&quot; or &quot;reaction&quot;'</span>;
+0140     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0141 <span class="keyword">end</span>
+0142 
+0143 
+0144 <span class="keyword">if</span> ~isempty(arrayData)
+0145     arrayData.genes = arrayData.genes(:);
+0146     <span class="keyword">if</span> ~isfield(arrayData,<span class="string">'threshold'</span>) || isempty(arrayData.threshold)
+0147         arrayData.threshold = 1; <span class="comment">% TPM</span>
+0148     <span class="keyword">end</span>
+0149     <span class="comment">% One threshold per gene, as a column</span>
+0150     <span class="keyword">if</span> isscalar(arrayData.threshold)
+0151         arrayData.threshold = arrayData.threshold*ones(numel(arrayData.genes),1);
+0152     <span class="keyword">end</span>
+0153     arrayData.threshold = arrayData.threshold(:);
+0154     <span class="keyword">if</span> numel(arrayData.threshold) ~= numel(arrayData.genes)
+0155         EM = <span class="string">'arrayData.threshold must be a single value or have one value per gene in arrayData.genes'</span>;
+0156         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0157     <span class="keyword">end</span>
+0158 <span class="keyword">end</span>
+0159 
+0160 <span class="comment">% This is so the code can ignore which combination of input data is used</span>
+0161 <span class="keyword">if</span> isempty(arrayData)
+0162     arrayData.genes={};
+0163     arrayData.tissues={};
+0164     arrayData.celltypes={};
+0165     arrayData.levels=[];
+0166     arrayData.threshold=[];
+0167 <span class="keyword">end</span>
+0168 <span class="keyword">if</span> isempty(hpaData)
+0169     hpaData.genes={};
+0170     hpaData.tissues={};
+0171     hpaData.celltypes={};
+0172     hpaData.levels={};
+0173     hpaData.types={};
+0174     hpaData.reliabilities={};
+0175     hpaData.gene2Level=[];
+0176     hpaData.gene2Type=[];
+0177     hpaData.gene2Reliability=[];
+0178 <span class="keyword">end</span>
+0179 
+0180 <span class="comment">% Find the columns of the tissue, and of the cell type if it is supplied</span>
+0181 tissue = char(tissue);
+0182 celltype = char(celltype);
+0183 inHpa = reshape(strcmpi(hpaData.tissues,tissue),[],1);
+0184 inArray = reshape(strcmpi(arrayData.tissues,tissue),[],1);
+0185 <span class="keyword">if</span> ~any(inHpa) &amp;&amp; ~any(inArray)
+0186     EM = <span class="string">'The tissue name does not match'</span>;
+0187     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0188 <span class="keyword">end</span>
+0189 <span class="keyword">if</span> ~isempty(celltype)
+0190     <span class="comment">% Check that both data types has cell type defined if that is to be used</span>
+0191     <span class="keyword">if</span> ~isfield(hpaData,<span class="string">'celltypes'</span>) || ~isfield(arrayData,<span class="string">'celltypes'</span>)
+0192         EM = <span class="string">'Both hpaData and arrayData must contain cell type information if cell type is to be used'</span>;
+0193         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0194     <span class="keyword">end</span>
+0195     inHpa = inHpa &amp; reshape(strcmpi(hpaData.celltypes,celltype),[],1);
+0196     inArray = inArray &amp; reshape(strcmpi(arrayData.celltypes,celltype),[],1);
+0197     <span class="keyword">if</span> ~any(inHpa) &amp;&amp; ~any(inArray)
+0198         EM = [<span class="string">'The cell type &quot;'</span> celltype <span class="string">'&quot; does not exist for the tissue &quot;'</span> tissue <span class="string">'&quot;'</span>];
+0199         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0200     <span class="keyword">end</span>
+0201 <span class="keyword">end</span>
+0202 
+0203 <span class="comment">% Some preprocessing of the structures to increase efficiency</span>
+0204 <span class="comment">% Remove all tissues that are not the correct one</span>
+0205 J = ~inHpa;
+0206 hpaData.tissues(J)=[];
+0207 <span class="keyword">if</span> isfield(hpaData,<span class="string">'celltypes'</span>)
+0208     hpaData.celltypes(J)=[];
+0209 <span class="keyword">end</span>
+0210 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Level'</span>)
+0211     hpaData.gene2Level(:,J)=[];
+0212 <span class="keyword">end</span>
+0213 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Type'</span>)
+0214     hpaData.gene2Type(:,J)=[];
+0215 <span class="keyword">end</span>
+0216 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Reliability'</span>)
+0217     hpaData.gene2Reliability(:,J)=[];
+0218 <span class="keyword">end</span>
+0219 
+0220 <span class="comment">% Drop the data points with a level that has no score</span>
+0221 [hasScore, scoreInd] = ismember(upper(hpaData.levels),upper(hpaLevelScores.names));
+0222 <span class="keyword">if</span> ~isempty(hpaData.levels) &amp;&amp; ~any(hasScore)
+0223     EM = <span class="string">'None of the expression level categories in hpaData.levels match to hpaLevelScores'</span>;
+0224     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
 0225 <span class="keyword">end</span>
-0226 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Type'</span>)
-0227     hpaData.gene2Type(I,:) = [];
-0228 <span class="keyword">end</span>
-0229 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Reliability'</span>)
-0230     hpaData.gene2Reliability(I,:) = [];
-0231 <span class="keyword">end</span>
-0232 
-0233 I = strcmpi(arrayData.tissues,tissue);
-0234 <span class="comment">% If cell type is supplied, then only keep that cell type</span>
-0235 <span class="keyword">if</span> any(celltype)
-0236     I = I &amp; strcmpi(arrayData.celltypes,celltype);
-0237 <span class="keyword">end</span>
-0238 
-0239 <span class="comment">% Remove all genes from the structures that are not in model or that are not</span>
-0240 <span class="comment">% measured in the tissue</span>
-0241 J = ~ismember(arrayData.genes,model.genes) | all(isnan(arrayData.levels(:,I)),2);
-0242 arrayData.genes(J) = [];
-0243 arrayData.levels(J,:) = [];
-0244 <span class="keyword">if</span> isfield(arrayData,<span class="string">'threshold'</span>)
-0245     arrayData.threshold(J) = [];
+0226 [K, L, M] = find(hpaData.gene2Level);
+0227 scored = hasScore(M);
+0228 hpaData.gene2Level = sparse(K(scored),L(scored),M(scored),size(hpaData.gene2Level,1),size(hpaData.gene2Level,2));
+0229 
+0230 <span class="comment">% Remove all genes from the structures that are not in model or that are not</span>
+0231 <span class="comment">% measured in the tissue</span>
+0232 <span class="keyword">if</span> ~isempty(hpaData.genes) <span class="comment">% This should not be necessary, but the summation is a 0x1 matrix and the other is []</span>
+0233     I = ~ismember(hpaData.genes,model.genes) | sum(hpaData.gene2Level,2) == 0;
+0234 <span class="keyword">else</span>
+0235     I = [];
+0236 <span class="keyword">end</span>
+0237 hpaData.genes(I) = [];
+0238 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Level'</span>)
+0239     hpaData.gene2Level(I,:) = [];
+0240 <span class="keyword">end</span>
+0241 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Type'</span>)
+0242     hpaData.gene2Type(I,:) = [];
+0243 <span class="keyword">end</span>
+0244 <span class="keyword">if</span> isfield(hpaData,<span class="string">'gene2Reliability'</span>)
+0245     hpaData.gene2Reliability(I,:) = [];
 0246 <span class="keyword">end</span>
 0247 
-0248 <span class="comment">% Calculate the scores for the arrayData. These scores are calculated for</span>
-0249 <span class="comment">% each genes from its fold change between the tissue/celltype(s) in question</span>
-0250 <span class="comment">% and all other celltypes, or the threshold if supplied. This is a lower</span>
-0251 <span class="comment">% quality data than protein abundance, since gene abundance is an indirect</span>
-0252 <span class="comment">% estimate of protein level. These scores are therefore only used for genes</span>
-0253 <span class="comment">% for which there is no HPA data available. The fold changes are transformed</span>
-0254 <span class="comment">% as min(5*log(x),10) for x &gt; 1 and max(5*log(x),-5) for x &lt; 1, to</span>
-0255 <span class="comment">% have negative scores for lower expressed genes and to scale the scores</span>
-0256 <span class="comment">% to have somewhat lower weights than the HPA scores</span>
-0257 tempArrayLevels = arrayData.levels;
-0258 tempArrayLevels(isnan(tempArrayLevels)) = 0;
-0259 <span class="keyword">if</span> isfield(arrayData,<span class="string">'threshold'</span>) &amp;&amp; ~isempty(arrayData.threshold)
-0260     <span class="comment">% if provided, the user-supplied expression threshold value(s) will be</span>
-0261     <span class="comment">% used as the &quot;average&quot; expression level to which each gene is compared</span>
-0262     average = arrayData.threshold;
-0263 <span class="keyword">else</span>
-0264     average = sum(tempArrayLevels,2)./sum(~isnan(arrayData.levels),2);
-0265 <span class="keyword">end</span>
-0266 <span class="keyword">if</span> strcmpi(multipleCellScoring,<span class="string">'max'</span>)
-0267     current = max(tempArrayLevels(:,I),[],2);
-0268 <span class="keyword">else</span>
-0269     current = sum(tempArrayLevels(:,I),2)./sum(~isnan(arrayData.levels(:,I)),2);
-0270 <span class="keyword">end</span>
-0271 <span class="keyword">if</span> ~isempty(current)
-0272     aScores = 5*log(current./average);
-0273 <span class="keyword">else</span>
-0274     aScores = [];
-0275 <span class="keyword">end</span>
-0276 aScores(aScores &gt; 0) = min(aScores(aScores &gt; 0),10);
-0277 aScores(aScores &lt; 0) = max(aScores(aScores &lt; 0),-5);
-0278 aScores(isnan(aScores)) = -5;  <span class="comment">% NaNs occur when gene expression is zero across all tissues</span>
-0279 
-0280 <span class="comment">% Map the HPA levels to scores</span>
-0281 [I, J] = ismember(upper(hpaData.levels),upper(hpaLevelScores.names));
-0282 <span class="keyword">if</span> ~all(I)
-0283     EM = <span class="string">'There are expression level categories that do not match to hpaLevelScores'</span>;
-0284     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0285 <span class="keyword">end</span>
-0286 [K, ~, M] = find(hpaData.gene2Level);
-0287 scores = hpaLevelScores.scores(J);
+0248 I = inArray;
+0249 
+0250 <span class="comment">% Remove all genes from the structures that are not in model or that are not</span>
+0251 <span class="comment">% measured in the tissue</span>
+0252 J = ~ismember(arrayData.genes,model.genes) | all(isnan(arrayData.levels(:,I)),2);
+0253 arrayData.genes(J) = [];
+0254 arrayData.levels(J,:) = [];
+0255 <span class="keyword">if</span> ~isempty(arrayData.threshold)
+0256     arrayData.threshold(J) = [];
+0257 <span class="keyword">end</span>
+0258 
+0259 <span class="comment">% Calculate the scores for the arrayData. These scores are calculated for</span>
+0260 <span class="comment">% each genes from its fold change between the tissue/celltype(s) in question</span>
+0261 <span class="comment">% and the threshold. This is a lower</span>
+0262 <span class="comment">% quality data than protein abundance, since gene abundance is an indirect</span>
+0263 <span class="comment">% estimate of protein level. These scores are therefore only used for genes</span>
+0264 <span class="comment">% for which there is no HPA data available. The fold changes are transformed</span>
+0265 <span class="comment">% as min(5*log(x),10) for x &gt; 1 and max(5*log(x),-5) for x &lt; 1, to</span>
+0266 <span class="comment">% have negative scores for lower expressed genes and to scale the scores</span>
+0267 <span class="comment">% to have somewhat lower weights than the HPA scores</span>
+0268 tempArrayLevels = arrayData.levels;
+0269 tempArrayLevels(isnan(tempArrayLevels)) = 0;
+0270 <span class="keyword">if</span> strcmpi(multipleCellScoring,<span class="string">'max'</span>)
+0271     current = max(tempArrayLevels(:,I),[],2);
+0272 <span class="keyword">else</span>
+0273     current = sum(tempArrayLevels(:,I),2)./sum(~isnan(arrayData.levels(:,I)),2);
+0274 <span class="keyword">end</span>
+0275 <span class="keyword">if</span> ~isempty(current)
+0276     aScores = 5*log(current./arrayData.threshold);
+0277 <span class="keyword">else</span>
+0278     aScores = [];
+0279 <span class="keyword">end</span>
+0280 aScores(aScores &gt; 0) = min(aScores(aScores &gt; 0),10);
+0281 aScores(aScores &lt; 0) = max(aScores(aScores &lt; 0),-5);
+0282 aScores(isnan(aScores)) = -5;  <span class="comment">% NaNs occur when the level and the threshold are zero, or when the gene was not measured</span>
+0283 
+0284 <span class="comment">% Map the HPA levels to scores</span>
+0285 [K, ~, M] = find(hpaData.gene2Level);
+0286 scores = zeros(1,numel(hpaData.levels));
+0287 scores(hasScore) = hpaLevelScores.scores(scoreInd(hasScore));
 0288 <span class="comment">% Reduce over the cell types each gene was actually measured in. Building a</span>
 0289 <span class="comment">% sparse GENESxCELLTYPES matrix instead would put a numeric 0 at every</span>
 0290 <span class="comment">% unmeasured (gene, cell type) pair, and 0 sits between 'Low' (10) and</span>

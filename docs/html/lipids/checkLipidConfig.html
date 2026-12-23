@@ -1,0 +1,170 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of checkLipidConfig</title>
+  <meta name="keywords" content="checkLipidConfig">
+  <meta name="description" content="checkLipidConfig  List the ways in which a lipid config does not fit a pooled model.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">lipids</a> &gt; checkLipidConfig.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for lipids&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>checkLipidConfig
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>checkLipidConfig  List the ways in which a lipid config does not fit a pooled model.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function problems = checkLipidConfig(model, config) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> checkLipidConfig  List the ways in which a lipid config does not fit a pooled model.
+
+ The ids of the config are of two kinds. Created ids are those of the species of
+ chain-specific classes, of the split reactions and of the reactions that slimer adds. They
+ must not be in the model, so that a curation cannot reuse an id that slimer will add.
+ Referenced ids are those of the parent metabolites and reactions, the backbone and biomass
+ metabolites, the transport reactions and the species of classes with the name style
+ 'metabolite'. They must be in the model, so that a renamed or deleted parent is found.
+
+ The ids of the pools, the chain metabolites, the SLIME pseudoreactions and the unexpanded
+ metabolites, and the ids that slimer generates for species without an id in the config, are
+ not checked. slimer stops when it finds a problem with one of these. The Python counterpart
+ is raven_toolbox.lipids.validate_config.
+
+ Parameters
+ ----------
+ model : struct
+     pooled RAVEN model.
+ config : struct
+     lipid config from readLipidConfig.
+
+ Returns
+ -------
+ problems : cell
+     column of char, one message per problem. Empty when no problem is found.
+
+ Examples
+ --------
+     config = readLipidConfig('data/yeastgem/config.yml');
+     problems = checkLipidConfig(pooledModel, config);
+     fprintf('%s\n', problems{:});
+
+ See also
+ --------
+ <a href="readLipidConfig.html" class="code" title="function config = readLipidConfig(configYml)">readLipidConfig</a>, <a href="slimer.html" class="code" title="function model = slimer(model, config, varargin)">slimer</a>, <a href="unslimer.html" class="code" title="function [model, config] = unslimer(model, profile, varargin)">unslimer</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function problems = checkLipidConfig(model, config)</a>
+0002 <span class="comment">% checkLipidConfig  List the ways in which a lipid config does not fit a pooled model.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% The ids of the config are of two kinds. Created ids are those of the species of</span>
+0005 <span class="comment">% chain-specific classes, of the split reactions and of the reactions that slimer adds. They</span>
+0006 <span class="comment">% must not be in the model, so that a curation cannot reuse an id that slimer will add.</span>
+0007 <span class="comment">% Referenced ids are those of the parent metabolites and reactions, the backbone and biomass</span>
+0008 <span class="comment">% metabolites, the transport reactions and the species of classes with the name style</span>
+0009 <span class="comment">% 'metabolite'. They must be in the model, so that a renamed or deleted parent is found.</span>
+0010 <span class="comment">%</span>
+0011 <span class="comment">% The ids of the pools, the chain metabolites, the SLIME pseudoreactions and the unexpanded</span>
+0012 <span class="comment">% metabolites, and the ids that slimer generates for species without an id in the config, are</span>
+0013 <span class="comment">% not checked. slimer stops when it finds a problem with one of these. The Python counterpart</span>
+0014 <span class="comment">% is raven_toolbox.lipids.validate_config.</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">% Parameters</span>
+0017 <span class="comment">% ----------</span>
+0018 <span class="comment">% model : struct</span>
+0019 <span class="comment">%     pooled RAVEN model.</span>
+0020 <span class="comment">% config : struct</span>
+0021 <span class="comment">%     lipid config from readLipidConfig.</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Returns</span>
+0024 <span class="comment">% -------</span>
+0025 <span class="comment">% problems : cell</span>
+0026 <span class="comment">%     column of char, one message per problem. Empty when no problem is found.</span>
+0027 <span class="comment">%</span>
+0028 <span class="comment">% Examples</span>
+0029 <span class="comment">% --------</span>
+0030 <span class="comment">%     config = readLipidConfig('data/yeastgem/config.yml');</span>
+0031 <span class="comment">%     problems = checkLipidConfig(pooledModel, config);</span>
+0032 <span class="comment">%     fprintf('%s\n', problems{:});</span>
+0033 <span class="comment">%</span>
+0034 <span class="comment">% See also</span>
+0035 <span class="comment">% --------</span>
+0036 <span class="comment">% readLipidConfig, slimer, unslimer</span>
+0037 
+0038 problems = cell(0, 1);
+0039 
+0040 inModel = ismember({config.species.metId}, model.mets);
+0041 parentInModel = ismember({config.species.parentMet}, model.mets);
+0042 splitInModel = ismember({config.species.splitRxnId}, model.rxns);
+0043 kept = {config.classes(strcmp({config.classes.nameStyle}, <span class="string">'metabolite'</span>)).name};
+0044 isKept = ismember({config.species.lipidClass}, kept);
+0045 word = {<span class="string">'not '</span>, <span class="string">''</span>};
+0046 <span class="keyword">for</span> i = 1:numel(config.species)
+0047     s = config.species(i);
+0048     <span class="keyword">if</span> ~parentInModel(i)
+0049         problems{end+1, 1} = sprintf(<span class="string">'species %s: parent metabolite %s is not in the model'</span>, <span class="keyword">...</span>
+0050             s.metId, s.parentMet); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0051     <span class="keyword">end</span>
+0052     <span class="keyword">if</span> inModel(i) ~= isKept(i)
+0053         problems{end+1, 1} = sprintf([<span class="string">'species %s: id is %sin the model, but class ''%s'' is '</span> <span class="keyword">...</span>
+0054             <span class="string">'%sa metabolite class'</span>], s.metId, word{inModel(i) + 1}, s.lipidClass, <span class="keyword">...</span>
+0055             word{isKept(i) + 1}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0056     <span class="keyword">end</span>
+0057     <span class="keyword">if</span> splitInModel(i)
+0058         problems{end+1, 1} = sprintf(<span class="string">'species %s: split reaction %s is in the model'</span>, <span class="keyword">...</span>
+0059             s.metId, s.splitRxnId); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0060     <span class="keyword">end</span>
+0061 <span class="keyword">end</span>
+0062 
+0063 parentInModel = ismember({config.reactions.parentRxn}, model.rxns);
+0064 inModel = ismember({config.reactions.rxnId}, model.rxns);
+0065 <span class="keyword">for</span> i = 1:numel(config.reactions)
+0066     r = config.reactions(i);
+0067     <span class="keyword">if</span> ~parentInModel(i)
+0068         problems{end+1, 1} = sprintf(<span class="string">'reaction %s: parent reaction %s is not in the model'</span>, <span class="keyword">...</span>
+0069             r.rxnId, r.parentRxn); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0070     <span class="keyword">end</span>
+0071     <span class="keyword">if</span> inModel(i) &amp;&amp; ~strcmp(r.rxnId, r.parentRxn)
+0072         problems{end+1, 1} = sprintf(<span class="string">'reaction %s is in the model'</span>, r.rxnId); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0073     <span class="keyword">end</span>
+0074 <span class="keyword">end</span>
+0075 
+0076 <span class="keyword">for</span> i = 1:numel(config.classes)
+0077     c = config.classes(i);
+0078     <span class="keyword">for</span> met = {c.backboneMet, c.biomassMet}
+0079         <span class="keyword">if</span> ~isempty(met{1}) &amp;&amp; ~ismember(met{1}, model.mets)
+0080             problems{end+1, 1} = sprintf(<span class="string">'class %s: metabolite %s is not in the model'</span>, <span class="keyword">...</span>
+0081                 c.name, met{1}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0082         <span class="keyword">end</span>
+0083     <span class="keyword">end</span>
+0084     <span class="keyword">if</span> ~isempty(c.transportRxn) &amp;&amp; ~ismember(c.transportRxn, model.rxns)
+0085         problems{end+1, 1} = sprintf(<span class="string">'class %s: transport reaction %s is not in the model'</span>, <span class="keyword">...</span>
+0086             c.name, c.transportRxn); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0087     <span class="keyword">end</span>
+0088 <span class="keyword">end</span>
+0089 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

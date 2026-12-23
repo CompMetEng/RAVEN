@@ -56,7 +56,7 @@ This function calls:
 </ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="changeRxns.html" class="code" title="function model=changeRxns(model,rxns,equations,varargin)">changeRxns</a>	changeRxns  Modify the equations of reactions in a model.</li><li><a href="sortIdentifiers.html" class="code" title="function newModel = sortIdentifiers(model)">sortIdentifiers</a>	sortIdentifiers  Sort model identifiers alphabetically.</li><li><a href="sortModel.html" class="code" title="function model=sortModel(model,varargin)">sortModel</a>	sortModel  Sort the metabolites and reactions of a model.</li></ul>
+<li><a href="sortIdentifiers.html" class="code" title="function newModel = sortIdentifiers(model)">sortIdentifiers</a>	sortIdentifiers  Sort model identifiers alphabetically.</li><li><a href="sortModel.html" class="code" title="function model=sortModel(model,varargin)">sortModel</a>	sortModel  Sort the metabolites and reactions of a model.</li></ul>
 <!-- crossreference -->
 
 
@@ -87,52 +87,54 @@ This function is called by:
 0023 
 0024 newModel=model;
 0025 type=char(type);
-0026 
-0027 reg=ravenModelFields();
-0028 regKey=type; <span class="keyword">if</span> regKey(end)==<span class="string">'s'</span>, regKey=regKey(1:end-1); <span class="keyword">end</span>
-0029 typeReg=reg(strcmp({reg.type},regKey));
-0030 
-0031 <span class="comment">% Apply the permutation to all 1-D registry fields of this type.</span>
-0032 <span class="keyword">for</span> i=1:numel(typeReg)
-0033     fname=typeReg(i).name;
-0034     <span class="keyword">if</span> isfield(newModel,fname)
-0035         newModel.(fname)=newModel.(fname)(indexes);
-0036     <span class="keyword">end</span>
-0037 <span class="keyword">end</span>
-0038 
-0039 <span class="comment">% Handle 2-D and value-remapping fields not covered by the generic loop.</span>
-0040 <span class="keyword">switch</span> type
-0041     <span class="keyword">case</span> <span class="string">'rxns'</span>
-0042         <span class="keyword">if</span> isfield(newModel,<span class="string">'S'</span>)
-0043             newModel.S=newModel.S(:,indexes);
-0044         <span class="keyword">end</span>
-0045         <span class="keyword">if</span> isfield(newModel,<span class="string">'rxnGeneMat'</span>)
-0046             newModel.rxnGeneMat=newModel.rxnGeneMat(indexes,:);
-0047         <span class="keyword">end</span>
-0048     <span class="keyword">case</span> <span class="string">'mets'</span>
-0049         <span class="keyword">if</span> isfield(newModel,<span class="string">'S'</span>)
-0050             newModel.S=newModel.S(indexes,:);
-0051         <span class="keyword">end</span>
-0052         <span class="keyword">if</span> isfield(newModel,<span class="string">'b'</span>)
-0053             newModel.b=newModel.b(indexes,:);
-0054         <span class="keyword">end</span>
-0055     <span class="keyword">case</span> <span class="string">'genes'</span>
-0056         <span class="keyword">if</span> isfield(newModel,<span class="string">'rxnGeneMat'</span>)
-0057             newModel.rxnGeneMat=newModel.rxnGeneMat(:,indexes);
-0058         <span class="keyword">end</span>
-0059     <span class="keyword">case</span> <span class="string">'comps'</span>
-0060         <span class="comment">% comps/compNames/compOutside/compMiriams were permuted above.</span>
-0061         <span class="comment">% Remap VALUE-arrays that store indices into comps.</span>
-0062         [~,J]=sort(indexes);
-0063         <span class="keyword">for</span> fn={<span class="string">'metComps'</span>,<span class="string">'rxnComps'</span>,<span class="string">'geneComps'</span>}
-0064             fname=fn{1};
-0065             <span class="keyword">if</span> isfield(newModel,fname)
-0066                 [toreplace,bywhat]=ismember(newModel.(fname),1:length(J));
-0067                 newModel.(fname)(toreplace)=J(bywhat(toreplace));
-0068             <span class="keyword">end</span>
-0069         <span class="keyword">end</span>
-0070 <span class="keyword">end</span>
-0071 <span class="keyword">end</span></pre></div>
+0026 <span class="keyword">if</span> ~any(strcmp(type,{<span class="string">'rxns'</span>,<span class="string">'mets'</span>,<span class="string">'genes'</span>,<span class="string">'comps'</span>}))
+0027     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'type must be &quot;rxns&quot;, &quot;mets&quot;, &quot;genes&quot; or &quot;comps&quot;.'</span>);
+0028 <span class="keyword">end</span>
+0029 
+0030 reg=ravenModelFields();
+0031 typeReg=reg(strcmp({reg.type},type(1:end-1)));
+0032 
+0033 <span class="comment">% Apply the permutation to all 1-D registry fields of this type.</span>
+0034 <span class="keyword">for</span> i=1:numel(typeReg)
+0035     fname=typeReg(i).name;
+0036     <span class="keyword">if</span> isfield(newModel,fname)
+0037         newModel.(fname)=newModel.(fname)(indexes);
+0038     <span class="keyword">end</span>
+0039 <span class="keyword">end</span>
+0040 
+0041 <span class="comment">% Handle 2-D and value-remapping fields not covered by the generic loop.</span>
+0042 <span class="keyword">switch</span> type
+0043     <span class="keyword">case</span> <span class="string">'rxns'</span>
+0044         <span class="keyword">if</span> isfield(newModel,<span class="string">'S'</span>)
+0045             newModel.S=newModel.S(:,indexes);
+0046         <span class="keyword">end</span>
+0047         <span class="keyword">if</span> isfield(newModel,<span class="string">'rxnGeneMat'</span>)
+0048             newModel.rxnGeneMat=newModel.rxnGeneMat(indexes,:);
+0049         <span class="keyword">end</span>
+0050     <span class="keyword">case</span> <span class="string">'mets'</span>
+0051         <span class="keyword">if</span> isfield(newModel,<span class="string">'S'</span>)
+0052             newModel.S=newModel.S(indexes,:);
+0053         <span class="keyword">end</span>
+0054         <span class="keyword">if</span> isfield(newModel,<span class="string">'b'</span>)
+0055             newModel.b=newModel.b(indexes,:);
+0056         <span class="keyword">end</span>
+0057     <span class="keyword">case</span> <span class="string">'genes'</span>
+0058         <span class="keyword">if</span> isfield(newModel,<span class="string">'rxnGeneMat'</span>)
+0059             newModel.rxnGeneMat=newModel.rxnGeneMat(:,indexes);
+0060         <span class="keyword">end</span>
+0061     <span class="keyword">case</span> <span class="string">'comps'</span>
+0062         <span class="comment">% comps/compNames/compOutside/compMiriams were permuted above.</span>
+0063         <span class="comment">% Remap VALUE-arrays that store indices into comps.</span>
+0064         [~,J]=sort(indexes);
+0065         <span class="keyword">for</span> fn={<span class="string">'metComps'</span>,<span class="string">'rxnComps'</span>,<span class="string">'geneComps'</span>}
+0066             fname=fn{1};
+0067             <span class="keyword">if</span> isfield(newModel,fname)
+0068                 [toreplace,bywhat]=ismember(newModel.(fname),1:length(J));
+0069                 newModel.(fname)(toreplace)=J(bywhat(toreplace));
+0070             <span class="keyword">end</span>
+0071         <span class="keyword">end</span>
+0072 <span class="keyword">end</span>
+0073 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

@@ -37,7 +37,14 @@
  Name-Value Arguments
  --------------------
  params : struct
-     solver-specific parameters. In addition to solver parameters, the
+     solver parameters. These names work with every solver that has the
+     option: TimeLimit (seconds), MIPGap, MIPGapAbs, Seed, IntFeasTol,
+     FeasibilityTol, OptimalityTol, Threads and OutputFlag. They are
+     translated to the names of the selected solver, and an option that the
+     solver does not have is left out: GLPK proves optimality whatever gap is
+     given, and only Gurobi and HiGHS have Threads. Fields with other names
+     are passed to the solver as they are, except for SCIP and for names
+     that HiGHS does not know. The
      field &quot;maxRatio&quot; can be set to a finite number &gt; 1 for numerical
      conditioning: before solving an LP, any column whose coefficients
      span more than maxRatio is split with auxiliary metabolites and
@@ -50,15 +57,23 @@
  Returns
  -------
  res : struct
-     the output structure from the selected solver RAVENSOLVER (COBRA
-     style). In addition to the fields set by the solver, the logical field
-     &quot;hitTimeLimit&quot; is true if the solver stopped because it reached its
-     time limit. The solution in res is then either absent or not proven
-     optimal.
+     the output structure from the solver of getRavenSolver (COBRA
+     style), with the same meaning for every solver:
+
+     - full : the solution, if stat is 1 or 2
+     - obj : the objective value (infinite for an unbounded problem)
+     - stat : 1 (optimal), 2 (feasible, but not proven optimal) or 0 (no
+       solution)
+     - status : 'optimal', 'feasible', 'unbounded', 'infeasible', 'limit'
+       (stopped at a time or other limit) or 'failed'. For an unbounded
+       problem stat is 2 and full is a feasible point
+     - hitTimeLimit : true if the solver stopped because it reached its time
+       limit
+     - origStat : the status as given by the solver
 
  Notes
  -----
- MILPs can be solved with GLPK, either RAVEN's bundled GLPK ('glpk') or
+ MILPs can be solved with GLPK, either RAVEN's GLPK interface ('glpk') or
  the COBRA Toolbox's GLPK interface ('cobra' with GLPK as its MILP solver).
  The RAVEN:glpkMILP warning then states that GLPK works for small problems
  and that Gurobi is much faster and more reliable for larger ones (such as
@@ -72,15 +87,15 @@
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="splitProbForConditioning.html" class="code" title="function [prob, condInfo] = splitProbForConditioning(prob, maxRatio)">splitProbForConditioning</a>	splitProbForConditioning  Improve LP conditioning by splitting wide columns.</li></ul>
+<li><a href="getRavenSolver.html" class="code" title="function solver=getRavenSolver()">getRavenSolver</a>	getRavenSolver  The solver that RAVEN uses.</li><li><a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>	optimizeProb  Optimise an LP or MILP formulated in COBRA terms.</li><li><a href="splitProbForConditioning.html" class="code" title="function [prob, condInfo] = splitProbForConditioning(prob, maxRatio)">splitProbForConditioning</a>	splitProbForConditioning  Improve LP conditioning by splitting wide columns.</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="getMinNrFluxes.html" class="code" title="function [x,I,exitFlag]=getMinNrFluxes(model, varargin)">getMinNrFluxes</a>	getMinNrFluxes  Find the minimal set of fluxes that satisfy the model.</li><li><a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>	solveLP  Solve a linear programming problem.</li></ul>
+<li><a href="getMinNrFluxes.html" class="code" title="function [x,I,exitFlag]=getMinNrFluxes(model, varargin)">getMinNrFluxes</a>	getMinNrFluxes  Find the minimal set of fluxes that satisfy the model.</li><li><a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>	optimizeProb  Optimise an LP or MILP formulated in COBRA terms.</li><li><a href="solveLP.html" class="code" title="function [solution, hsSolOut]=solveLP(model,varargin)">solveLP</a>	solveLP  Solve a linear programming problem.</li></ul>
 <!-- crossreference -->
 
 <h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="#_sub1" class="code">function s_merged=structUpdate(s_old,s_new)</a></li><li><a href="#_sub2" class="code">function timeLimit = hitTimeLimit(solver,res,milp)</a></li><li><a href="#_sub3" class="code">function paramlist = renameparams(paramlist,old,new)</a></li></ul>
+<li><a href="#_sub1" class="code">function s_merged=structUpdate(s_old,s_new)</a></li><li><a href="#_sub2" class="code">function res=solveWithoutObjective(res,prob,params)</a></li><li><a href="#_sub3" class="code">function options=translateOptions(params,solver)</a></li><li><a href="#_sub4" class="code">function params = highsParams(params)</a></li><li><a href="#_sub5" class="code">function folder = glpkFolder()</a></li><li><a href="#_sub6" class="code">function timeLimit = hitTimeLimit(solver,res,milp)</a></li><li><a href="#_sub7" class="code">function paramlist = renameparams(paramlist,old,new)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function res = optimizeProb(prob,varargin)</a>
@@ -94,434 +109,694 @@ This function is called by:
 0009 <span class="comment">% Name-Value Arguments</span>
 0010 <span class="comment">% --------------------</span>
 0011 <span class="comment">% params : struct</span>
-0012 <span class="comment">%     solver-specific parameters. In addition to solver parameters, the</span>
-0013 <span class="comment">%     field &quot;maxRatio&quot; can be set to a finite number &gt; 1 for numerical</span>
-0014 <span class="comment">%     conditioning: before solving an LP, any column whose coefficients</span>
-0015 <span class="comment">%     span more than maxRatio is split with auxiliary metabolites and</span>
-0016 <span class="comment">%     variables, which preserves the feasible region. See</span>
-0017 <span class="comment">%     splitProbForConditioning. The field is removed before the parameters</span>
-0018 <span class="comment">%     are passed to the solver, and is ignored for MILPs.</span>
-0019 <span class="comment">% verbose : logical</span>
-0020 <span class="comment">%     if true, MILP progress is shown (default true).</span>
-0021 <span class="comment">%</span>
-0022 <span class="comment">% Returns</span>
-0023 <span class="comment">% -------</span>
-0024 <span class="comment">% res : struct</span>
-0025 <span class="comment">%     the output structure from the selected solver RAVENSOLVER (COBRA</span>
-0026 <span class="comment">%     style). In addition to the fields set by the solver, the logical field</span>
-0027 <span class="comment">%     &quot;hitTimeLimit&quot; is true if the solver stopped because it reached its</span>
-0028 <span class="comment">%     time limit. The solution in res is then either absent or not proven</span>
-0029 <span class="comment">%     optimal.</span>
-0030 <span class="comment">%</span>
-0031 <span class="comment">% Notes</span>
-0032 <span class="comment">% -----</span>
-0033 <span class="comment">% MILPs can be solved with GLPK, either RAVEN's bundled GLPK ('glpk') or</span>
-0034 <span class="comment">% the COBRA Toolbox's GLPK interface ('cobra' with GLPK as its MILP solver).</span>
-0035 <span class="comment">% The RAVEN:glpkMILP warning then states that GLPK works for small problems</span>
-0036 <span class="comment">% and that Gurobi is much faster and more reliable for larger ones (such as</span>
-0037 <span class="comment">% ftINIT or getMinNrFluxes on genome-scale models).</span>
-0038 <span class="comment">%</span>
-0039 <span class="comment">% See also</span>
-0040 <span class="comment">% --------</span>
-0041 <span class="comment">% splitProbForConditioning</span>
-0042 
-0043 p=parseRAVENargs(varargin, {<span class="string">'params'</span>,[]; <span class="string">'verbose'</span>,true});
-0044 params=p.params;
-0045 <span class="keyword">if</span> isempty(params)
-0046     params=struct();
-0047 <span class="keyword">end</span>
-0048 verbose=p.verbose;
-0049 
-0050 <span class="comment">%Set as global variable for speed improvement if optimizeProb is run many times</span>
-0051 <span class="keyword">global</span> RAVENSOLVER;
-0052 <span class="comment">%CBT_MILP_SOLVER is a COBRA Toolbox global, set by changeCobraSolver, and</span>
-0053 <span class="comment">%has to be declared as such to be readable in the MILP check below</span>
-0054 <span class="keyword">global</span> CBT_MILP_SOLVER;
-0055 <span class="keyword">if</span> isempty(RAVENSOLVER)
-0056     <span class="keyword">if</span>(~ispref(<span class="string">'RAVEN'</span>,<span class="string">'solver'</span>))
-0057         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, <span class="string">'RAVEN solver not defined or unknown. Try using setRavenSolver(''solver'').'</span>);
-0058     <span class="keyword">else</span>
-0059         RAVENSOLVER = getpref(<span class="string">'RAVEN'</span>,<span class="string">'solver'</span>);
-0060     <span class="keyword">end</span>
-0061 <span class="keyword">end</span>
-0062 solver=RAVENSOLVER;
-0063 <span class="keyword">if</span> ~all(lower(prob.vartype) == <span class="string">'c'</span>)
-0064     milp=true;
-0065     <span class="keyword">if</span> strcmp(solver,<span class="string">'glpk'</span>) || (strcmp(solver,<span class="string">'cobra'</span>) &amp;&amp; strcmp(CBT_MILP_SOLVER,<span class="string">'glpk'</span>))
-0066         warning(<span class="string">'RAVEN:glpkMILP'</span>, [<span class="string">'Solving a MILP with GLPK. This works for small '</span> <span class="keyword">...</span>
-0067             <span class="string">'problems, but for larger problems Gurobi is much faster and more reliable; '</span> <span class="keyword">...</span>
-0068             <span class="string">'select it with setRavenSolver(''gurobi''). Silence this warning with '</span> <span class="keyword">...</span>
-0069             <span class="string">'warning(''off'',''RAVEN:glpkMILP'').'</span>])
-0070     <span class="keyword">end</span>
-0071 <span class="keyword">else</span>
-0072     milp=false;
-0073 <span class="keyword">end</span>
-0074 
-0075 <span class="comment">%% Define default parameters, which will then be used to make solver-</span>
-0076 <span class="comment">% specific solverparams structures</span>
-0077 defaultparams.feasTol        = 1e-9;
-0078 defaultparams.optTol         = 1e-9;
-0079 defaultparams.objTol         = 1e-6;
-0080 defaultparams.timeLimit      = 1000;
-0081 <span class="comment">%defaultparams.iterationLimit = 1000;</span>
-0082 defaultparams.intTol         = 1e-12;
-0083 defaultparams.relMipGapTol   = 1e-12;
-0084 defaultparams.absMipGapTol   = 1e-12;
-0085 <span class="keyword">if</span> milp
-0086     defaultparams.MIPGap     = 1e-12;
-0087     defaultparams.Seed       = 1;
-0088 <span class="keyword">end</span>
-0089 
-0090 <span class="comment">%% Optionally improve numerical conditioning before solving. This is opt-in</span>
-0091 <span class="comment">% through params.maxRatio and only applied to LPs. Columns whose coefficients</span>
-0092 <span class="comment">% span more than maxRatio are split via auxiliary metabolites/variables, which</span>
-0093 <span class="comment">% preserves the feasible region but reduces the spread within each column. The</span>
-0094 <span class="comment">% added rows/columns are stripped from the result further down.</span>
-0095 condApplied = false;
-0096 <span class="keyword">if</span> isfield(params,<span class="string">'maxRatio'</span>)
-0097     maxRatio = params.maxRatio;
-0098     params   = rmfield(params,<span class="string">'maxRatio'</span>);
-0099     <span class="keyword">if</span> ~milp &amp;&amp; isnumeric(maxRatio) &amp;&amp; isscalar(maxRatio) &amp;&amp; isfinite(maxRatio) &amp;&amp; maxRatio&gt;1
-0100         [prob, condInfo] = <a href="splitProbForConditioning.html" class="code" title="function [prob, condInfo] = splitProbForConditioning(prob, maxRatio)">splitProbForConditioning</a>(prob, maxRatio);
-0101         condApplied = condInfo.applied;
-0102     <span class="keyword">end</span>
-0103 <span class="keyword">end</span>
-0104 
-0105 res.obj=[];
-0106 <span class="keyword">switch</span> solver
-0107     <span class="comment">%% Use whatever solver is set by COBRA Toolbox changeCobraSolver</span>
-0108     <span class="keyword">case</span> <span class="string">'cobra'</span>
-0109         <span class="keyword">if</span> milp
-0110             cparams=struct(<span class="string">'timeLimit'</span>,1e9,<span class="string">'printLevel'</span>,0,<span class="string">'intTol'</span>,1e-6,<span class="string">'relMipGapTol'</span>,1e-9);
-0111             cparams=<a href="#_sub1" class="code" title="subfunction s_merged=structUpdate(s_old,s_new)">structUpdate</a>(cparams,params);
-0112             res=solveCobraMILP(prob,cparams);
-0113         <span class="keyword">else</span>
-0114             res=solveCobraLP(prob);
-0115         <span class="keyword">end</span>
-0116         <span class="comment">%% Use Gurobi in a MATLAB environment</span>
-0117     <span class="keyword">case</span> <span class="string">'gurobi'</span>
-0118         <span class="keyword">if</span> milp
-0119             <span class="keyword">if</span> verbose
-0120                 solverparams.OutputFlag = 1;
-0121             <span class="keyword">else</span>
-0122                 solverparams.OutputFlag = 0;
-0123             <span class="keyword">end</span>
-0124             solverparams.IntFeasTol = 10^-9; <span class="comment">%min val for gurobi</span>
-0125             solverparams.MIPGap = defaultparams.MIPGap;
-0126             solverparams.Seed = defaultparams.Seed;
-0127         <span class="keyword">else</span>
-0128             solverparams.OutputFlag = 0;
-0129         <span class="keyword">end</span>
-0130         solverparams.DisplayInterval= 1; <span class="comment">% Level of verbosity</span>
-0131         solverparams.TimeLimit      = defaultparams.timeLimit;
-0132         solverparams.FeasibilityTol = defaultparams.feasTol;
-0133         solverparams.OptimalityTol  = defaultparams.optTol;
-0134         solverparams.Presolve       = 2;
-0135         <span class="comment">% getCurrentTask requires the Parallel Computing Toolbox; without it</span>
-0136         <span class="comment">% the call itself errors, so guard it rather than requiring the</span>
-0137         <span class="comment">% toolbox for every gurobi solve.</span>
-0138         <span class="keyword">if</span> exist(<span class="string">'getCurrentTask'</span>,<span class="string">'file'</span>) &amp;&amp; ~isempty(getCurrentTask) <span class="comment">% If run in parallel, then one thread per gurobi</span>
-0139             solverparams.Threads=1;
-0140         <span class="keyword">end</span>
-0141         solverparams = <a href="#_sub1" class="code" title="subfunction s_merged=structUpdate(s_old,s_new)">structUpdate</a>(solverparams,params);
-0142 
-0143         <span class="comment">% Restructering problem according to gurobi format</span>
-0144         <span class="keyword">if</span> isfield(prob, <span class="string">'csense'</span>)
-0145             prob.sense = <a href="#_sub3" class="code" title="subfunction paramlist = renameparams(paramlist,old,new)">renameparams</a>(prob.csense, {<span class="string">'L'</span>,<span class="string">'G'</span>,<span class="string">'E'</span>}, {<span class="string">'&lt;'</span>,<span class="string">'&gt;'</span>,<span class="string">'='</span>});
-0146             prob = rmfield(prob, {<span class="string">'csense'</span>});
-0147         <span class="keyword">end</span>
-0148         <span class="comment">% gurobi minimises unless told otherwise, so an absent osense means</span>
-0149         <span class="comment">% minimisation; osense is also needed below to sign the duals</span>
-0150         osense = 1;
-0151         <span class="keyword">if</span> isfield(prob, <span class="string">'osense'</span>)
-0152             osense = prob.osense;
-0153             <span class="keyword">if</span> osense &lt; 0
-0154                 prob.modelsense = <span class="string">'max'</span>;
+0012 <span class="comment">%     solver parameters. These names work with every solver that has the</span>
+0013 <span class="comment">%     option: TimeLimit (seconds), MIPGap, MIPGapAbs, Seed, IntFeasTol,</span>
+0014 <span class="comment">%     FeasibilityTol, OptimalityTol, Threads and OutputFlag. They are</span>
+0015 <span class="comment">%     translated to the names of the selected solver, and an option that the</span>
+0016 <span class="comment">%     solver does not have is left out: GLPK proves optimality whatever gap is</span>
+0017 <span class="comment">%     given, and only Gurobi and HiGHS have Threads. Fields with other names</span>
+0018 <span class="comment">%     are passed to the solver as they are, except for SCIP and for names</span>
+0019 <span class="comment">%     that HiGHS does not know. The</span>
+0020 <span class="comment">%     field &quot;maxRatio&quot; can be set to a finite number &gt; 1 for numerical</span>
+0021 <span class="comment">%     conditioning: before solving an LP, any column whose coefficients</span>
+0022 <span class="comment">%     span more than maxRatio is split with auxiliary metabolites and</span>
+0023 <span class="comment">%     variables, which preserves the feasible region. See</span>
+0024 <span class="comment">%     splitProbForConditioning. The field is removed before the parameters</span>
+0025 <span class="comment">%     are passed to the solver, and is ignored for MILPs.</span>
+0026 <span class="comment">% verbose : logical</span>
+0027 <span class="comment">%     if true, MILP progress is shown (default true).</span>
+0028 <span class="comment">%</span>
+0029 <span class="comment">% Returns</span>
+0030 <span class="comment">% -------</span>
+0031 <span class="comment">% res : struct</span>
+0032 <span class="comment">%     the output structure from the solver of getRavenSolver (COBRA</span>
+0033 <span class="comment">%     style), with the same meaning for every solver:</span>
+0034 <span class="comment">%</span>
+0035 <span class="comment">%     - full : the solution, if stat is 1 or 2</span>
+0036 <span class="comment">%     - obj : the objective value (infinite for an unbounded problem)</span>
+0037 <span class="comment">%     - stat : 1 (optimal), 2 (feasible, but not proven optimal) or 0 (no</span>
+0038 <span class="comment">%       solution)</span>
+0039 <span class="comment">%     - status : 'optimal', 'feasible', 'unbounded', 'infeasible', 'limit'</span>
+0040 <span class="comment">%       (stopped at a time or other limit) or 'failed'. For an unbounded</span>
+0041 <span class="comment">%       problem stat is 2 and full is a feasible point</span>
+0042 <span class="comment">%     - hitTimeLimit : true if the solver stopped because it reached its time</span>
+0043 <span class="comment">%       limit</span>
+0044 <span class="comment">%     - origStat : the status as given by the solver</span>
+0045 <span class="comment">%</span>
+0046 <span class="comment">% Notes</span>
+0047 <span class="comment">% -----</span>
+0048 <span class="comment">% MILPs can be solved with GLPK, either RAVEN's GLPK interface ('glpk') or</span>
+0049 <span class="comment">% the COBRA Toolbox's GLPK interface ('cobra' with GLPK as its MILP solver).</span>
+0050 <span class="comment">% The RAVEN:glpkMILP warning then states that GLPK works for small problems</span>
+0051 <span class="comment">% and that Gurobi is much faster and more reliable for larger ones (such as</span>
+0052 <span class="comment">% ftINIT or getMinNrFluxes on genome-scale models).</span>
+0053 <span class="comment">%</span>
+0054 <span class="comment">% See also</span>
+0055 <span class="comment">% --------</span>
+0056 <span class="comment">% splitProbForConditioning</span>
+0057 
+0058 p=parseRAVENargs(varargin, {<span class="string">'params'</span>,[]; <span class="string">'verbose'</span>,true});
+0059 params=p.params;
+0060 <span class="keyword">if</span> isempty(params)
+0061     params=struct();
+0062 <span class="keyword">end</span>
+0063 verbose=p.verbose;
+0064 origProb=prob;
+0065 origParams=params;
+0066 
+0067 <span class="comment">%CBT_MILP_SOLVER is a COBRA Toolbox global, set by changeCobraSolver, and</span>
+0068 <span class="comment">%has to be declared as such to be readable in the MILP check below</span>
+0069 <span class="keyword">global</span> CBT_MILP_SOLVER;
+0070 solver=<a href="getRavenSolver.html" class="code" title="function solver=getRavenSolver()">getRavenSolver</a>();
+0071 <span class="keyword">if</span> ~all(lower(prob.vartype) == <span class="string">'c'</span>)
+0072     milp=true;
+0073     <span class="keyword">if</span> strcmp(solver,<span class="string">'glpk'</span>) || (strcmp(solver,<span class="string">'cobra'</span>) &amp;&amp; strcmp(CBT_MILP_SOLVER,<span class="string">'glpk'</span>))
+0074         warning(<span class="string">'RAVEN:glpkMILP'</span>, [<span class="string">'Solving a MILP with GLPK. This works for small '</span> <span class="keyword">...</span>
+0075             <span class="string">'problems, but for larger problems Gurobi is much faster and more reliable; '</span> <span class="keyword">...</span>
+0076             <span class="string">'select it with setRavenSolver(''gurobi''). Silence this warning with '</span> <span class="keyword">...</span>
+0077             <span class="string">'warning(''off'',''RAVEN:glpkMILP'').'</span>])
+0078     <span class="keyword">end</span>
+0079 <span class="keyword">else</span>
+0080     milp=false;
+0081 <span class="keyword">end</span>
+0082 
+0083 <span class="comment">%% Define default parameters, which will then be used to make solver-</span>
+0084 <span class="comment">% specific solverparams structures</span>
+0085 <span class="comment">% The feasibility tolerance of 1e-9 makes GLPK 5.0 stop with an error on</span>
+0086 <span class="comment">% yeast-GEM; 1e-8 solves the LPs of yeast-GEM, ecYeastGEM and Human-GEM with</span>
+0087 <span class="comment">% GLPK, HiGHS and Gurobi</span>
+0088 defaultparams.feasTol        = 1e-8;
+0089 defaultparams.optTol         = 1e-9;
+0090 defaultparams.objTol         = 1e-6;
+0091 defaultparams.timeLimit      = 1000;
+0092 <span class="comment">%defaultparams.iterationLimit = 1000;</span>
+0093 defaultparams.intTol         = 1e-12;
+0094 defaultparams.relMipGapTol   = 1e-12;
+0095 defaultparams.absMipGapTol   = 1e-12;
+0096 <span class="keyword">if</span> milp
+0097     defaultparams.MIPGap     = 1e-12;
+0098     defaultparams.Seed       = 1;
+0099 <span class="keyword">end</span>
+0100 
+0101 <span class="comment">%% Optionally improve numerical conditioning before solving. This is opt-in</span>
+0102 <span class="comment">% through params.maxRatio and only applied to LPs. Columns whose coefficients</span>
+0103 <span class="comment">% span more than maxRatio are split via auxiliary metabolites/variables, which</span>
+0104 <span class="comment">% preserves the feasible region but reduces the spread within each column. The</span>
+0105 <span class="comment">% added rows/columns are stripped from the result further down.</span>
+0106 condApplied = false;
+0107 <span class="keyword">if</span> isfield(params,<span class="string">'maxRatio'</span>)
+0108     maxRatio = params.maxRatio;
+0109     params   = rmfield(params,<span class="string">'maxRatio'</span>);
+0110     <span class="keyword">if</span> ~milp &amp;&amp; isnumeric(maxRatio) &amp;&amp; isscalar(maxRatio) &amp;&amp; isfinite(maxRatio) &amp;&amp; maxRatio&gt;1
+0111         [prob, condInfo] = <a href="splitProbForConditioning.html" class="code" title="function [prob, condInfo] = splitProbForConditioning(prob, maxRatio)">splitProbForConditioning</a>(prob, maxRatio);
+0112         condApplied = condInfo.applied;
+0113     <span class="keyword">end</span>
+0114 <span class="keyword">end</span>
+0115 
+0116 res.obj=[];
+0117 <span class="keyword">switch</span> solver
+0118     <span class="comment">%% Use whatever solver is set by COBRA Toolbox changeCobraSolver</span>
+0119     <span class="keyword">case</span> <span class="string">'cobra'</span>
+0120         <span class="keyword">if</span> milp
+0121             cparams=struct(<span class="string">'timeLimit'</span>,1e9,<span class="string">'printLevel'</span>,0,<span class="string">'intTol'</span>,1e-6,<span class="string">'relMipGapTol'</span>,1e-9);
+0122             cparams=<a href="#_sub1" class="code" title="subfunction s_merged=structUpdate(s_old,s_new)">structUpdate</a>(cparams,<a href="#_sub3" class="code" title="subfunction options=translateOptions(params,solver)">translateOptions</a>(params,<span class="string">'cobra'</span>));
+0123             res=solveCobraMILP(prob,cparams);
+0124         <span class="keyword">else</span>
+0125             cparams=<a href="#_sub3" class="code" title="subfunction options=translateOptions(params,solver)">translateOptions</a>(params,<span class="string">'cobra'</span>);
+0126             cparams=rmfield(cparams,setdiff(fieldnames(cparams),{<span class="string">'feasTol'</span>,<span class="string">'optTol'</span>}));
+0127             <span class="keyword">if</span> isempty(fieldnames(cparams))
+0128                 res=solveCobraLP(prob);
+0129             <span class="keyword">else</span>
+0130                 res=solveCobraLP(prob,cparams);
+0131             <span class="keyword">end</span>
+0132         <span class="keyword">end</span>
+0133         hasSol=isfield(res,<span class="string">'full'</span>) &amp;&amp; ~isempty(res.full) &amp;&amp; ~any(isnan(res.full));
+0134         <span class="keyword">switch</span> res.stat
+0135             <span class="keyword">case</span> 1
+0136                 res.status=<span class="string">'optimal'</span>;
+0137             <span class="keyword">case</span> 2
+0138                 res.status=<span class="string">'unbounded'</span>;
+0139             <span class="keyword">case</span> 3 <span class="comment">% a solution that is not proven optimal</span>
+0140                 <span class="keyword">if</span> hasSol
+0141                     res.status=<span class="string">'feasible'</span>;
+0142                 <span class="keyword">else</span>
+0143                     res.status=<span class="string">'limit'</span>;
+0144                 <span class="keyword">end</span>
+0145             <span class="keyword">case</span> 0
+0146                 res.status=<span class="string">'infeasible'</span>;
+0147             <span class="keyword">otherwise</span>
+0148                 res.status=<span class="string">'failed'</span>;
+0149         <span class="keyword">end</span>
+0150         <span class="comment">%% Use Gurobi in a MATLAB environment</span>
+0151     <span class="keyword">case</span> <span class="string">'gurobi'</span>
+0152         <span class="keyword">if</span> milp
+0153             <span class="keyword">if</span> verbose
+0154                 solverparams.OutputFlag = 1;
 0155             <span class="keyword">else</span>
-0156                 prob.modelsense = <span class="string">'min'</span>;
+0156                 solverparams.OutputFlag = 0;
 0157             <span class="keyword">end</span>
-0158             prob = rmfield(prob, {<span class="string">'osense'</span>});
-0159         <span class="keyword">end</span>
-0160         [prob.obj, prob.rhs, prob.vtype] = deal(prob.c, prob.b, prob.vartype);
-0161         prob = rmfield(prob, {<span class="string">'c'</span>,<span class="string">'b'</span>,<span class="string">'vartype'</span>});
-0162 
-0163         resG = gurobi(prob,solverparams);
-0164 
-0165         <span class="comment">% Name output fields the same as COBRA does. Every field below is</span>
-0166         <span class="comment">% optional in the gurobi result: which ones are present depends on</span>
-0167         <span class="comment">% the status and on the method gurobi chose (a barrier solve returns</span>
-0168         <span class="comment">% no simplex basis, for instance). They are therefore read</span>
-0169         <span class="comment">% individually rather than under one try/catch, which would have</span>
-0170         <span class="comment">% reported a missing basis on an optimal solve as &quot;infeasible&quot;.</span>
-0171         res.origStat = resG.status;
-0172         <span class="keyword">if</span> isfield(resG,<span class="string">'x'</span>)
-0173             res.full = resG.x;
+0158             solverparams.IntFeasTol = 10^-9; <span class="comment">%min val for gurobi</span>
+0159             solverparams.MIPGap = defaultparams.MIPGap;
+0160             solverparams.Seed = defaultparams.Seed;
+0161         <span class="keyword">else</span>
+0162             solverparams.OutputFlag = 0;
+0163         <span class="keyword">end</span>
+0164         solverparams.DisplayInterval= 1; <span class="comment">% Level of verbosity</span>
+0165         solverparams.TimeLimit      = defaultparams.timeLimit;
+0166         solverparams.FeasibilityTol = defaultparams.feasTol;
+0167         solverparams.OptimalityTol  = defaultparams.optTol;
+0168         solverparams.Presolve       = 2;
+0169         <span class="comment">% getCurrentTask requires the Parallel Computing Toolbox; without it</span>
+0170         <span class="comment">% the call itself errors, so guard it rather than requiring the</span>
+0171         <span class="comment">% toolbox for every gurobi solve.</span>
+0172         <span class="keyword">if</span> exist(<span class="string">'getCurrentTask'</span>,<span class="string">'file'</span>) &amp;&amp; ~isempty(getCurrentTask) <span class="comment">% If run in parallel, then one thread per gurobi</span>
+0173             solverparams.Threads=1;
 0174         <span class="keyword">end</span>
-0175         <span class="keyword">if</span> isfield(resG,<span class="string">'objval'</span>)
-0176             res.obj = resG.objval;
-0177         <span class="keyword">end</span>
-0178         <span class="keyword">if</span> isfield(resG,<span class="string">'pi'</span>) &amp;&amp; isfield(resG,<span class="string">'rc'</span>)
-0179             res.dual     = -resG.pi*osense;
-0180             res.rcost    = -resG.rc*osense;
+0175         solverparams = <a href="#_sub1" class="code" title="subfunction s_merged=structUpdate(s_old,s_new)">structUpdate</a>(solverparams,<a href="#_sub3" class="code" title="subfunction options=translateOptions(params,solver)">translateOptions</a>(params,<span class="string">'gurobi'</span>));
+0176 
+0177         <span class="comment">% Restructering problem according to gurobi format</span>
+0178         <span class="keyword">if</span> isfield(prob, <span class="string">'csense'</span>)
+0179             prob.sense = <a href="#_sub7" class="code" title="subfunction paramlist = renameparams(paramlist,old,new)">renameparams</a>(prob.csense, {<span class="string">'L'</span>,<span class="string">'G'</span>,<span class="string">'E'</span>}, {<span class="string">'&lt;'</span>,<span class="string">'&gt;'</span>,<span class="string">'='</span>});
+0180             prob = rmfield(prob, {<span class="string">'csense'</span>});
 0181         <span class="keyword">end</span>
-0182         <span class="keyword">if</span> milp &amp;&amp; strcmp(resG.status, <span class="string">'TIME_LIMIT'</span>) &amp;&amp; isfield(resG,<span class="string">'x'</span>) &amp;&amp; isfield(resG,<span class="string">'objval'</span>)
-0183             <span class="comment">% An incumbent was found before the time limit. It is usable but</span>
-0184             <span class="comment">% not proven optimal, so it is reported as feasible rather than</span>
-0185             <span class="comment">% optimal; callers that must not act on a suboptimal MILP</span>
-0186             <span class="comment">% solution (getMinNrFluxes, solveLP) key on that distinction.</span>
-0187             resG.status = <span class="string">'SUBOPTIMAL'</span>;
-0188         <span class="keyword">end</span>
-0189         <span class="keyword">switch</span> resG.status
-0190             <span class="keyword">case</span> <span class="string">'OPTIMAL'</span>
-0191                 res.stat = 1;
-0192             <span class="keyword">case</span> {<span class="string">'UNBOUNDED'</span>,<span class="string">'SUBOPTIMAL'</span>}
-0193                 res.stat = 2;
-0194             <span class="keyword">otherwise</span>
-0195                 res.stat = 0;
-0196         <span class="keyword">end</span>
-0197         <span class="keyword">if</span> ~milp
-0198             <span class="keyword">if</span> isfield(resG,<span class="string">'vbasis'</span>)
-0199                 res.vbasis = resG.vbasis;
-0200             <span class="keyword">end</span>
-0201             <span class="keyword">if</span> isfield(resG,<span class="string">'cbasis'</span>)
-0202                 res.cbasis = resG.cbasis;
-0203             <span class="keyword">end</span>
-0204         <span class="keyword">elseif</span> isfield(resG,<span class="string">'mipgap'</span>)
-0205             res.mipgap = resG.mipgap;
-0206         <span class="keyword">end</span>
-0207         <span class="keyword">if</span> res.stat&gt;0 &amp;&amp; ~isfield(res,<span class="string">'full'</span>)
-0208             <span class="comment">% A status that claims a solution without returning one</span>
-0209             res.stat = 0;
-0210         <span class="keyword">end</span>
-0211         <span class="comment">%% Use GLPK using RAVEN-provided binary</span>
-0212     <span class="keyword">case</span> <span class="string">'glpk'</span>
-0213         solverparams.scale   = 1; <span class="comment">% Auto scaling</span>
-0214         <span class="comment">%solverparams.tmlim   = defaultparams.timeLimit;</span>
-0215         solverparams.tolbnd  = defaultparams.feasTol;
-0216         solverparams.toldj   = defaultparams.optTol;
-0217         solverparams.tolint  = defaultparams.intTol;
-0218         solverparams.tolobj  = defaultparams.objTol;
-0219         solverparams.msglev  = 0; <span class="comment">% Level of verbosity</span>
-0220         <span class="keyword">if</span> milp
-0221             solverparams.tmlim = defaultparams.timeLimit; <span class="comment">% seconds</span>
-0222         <span class="keyword">end</span>
-0223         solverparams = <a href="#_sub1" class="code" title="subfunction s_merged=structUpdate(s_old,s_new)">structUpdate</a>(solverparams,params);
-0224 
-0225         prob.csense = <a href="#_sub3" class="code" title="subfunction paramlist = renameparams(paramlist,old,new)">renameparams</a>(prob.csense, {<span class="string">'L'</span>,<span class="string">'G'</span>,<span class="string">'E'</span>}, {<span class="string">'U'</span>,<span class="string">'L'</span>,<span class="string">'S'</span>});
-0226 
-0227         <span class="comment">% Ensure that RAVEN glpk binary is used, return to original</span>
-0228         <span class="comment">% directory afterwards</span>
-0229         [ravenDir,currDir]=findRAVENroot();
-0230         cd(fullfile(ravenDir,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'GLPKmex'</span>))
-0231         [xopt, fmin, errnum, extra] = glpk(prob.c, prob.A, prob.b, prob.lb, prob.ub, prob.csense, prob.vartype, prob.osense, solverparams);
-0232         cd(currDir)
-0233 
-0234         <span class="keyword">switch</span> errnum <span class="comment">% 1 = undefined; 2 = feasible; 3 = infeasible; 4 = no feasible solution; 5 = optimal; 6 = no unbounded solution</span>
-0235             <span class="keyword">case</span> 5
-0236                 res.stat = 1; <span class="comment">% Optimal</span>
-0237             <span class="keyword">case</span> 2
-0238                 res.stat = 2; <span class="comment">% Feasible, but not optimal</span>
-0239             <span class="keyword">otherwise</span>
-0240                 res.stat = 0;
-0241         <span class="keyword">end</span>
-0242         res.origStat = errnum;
-0243         res.full     = xopt;
-0244         res.obj      = fmin;
-0245         res.dual     = -extra.lambda*prob.osense;
-0246         res.rcost    = -extra.redcosts*prob.osense;
-0247         <span class="keyword">if</span> milp
-0248             <span class="comment">% glpk reports no gap; a proven optimum has none, anything else</span>
-0249             <span class="comment">% is not accepted by callers that test the gap</span>
-0250             <span class="keyword">if</span> res.stat == 1
-0251                 res.mipgap = 0;
-0252             <span class="keyword">else</span>
-0253                 res.mipgap = inf;
-0254             <span class="keyword">end</span>
-0255         <span class="keyword">end</span>
-0256         <span class="comment">%% Use scip</span>
-0257     <span class="keyword">case</span> {<span class="string">'soplex'</span>,<span class="string">'scip'</span>} <span class="comment">% Old 'soplex' option also allowed</span>
-0258         <span class="comment">% scip takes a row range [rl,ru] rather than a right-hand side plus</span>
-0259         <span class="comment">% a sense, so csense has to be translated into that range. Passing</span>
-0260         <span class="comment">% [-b,b] is only the same problem when every row is an equality with</span>
-0261         <span class="comment">% b = 0, which is the case for solveLP but for none of the MILPs</span>
-0262         <span class="comment">% built elsewhere in RAVEN.</span>
-0263         rl = full(prob.b(:));
-0264         ru = rl;
-0265         csense = prob.csense(:);
-0266         rl(csense==<span class="string">'L'</span>) = -inf;   <span class="comment">% A*x &lt;= b</span>
-0267         ru(csense==<span class="string">'G'</span>) = inf;    <span class="comment">% A*x &gt;= b</span>
-0268         [xopt,fval,exitflag,scipStats] = scip([], prob.c, prob.A, rl, ru, prob.lb, prob.ub, prob.vartype);
-0269 
-0270         <span class="comment">%   [x,fval,exitflag,stats] = scip(H, f, A, rl, ru, lb, ub, xtype, sos, qc, nl, x0, opts)</span>
-0271         <span class="comment">%</span>
-0272         <span class="comment">%   Input arguments*:</span>
-0273         <span class="comment">%       H - quadratic objective matrix (sparse, optional [NOT TRIL / TRIU])</span>
-0274         <span class="comment">%       f - linear objective vector</span>
-0275         <span class="comment">%       A - linear constraint matrix (sparse)</span>
-0276         <span class="comment">%       rl - linear constraint lhs</span>
-0277         <span class="comment">%       ru - linear constraint rhs</span>
-0278         <span class="comment">%       lb - decision variable lower bounds</span>
-0279         <span class="comment">%       ub - decision variable upper bounds</span>
-0280         <span class="comment">%       xtype - string of variable integrality (&quot;c&quot; continuous, &quot;i&quot; integer, &quot;b&quot; binary)</span>
-0281         <span class="comment">%       sos - SOS structure with fields type, index and weight (see below)</span>
-0282         <span class="comment">%       qc - Quadratic Constraints structure with fields Q, l, qrl and qru (see below)</span>
-0283         <span class="comment">%       nl - Nonlinear Objective and Constraints structure (see below)</span>
-0284         <span class="comment">%       x0 - primal solution</span>
-0285         <span class="comment">%       opts - solver options (see below)</span>
-0286         <span class="comment">%</span>
-0287         <span class="comment">%   Return arguments:</span>
-0288         <span class="comment">%       x - solution vector</span>
-0289         <span class="comment">%       fval - objective value at the solution</span>
-0290         <span class="comment">%       exitflag - exit status (see below)</span>
-0291         <span class="comment">%       stats - statistics structure</span>
-0292         <span class="comment">%</span>
-0293         <span class="comment">%   Option Fields (all optional, see also optiset for a list):</span>
-0294         <span class="comment">%       solverOpts - specific SCIP options (list of pairs of parameter names and values)</span>
-0295         <span class="comment">%       maxiter - maximum LP solver iterations</span>
-0296         <span class="comment">%       maxnodes - maximum nodes to explore</span>
-0297         <span class="comment">%       maxtime - maximum execution time [s]</span>
-0298         <span class="comment">%       tolrfun - primal feasibility tolerance</span>
-0299         <span class="comment">%       display - solver display level [0-5]</span>
-0300         <span class="comment">%       probfile - write problem to given file</span>
-0301         <span class="comment">%       presolvedfile - write presolved problem to file</span>
-0302         <span class="comment">%</span>
-0303         <span class="comment">%   Return Status, as returned by the MatlabSCIPInterface build that</span>
-0304         <span class="comment">%   RAVEN provides and that setRavenSolver points at</span>
-0305         <span class="comment">%   (github.com/scipopt/MatlabSCIPInterface). Verified against that</span>
-0306         <span class="comment">%   binary with a bounded, an infeasible and an unbounded problem:</span>
-0307         <span class="comment">%       1 - Problem Solved to Optimality</span>
-0308         <span class="comment">%       2 - Problem is Infeasible</span>
-0309         <span class="comment">%       3 - Problem is Unbounded</span>
-0310         <span class="comment">%</span>
-0311         <span class="comment">%   The OPTI Toolbox build of scip uses a different, longer set in</span>
-0312         <span class="comment">%   which optimality is 11, infeasibility 12 and unboundedness 13,</span>
-0313         <span class="comment">%   with the lower numbers meaning &quot;a limit was reached&quot;. Those codes</span>
-0314         <span class="comment">%   are accepted below as well, so either build reports optimality</span>
-0315         <span class="comment">%   correctly; only OPTI's 1 (&quot;User Interrupted&quot;) is ambiguous, and</span>
-0316         <span class="comment">%   reading it as optimal is no worse than the previous mapping,</span>
-0317         <span class="comment">%   which recognised no status from the shipped build at all.</span>
-0318         
-0319         res.origStat = exitflag;
-0320         res.full = xopt;
-0321         res.obj  = fval;
-0322 
-0323         <span class="keyword">switch</span> exitflag
-0324             <span class="keyword">case</span> {1, 11}                  <span class="comment">% solved to optimality</span>
-0325                 res.stat = 1;
-0326             <span class="keyword">case</span> {3, 13}                  <span class="comment">% unbounded</span>
-0327                 res.stat = 2;
-0328             <span class="keyword">case</span> {5, 6, 7, 8, 9, 10}      <span class="comment">% OPTI: a limit was reached, so a</span>
-0329                 res.stat = 2;             <span class="comment">% solution may exist but is not proven optimal</span>
-0330             <span class="keyword">otherwise</span>                     <span class="comment">% 2/12 infeasible, 0 unknown, 4, 14</span>
-0331                 res.stat = 0;
-0332         <span class="keyword">end</span>
-0333 
-0334         <span class="keyword">if</span> milp
-0335             <span class="comment">% Callers such as ftINIT compare this against their own</span>
-0336             <span class="comment">% params.MIPGap, so it has to be the quantity the gurobi branch</span>
-0337             <span class="comment">% reports there: a relative gap. It is derived from the bounds</span>
-0338             <span class="comment">% rather than read from scipStats.BBgap, whose units are not</span>
-0339             <span class="comment">% documented. inf where no gap can be established, so that a</span>
-0340             <span class="comment">% caller testing &quot;gap small enough&quot; does not accept the solution.</span>
-0341             <span class="keyword">if</span> res.stat == 1
-0342                 res.mipgap = 0;
-0343             <span class="keyword">else</span>
-0344                 res.mipgap = inf;
-0345                 primal = scipStats.PrimalBound;
-0346                 <span class="keyword">if</span> isfinite(primal) &amp;&amp; abs(primal) &gt; 1e-10
-0347                     res.mipgap = abs(primal-scipStats.DualBound)/abs(primal);
-0348                 <span class="keyword">end</span>
-0349             <span class="keyword">end</span>
-0350         <span class="keyword">end</span>
-0351     <span class="keyword">otherwise</span>
-0352         error(<span class="string">'RAVEN solver not defined or unknown. Try using setRavenSolver(''solver'').'</span>);
-0353 <span class="keyword">end</span>
-0354 <span class="comment">%Flag a solve that ended on the time limit. res.stat cannot express this on</span>
-0355 <span class="comment">%its own: a solver that times out with an incumbent solution in hand reports</span>
-0356 <span class="comment">%the same status as one that finished, and a solver that times out with</span>
-0357 <span class="comment">%nothing reports the same status as an infeasible problem. The raw status in</span>
-0358 <span class="comment">%res.origStat does distinguish the two, but only in solver-specific terms,</span>
-0359 <span class="comment">%so it is translated here where the solver is still known.</span>
-0360 res.hitTimeLimit=<a href="#_sub2" class="code" title="subfunction timeLimit = hitTimeLimit(solver,res,milp)">hitTimeLimit</a>(solver,res,milp);
-0361 <span class="keyword">if</span> res.stat&gt;0
-0362     res.full=res.full(1:size(prob.a,2));
-0363 <span class="keyword">end</span>
-0364 <span class="comment">%Strip the auxiliary rows/columns that were added for conditioning, so that</span>
-0365 <span class="comment">%the result matches the dimensions of the original problem. res.full is</span>
-0366 <span class="comment">%already truncated to the original variables above (prob.a is left untouched).</span>
-0367 <span class="keyword">if</span> condApplied
-0368     <span class="keyword">if</span> isfield(res,<span class="string">'dual'</span>) &amp;&amp; numel(res.dual)&gt;condInfo.nOrigRows
-0369         res.dual=res.dual(1:condInfo.nOrigRows);
-0370     <span class="keyword">end</span>
-0371     <span class="keyword">if</span> isfield(res,<span class="string">'rcost'</span>) &amp;&amp; numel(res.rcost)&gt;condInfo.nOrigCols
-0372         res.rcost=res.rcost(1:condInfo.nOrigCols);
-0373     <span class="keyword">end</span>
-0374 <span class="keyword">end</span>
-0375 <span class="keyword">end</span>
-0376 
-0377 <a name="_sub1" href="#_subfunctions" class="code">function s_merged=structUpdate(s_old,s_new)</a>
-0378 <span class="comment">%Remove overlapping fields from first struct;</span>
-0379 <span class="comment">%Obtain all unique names of remaining fields;</span>
-0380 <span class="comment">%Merge both structs</span>
-0381 s_merged = rmfield(s_old, intersect(fieldnames(s_old), fieldnames(s_new)));
-0382 names = [fieldnames(s_merged); fieldnames(s_new)];
-0383 s_merged = cell2struct([struct2cell(s_merged); struct2cell(s_new)], names, 1);
-0384 <span class="keyword">end</span>
-0385 
-0386 <a name="_sub2" href="#_subfunctions" class="code">function timeLimit = hitTimeLimit(solver,res,milp)</a>
-0387 <span class="comment">%Report whether the solver that produced res stopped on its time limit. Each</span>
-0388 <span class="comment">%solver has its own status codes for this, and the &quot;cobra&quot; option hands the</span>
-0389 <span class="comment">%status of the solver that COBRA dispatched to straight through, so that</span>
-0390 <span class="comment">%solver is looked up as well.</span>
-0391 <span class="keyword">global</span> CBT_LP_SOLVER CBT_MILP_SOLVER
-0392 timeLimit=false;
-0393 <span class="keyword">if</span> ~isfield(res,<span class="string">'origStat'</span>)
-0394     <span class="keyword">return</span>;
-0395 <span class="keyword">end</span>
-0396 <span class="keyword">if</span> strcmp(solver,<span class="string">'cobra'</span>)
-0397     <span class="keyword">if</span> milp
-0398         solver=CBT_MILP_SOLVER;
-0399     <span class="keyword">else</span>
-0400         solver=CBT_LP_SOLVER;
-0401     <span class="keyword">end</span>
-0402     <span class="keyword">if</span> isempty(solver) || ~ischar(solver)
-0403         <span class="keyword">return</span>;
-0404     <span class="keyword">end</span>
-0405 <span class="keyword">end</span>
-0406 origStat=res.origStat;
-0407 isText=ischar(origStat) || isstring(origStat);
-0408 isCode=isnumeric(origStat) &amp;&amp; isscalar(origStat);
-0409 <span class="keyword">switch</span> lower(solver)
-0410     <span class="keyword">case</span> <span class="string">'gurobi'</span>
-0411         timeLimit=isText &amp;&amp; strcmp(origStat,<span class="string">'TIME_LIMIT'</span>);
-0412     <span class="keyword">case</span> <span class="string">'mosek'</span>
-0413         timeLimit=isText &amp;&amp; strcmp(origStat,<span class="string">'MSK_RES_TRM_MAX_TIME'</span>);
-0414     <span class="keyword">case</span> <span class="string">'glpk'</span>
-0415         <span class="comment">%109 from the simplex method, 209 from the interior point method</span>
-0416         timeLimit=isCode &amp;&amp; ismember(origStat,[109 209]);
-0417     <span class="keyword">case</span> {<span class="string">'scip'</span>,<span class="string">'soplex'</span>}
-0418         timeLimit=isCode &amp;&amp; origStat==5;
-0419     <span class="keyword">case</span> {<span class="string">'ibm_cplex'</span>,<span class="string">'tomlab_cplex'</span>,<span class="string">'cplex_direct'</span>}
-0420         <span class="comment">%11 for an LP, 107 and 108 for a MILP with and without an integer</span>
-0421         <span class="comment">%solution found before the limit was reached</span>
-0422         timeLimit=isCode &amp;&amp; ismember(origStat,[11 107 108]);
-0423 <span class="keyword">end</span>
-0424 <span class="keyword">end</span>
-0425 
-0426 <a name="_sub3" href="#_subfunctions" class="code">function paramlist = renameparams(paramlist,old,new)</a>
-0427 <span class="keyword">if</span> ~iscell(paramlist)
-0428     wasNoCell = true;
-0429     paramlist={paramlist};
-0430 <span class="keyword">else</span>
-0431     wasNoCell = false;
-0432 <span class="keyword">end</span>
-0433 <span class="keyword">for</span> i=1:numel(old)
-0434     paramlist = regexprep(paramlist,old{i},new{i});
-0435 <span class="keyword">end</span>
-0436 <span class="keyword">if</span> wasNoCell
-0437     paramlist=paramlist{1};
-0438 <span class="keyword">end</span>
-0439 <span class="keyword">end</span></pre></div>
+0182         <span class="comment">% gurobi minimises unless told otherwise, so an absent osense means</span>
+0183         <span class="comment">% minimisation; osense is also needed below to sign the duals</span>
+0184         osense = 1;
+0185         <span class="keyword">if</span> isfield(prob, <span class="string">'osense'</span>)
+0186             osense = prob.osense;
+0187             <span class="keyword">if</span> osense &lt; 0
+0188                 prob.modelsense = <span class="string">'max'</span>;
+0189             <span class="keyword">else</span>
+0190                 prob.modelsense = <span class="string">'min'</span>;
+0191             <span class="keyword">end</span>
+0192             prob = rmfield(prob, {<span class="string">'osense'</span>});
+0193         <span class="keyword">end</span>
+0194         [prob.obj, prob.rhs, prob.vtype] = deal(prob.c, prob.b, prob.vartype);
+0195         prob = rmfield(prob, {<span class="string">'c'</span>,<span class="string">'b'</span>,<span class="string">'vartype'</span>});
+0196 
+0197         resG = gurobi(prob,solverparams);
+0198 
+0199         <span class="comment">% Name output fields the same as COBRA does. Every field below is</span>
+0200         <span class="comment">% optional in the gurobi result: which ones are present depends on</span>
+0201         <span class="comment">% the status and on the method gurobi chose (a barrier solve returns</span>
+0202         <span class="comment">% no simplex basis, for instance). They are therefore read</span>
+0203         <span class="comment">% individually rather than under one try/catch, which would have</span>
+0204         <span class="comment">% reported a missing basis on an optimal solve as &quot;infeasible&quot;.</span>
+0205         res.origStat = resG.status;
+0206         <span class="keyword">if</span> isfield(resG,<span class="string">'x'</span>)
+0207             res.full = resG.x;
+0208         <span class="keyword">end</span>
+0209         <span class="keyword">if</span> isfield(resG,<span class="string">'objval'</span>)
+0210             res.obj = resG.objval;
+0211         <span class="keyword">end</span>
+0212         <span class="keyword">if</span> isfield(resG,<span class="string">'pi'</span>) &amp;&amp; isfield(resG,<span class="string">'rc'</span>)
+0213             res.dual     = -resG.pi*osense;
+0214             res.rcost    = -resG.rc*osense;
+0215         <span class="keyword">end</span>
+0216         <span class="keyword">switch</span> resG.status
+0217             <span class="keyword">case</span> <span class="string">'OPTIMAL'</span>
+0218                 res.status = <span class="string">'optimal'</span>;
+0219             <span class="keyword">case</span> <span class="string">'SUBOPTIMAL'</span>
+0220                 res.status = <span class="string">'feasible'</span>;
+0221             <span class="keyword">case</span> <span class="string">'UNBOUNDED'</span>
+0222                 res.status = <span class="string">'unbounded'</span>;
+0223             <span class="keyword">case</span> <span class="string">'INF_OR_UNBD'</span>
+0224                 res.status = <span class="string">'infeasibleOrUnbounded'</span>;
+0225             <span class="keyword">case</span> <span class="string">'INFEASIBLE'</span>
+0226                 res.status = <span class="string">'infeasible'</span>;
+0227             <span class="keyword">case</span> {<span class="string">'TIME_LIMIT'</span>,<span class="string">'ITERATION_LIMIT'</span>,<span class="string">'NODE_LIMIT'</span>,<span class="string">'SOLUTION_LIMIT'</span>,<span class="string">'WORK_LIMIT'</span>,<span class="string">'MEM_LIMIT'</span>,<span class="string">'INTERRUPTED'</span>,<span class="string">'USER_OBJ_LIMIT'</span>}
+0228                 res.status = <span class="string">'limit'</span>;
+0229             <span class="keyword">otherwise</span>
+0230                 res.status = <span class="string">'failed'</span>;
+0231         <span class="keyword">end</span>
+0232         <span class="comment">% The x of an LP that stopped at a limit need not be feasible, that of</span>
+0233         <span class="comment">% a MILP is the best solution found</span>
+0234         hasSol = isfield(res,<span class="string">'full'</span>) &amp;&amp; (milp || ~strcmp(res.status,<span class="string">'limit'</span>));
+0235         <span class="keyword">if</span> ~milp
+0236             <span class="keyword">if</span> isfield(resG,<span class="string">'vbasis'</span>)
+0237                 res.vbasis = resG.vbasis;
+0238             <span class="keyword">end</span>
+0239             <span class="keyword">if</span> isfield(resG,<span class="string">'cbasis'</span>)
+0240                 res.cbasis = resG.cbasis;
+0241             <span class="keyword">end</span>
+0242         <span class="keyword">elseif</span> isfield(resG,<span class="string">'mipgap'</span>)
+0243             res.mipgap = resG.mipgap;
+0244         <span class="keyword">end</span>
+0245         <span class="comment">%% Use GLPK using the RAVEN-provided MEX interface</span>
+0246     <span class="keyword">case</span> <span class="string">'glpk'</span>
+0247         solverparams.scale   = 1; <span class="comment">% Auto scaling</span>
+0248         <span class="keyword">if</span> ~milp
+0249             <span class="comment">% The presolver accepts solutions that violate a bound by up to</span>
+0250             <span class="comment">% 1e-3 and reports them as optimal. The MILP solver needs it</span>
+0251             solverparams.presol = 0;
+0252         <span class="keyword">end</span>
+0253         <span class="comment">%solverparams.tmlim   = defaultparams.timeLimit;</span>
+0254         solverparams.tolbnd  = defaultparams.feasTol;
+0255         solverparams.toldj   = defaultparams.optTol;
+0256         solverparams.tolint  = defaultparams.intTol;
+0257         solverparams.tolobj  = defaultparams.objTol;
+0258         solverparams.msglev  = 0; <span class="comment">% Level of verbosity</span>
+0259         <span class="keyword">if</span> milp
+0260             solverparams.tmlim = defaultparams.timeLimit; <span class="comment">% seconds</span>
+0261         <span class="keyword">end</span>
+0262         solverparams = <a href="#_sub1" class="code" title="subfunction s_merged=structUpdate(s_old,s_new)">structUpdate</a>(solverparams,<a href="#_sub3" class="code" title="subfunction options=translateOptions(params,solver)">translateOptions</a>(params,<span class="string">'glpk'</span>));
+0263 
+0264         prob.csense = <a href="#_sub7" class="code" title="subfunction paramlist = renameparams(paramlist,old,new)">renameparams</a>(prob.csense, {<span class="string">'L'</span>,<span class="string">'G'</span>,<span class="string">'E'</span>}, {<span class="string">'U'</span>,<span class="string">'L'</span>,<span class="string">'S'</span>});
+0265 
+0266         <span class="comment">% The folder is entered so that the GLPK interface of RAVEN is used,</span>
+0267         <span class="comment">% also if another one is on the path</span>
+0268         currDir = cd(<a href="#_sub5" class="code" title="subfunction folder = glpkFolder()">glpkFolder</a>());
+0269         restoreDir = onCleanup(@() cd(currDir));
+0270         [xopt, fmin, errnum, extra] = glpk(prob.c, prob.A, prob.b, prob.lb, prob.ub, prob.csense, prob.vartype, prob.osense, solverparams);
+0271         clear restoreDir
+0272 
+0273         <span class="keyword">switch</span> errnum <span class="comment">% the codes are listed in glpk.m</span>
+0274             <span class="keyword">case</span> 5
+0275                 res.status = <span class="string">'optimal'</span>;
+0276             <span class="keyword">case</span> 2
+0277                 res.status = <span class="string">'feasible'</span>;
+0278             <span class="keyword">case</span> 6
+0279                 res.status = <span class="string">'unbounded'</span>;
+0280             <span class="keyword">case</span> {111, 211} <span class="comment">% no dual feasible solution</span>
+0281                 res.status = <span class="string">'infeasibleOrUnbounded'</span>;
+0282             <span class="keyword">case</span> {3, 4, 110, 210}
+0283                 res.status = <span class="string">'infeasible'</span>;
+0284             <span class="keyword">case</span> {108, 109, 208, 209, 308}
+0285                 res.status = <span class="string">'limit'</span>;
+0286             <span class="keyword">otherwise</span>
+0287                 res.status = <span class="string">'failed'</span>;
+0288         <span class="keyword">end</span>
+0289         hasSol = ismember(errnum,[2 5]);
+0290         res.origStat = errnum;
+0291         res.full     = xopt;
+0292         res.obj      = fmin;
+0293         res.dual     = -extra.lambda*prob.osense;
+0294         res.rcost    = -extra.redcosts*prob.osense;
+0295         <span class="keyword">if</span> milp
+0296             <span class="comment">% glpk reports no gap; a proven optimum has none, anything else</span>
+0297             <span class="comment">% is not accepted by callers that test the gap</span>
+0298             <span class="keyword">if</span> strcmp(res.status,<span class="string">'optimal'</span>)
+0299                 res.mipgap = 0;
+0300             <span class="keyword">else</span>
+0301                 res.mipgap = inf;
+0302             <span class="keyword">end</span>
+0303         <span class="keyword">end</span>
+0304         <span class="comment">%% Use scip</span>
+0305     <span class="keyword">case</span> {<span class="string">'soplex'</span>,<span class="string">'scip'</span>} <span class="comment">% Old 'soplex' option also allowed</span>
+0306         <span class="comment">% scip takes a row range [rl,ru] rather than a right-hand side plus</span>
+0307         <span class="comment">% a sense, so csense has to be translated into that range. Passing</span>
+0308         <span class="comment">% [-b,b] is only the same problem when every row is an equality with</span>
+0309         <span class="comment">% b = 0, which is the case for solveLP but for none of the MILPs</span>
+0310         <span class="comment">% built elsewhere in RAVEN.</span>
+0311         rl = full(prob.b(:));
+0312         ru = rl;
+0313         csense = prob.csense(:);
+0314         rl(csense==<span class="string">'L'</span>) = -inf;   <span class="comment">% A*x &lt;= b</span>
+0315         ru(csense==<span class="string">'G'</span>) = inf;    <span class="comment">% A*x &gt;= b</span>
+0316         <span class="comment">% The SCIP defaults are a feasibility tolerance of 1e-6 and a dual</span>
+0317         <span class="comment">% feasibility tolerance of 1e-7. The tolerances of RAVEN are passed on:</span>
+0318         <span class="comment">% with the feasibility tolerance of 1e-9, SCIP stops on the pFBA problem</span>
+0319         <span class="comment">% of ecYeastGEM with an error of its LP solver</span>
+0320         scipParams = <a href="#_sub3" class="code" title="subfunction options=translateOptions(params,solver)">translateOptions</a>(params,<span class="string">'scip'</span>);
+0321         scipOptions = {<span class="string">'numerics/dualfeastol'</span>,defaultparams.optTol};
+0322         <span class="keyword">if</span> milp
+0323             scipOptions = [scipOptions; {<span class="string">'limits/time'</span>,defaultparams.timeLimit}];
+0324         <span class="keyword">end</span>
+0325         scipOpts = struct(<span class="string">'tolrfun'</span>,defaultparams.feasTol,<span class="string">'solverOpts'</span>,{[scipOptions; scipParams]});
+0326         [xopt,fval,exitflag,scipStats] = scip([], prob.c, prob.A, rl, ru, prob.lb, prob.ub, prob.vartype, [], [], [], [], scipOpts);
+0327 
+0328         <span class="comment">%   [x,fval,exitflag,stats] = scip(H, f, A, rl, ru, lb, ub, xtype, sos, qc, nl, x0, opts)</span>
+0329         <span class="comment">%</span>
+0330         <span class="comment">%   Input arguments*:</span>
+0331         <span class="comment">%       H - quadratic objective matrix (sparse, optional [NOT TRIL / TRIU])</span>
+0332         <span class="comment">%       f - linear objective vector</span>
+0333         <span class="comment">%       A - linear constraint matrix (sparse)</span>
+0334         <span class="comment">%       rl - linear constraint lhs</span>
+0335         <span class="comment">%       ru - linear constraint rhs</span>
+0336         <span class="comment">%       lb - decision variable lower bounds</span>
+0337         <span class="comment">%       ub - decision variable upper bounds</span>
+0338         <span class="comment">%       xtype - string of variable integrality (&quot;c&quot; continuous, &quot;i&quot; integer, &quot;b&quot; binary)</span>
+0339         <span class="comment">%       sos - SOS structure with fields type, index and weight (see below)</span>
+0340         <span class="comment">%       qc - Quadratic Constraints structure with fields Q, l, qrl and qru (see below)</span>
+0341         <span class="comment">%       nl - Nonlinear Objective and Constraints structure (see below)</span>
+0342         <span class="comment">%       x0 - primal solution</span>
+0343         <span class="comment">%       opts - solver options (see below)</span>
+0344         <span class="comment">%</span>
+0345         <span class="comment">%   Return arguments:</span>
+0346         <span class="comment">%       x - solution vector</span>
+0347         <span class="comment">%       fval - objective value at the solution</span>
+0348         <span class="comment">%       exitflag - exit status (see below)</span>
+0349         <span class="comment">%       stats - statistics structure</span>
+0350         <span class="comment">%</span>
+0351         <span class="comment">%   Option Fields (all optional, see also optiset for a list):</span>
+0352         <span class="comment">%       solverOpts - specific SCIP options (list of pairs of parameter names and values)</span>
+0353         <span class="comment">%       maxiter - maximum LP solver iterations</span>
+0354         <span class="comment">%       maxnodes - maximum nodes to explore</span>
+0355         <span class="comment">%       maxtime - maximum execution time [s]</span>
+0356         <span class="comment">%       tolrfun - primal feasibility tolerance</span>
+0357         <span class="comment">%       display - solver display level [0-5]</span>
+0358         <span class="comment">%       probfile - write problem to given file</span>
+0359         <span class="comment">%       presolvedfile - write presolved problem to file</span>
+0360         <span class="comment">%</span>
+0361         <span class="comment">%   Return Status: the status of the SCIP library that the interface</span>
+0362         <span class="comment">%   was built with. SCIP 10 renumbered it:</span>
+0363         <span class="comment">%                                       SCIP 9     SCIP 10</span>
+0364         <span class="comment">%       optimal                          11          1</span>
+0365         <span class="comment">%       infeasible                       12          2</span>
+0366         <span class="comment">%       unbounded                        13          3</span>
+0367         <span class="comment">%       infeasible or unbounded          14          4</span>
+0368         <span class="comment">%       time limit                        5         23</span>
+0369         <span class="comment">%       gap limit                         7         25</span>
+0370         <span class="comment">%       other limits                2-4, 6-10    20-30</span>
+0371         <span class="comment">%   The codes 1 to 4 of SCIP 9 (user interrupt and node limits) are read</span>
+0372         <span class="comment">%   as those of SCIP 10, as no node limit is ever set here.</span>
+0373 
+0374         res.origStat = exitflag;
+0375         res.full = xopt;
+0376         res.obj  = fval;
+0377 
+0378         <span class="keyword">switch</span> exitflag
+0379             <span class="keyword">case</span> {1, 11, 7, 25}      <span class="comment">% the gap limit is the MIPGap that was asked for</span>
+0380                 res.status = <span class="string">'optimal'</span>;
+0381             <span class="keyword">case</span> {2, 12}
+0382                 res.status = <span class="string">'infeasible'</span>;
+0383             <span class="keyword">case</span> {3, 13}
+0384                 res.status = <span class="string">'unbounded'</span>;
+0385             <span class="keyword">case</span> {4, 14}
+0386                 res.status = <span class="string">'infeasibleOrUnbounded'</span>;
+0387             <span class="keyword">case</span> {5, 6, 8, 9, 10, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30}
+0388                 res.status = <span class="string">'limit'</span>;
+0389             <span class="keyword">otherwise</span>
+0390                 res.status = <span class="string">'failed'</span>;
+0391         <span class="keyword">end</span>
+0392         hasSol = ~isempty(xopt) &amp;&amp; ~isnan(fval); <span class="comment">% x is zero if there is no solution</span>
+0393 
+0394         <span class="keyword">if</span> milp
+0395             <span class="comment">% Callers such as ftINIT compare this against their own</span>
+0396             <span class="comment">% params.MIPGap, so it has to be the quantity the gurobi branch</span>
+0397             <span class="comment">% reports there: a relative gap. It is derived from the bounds</span>
+0398             <span class="comment">% rather than read from scipStats.BBgap, whose units are not</span>
+0399             <span class="comment">% documented. inf where no gap can be established, so that a</span>
+0400             <span class="comment">% caller testing &quot;gap small enough&quot; does not accept the solution.</span>
+0401             <span class="keyword">if</span> ismember(exitflag,[1 11])
+0402                 res.mipgap = 0;
+0403             <span class="keyword">else</span>
+0404                 res.mipgap = inf;
+0405                 primal = scipStats.PrimalBound;
+0406                 <span class="keyword">if</span> isfinite(primal) &amp;&amp; abs(primal) &gt; 1e-10
+0407                     res.mipgap = abs(primal-scipStats.DualBound)/abs(primal);
+0408                 <span class="keyword">end</span>
+0409             <span class="keyword">end</span>
+0410         <span class="keyword">end</span>
+0411     <span class="comment">%% Use HiGHS through the MEX interface callhighs</span>
+0412     <span class="keyword">case</span> <span class="string">'highs'</span>
+0413         <span class="comment">% callhighs takes a row range [rl,ru] like scip, and strings for the</span>
+0414         <span class="comment">% variable types</span>
+0415         rl = full(prob.b(:));
+0416         ru = rl;
+0417         csense = prob.csense(:);
+0418         rl(csense==<span class="string">'L'</span>) = -inf;   <span class="comment">% A*x &lt;= b</span>
+0419         ru(csense==<span class="string">'G'</span>) = inf;    <span class="comment">% A*x &gt;= b</span>
+0420         lb = prob.lb(:);
+0421         ub = prob.ub(:);
+0422         vartype = lower(prob.vartype(:));
+0423         isBin = vartype==<span class="string">'b'</span>;
+0424         lb(isBin) = max(lb(isBin),0);   <span class="comment">% binary variables are integers within [0,1]</span>
+0425         ub(isBin) = min(ub(isBin),1);
+0426         <span class="keyword">if</span> milp
+0427             integrality = repmat(&quot;c&quot;,numel(vartype),1);
+0428             integrality(vartype~=<span class="string">'c'</span>) = &quot;i&quot;;
+0429         <span class="keyword">else</span>
+0430             integrality = [];
+0431         <span class="keyword">end</span>
+0432         solverparams.output_flag                  = false;
+0433         solverparams.primal_feasibility_tolerance = defaultparams.feasTol;
+0434         solverparams.dual_feasibility_tolerance   = defaultparams.optTol;
+0435         <span class="keyword">if</span> milp
+0436             solverparams.mip_feasibility_tolerance = 1e-9; <span class="comment">% HiGHS accepts no tolerance below 1e-10</span>
+0437             solverparams.mip_rel_gap               = defaultparams.relMipGapTol;
+0438             solverparams.mip_abs_gap               = defaultparams.absMipGapTol;
+0439             solverparams.time_limit                = defaultparams.timeLimit; <span class="comment">% seconds</span>
+0440             <span class="keyword">if</span> verbose
+0441                 solverparams.output_flag = true;
+0442             <span class="keyword">end</span>
+0443         <span class="keyword">end</span>
+0444         solverparams = <a href="#_sub1" class="code" title="subfunction s_merged=structUpdate(s_old,s_new)">structUpdate</a>(solverparams,<a href="#_sub4" class="code" title="subfunction params = highsParams(params)">highsParams</a>(params));
+0445         osense = 1;
+0446         <span class="keyword">if</span> isfield(prob,<span class="string">'osense'</span>)
+0447             osense = prob.osense;
+0448         <span class="keyword">end</span>
+0449         <span class="keyword">if</span> osense &lt; 0
+0450             objSense = &quot;max&quot;;
+0451         <span class="keyword">else</span>
+0452             objSense = &quot;min&quot;;
+0453         <span class="keyword">end</span>
+0454         [sol,info] = callhighs(prob.c, sparse(prob.A), rl, ru, lb, ub, [], integrality, solverparams, objSense);
+0455 
+0456         res.origStat = char(info.model_status_string);
+0457         hasSol = isfield(sol,<span class="string">'value_valid'</span>) &amp;&amp; sol.value_valid &amp;&amp; info.primal_solution_status == 2;
+0458         <span class="keyword">switch</span> res.origStat
+0459             <span class="keyword">case</span> <span class="string">'Optimal'</span>
+0460                 res.status = <span class="string">'optimal'</span>;
+0461             <span class="keyword">case</span> <span class="string">'Infeasible'</span>
+0462                 res.status = <span class="string">'infeasible'</span>;
+0463             <span class="keyword">case</span> <span class="string">'Unbounded'</span>
+0464                 res.status = <span class="string">'unbounded'</span>;
+0465             <span class="keyword">case</span> <span class="string">'Primal infeasible or unbounded'</span>
+0466                 res.status = <span class="string">'infeasibleOrUnbounded'</span>;
+0467             <span class="keyword">case</span> {<span class="string">'Time limit reached'</span>,<span class="string">'Iteration limit reached'</span>,<span class="string">'Solution limit reached'</span>,<span class="string">'Interrupted by user'</span>}
+0468                 res.status = <span class="string">'limit'</span>;
+0469             <span class="keyword">otherwise</span>
+0470                 res.status = <span class="string">'failed'</span>;
+0471         <span class="keyword">end</span>
+0472         <span class="keyword">if</span> hasSol
+0473             res.full = sol.col_value;
+0474             res.obj  = info.objective_function_value;
+0475         <span class="keyword">end</span>
+0476         <span class="keyword">if</span> ~milp &amp;&amp; isfield(sol,<span class="string">'dual_valid'</span>) &amp;&amp; sol.dual_valid
+0477             res.dual  = -sol.row_dual*osense;
+0478             res.rcost = -sol.col_dual*osense;
+0479         <span class="keyword">end</span>
+0480         <span class="keyword">if</span> milp
+0481             <span class="keyword">if</span> strcmp(res.status,<span class="string">'optimal'</span>)
+0482                 res.mipgap = 0;
+0483             <span class="keyword">else</span>
+0484                 res.mipgap = inf;
+0485                 <span class="keyword">if</span> isfinite(info.mip_gap)
+0486                     res.mipgap = info.mip_gap;
+0487                 <span class="keyword">end</span>
+0488             <span class="keyword">end</span>
+0489         <span class="keyword">end</span>
+0490     <span class="keyword">otherwise</span>
+0491         error(<span class="string">'RAVEN solver not defined or unknown. Try using setRavenSolver(''solver'').'</span>);
+0492 <span class="keyword">end</span>
+0493 <span class="comment">%Flag a solve that ended on the time limit. res.stat cannot express this on</span>
+0494 <span class="comment">%its own, and res.status does not tell a time limit from another limit.</span>
+0495 res.hitTimeLimit=<a href="#_sub6" class="code" title="subfunction timeLimit = hitTimeLimit(solver,res,milp)">hitTimeLimit</a>(solver,res,milp);
+0496 
+0497 <span class="comment">%The point that solvers return for an unbounded problem is not always feasible,</span>
+0498 <span class="comment">%and some do not tell an unbounded problem from an infeasible one. The problem</span>
+0499 <span class="comment">%without objective gives a feasible point or shows that there is none</span>
+0500 <span class="keyword">if</span> ismember(res.status,{<span class="string">'unbounded'</span>,<span class="string">'infeasibleOrUnbounded'</span>})
+0501     res=<a href="#_sub2" class="code" title="subfunction res=solveWithoutObjective(res,prob,params)">solveWithoutObjective</a>(res,origProb,origParams);
+0502     <span class="keyword">return</span>;
+0503 <span class="keyword">end</span>
+0504 
+0505 <span class="keyword">if</span> strcmp(res.status,<span class="string">'optimal'</span>) &amp;&amp; hasSol
+0506     res.stat=1;
+0507 <span class="keyword">elseif</span> ismember(res.status,{<span class="string">'feasible'</span>,<span class="string">'limit'</span>}) &amp;&amp; hasSol
+0508     res.stat=2;
+0509 <span class="keyword">else</span>
+0510     res.stat=0;
+0511 <span class="keyword">end</span>
+0512 <span class="keyword">if</span> res.stat&gt;0
+0513     res.full=res.full(1:size(prob.a,2));
+0514 <span class="keyword">end</span>
+0515 <span class="comment">%Strip the auxiliary rows/columns that were added for conditioning, so that</span>
+0516 <span class="comment">%the result matches the dimensions of the original problem. res.full is</span>
+0517 <span class="comment">%already truncated to the original variables above (prob.a is left untouched).</span>
+0518 <span class="keyword">if</span> condApplied
+0519     <span class="keyword">if</span> isfield(res,<span class="string">'dual'</span>) &amp;&amp; numel(res.dual)&gt;condInfo.nOrigRows
+0520         res.dual=res.dual(1:condInfo.nOrigRows);
+0521     <span class="keyword">end</span>
+0522     <span class="keyword">if</span> isfield(res,<span class="string">'rcost'</span>) &amp;&amp; numel(res.rcost)&gt;condInfo.nOrigCols
+0523         res.rcost=res.rcost(1:condInfo.nOrigCols);
+0524     <span class="keyword">end</span>
+0525 <span class="keyword">end</span>
+0526 <span class="keyword">end</span>
+0527 
+0528 <a name="_sub1" href="#_subfunctions" class="code">function s_merged=structUpdate(s_old,s_new)</a>
+0529 <span class="comment">%Remove overlapping fields from first struct;</span>
+0530 <span class="comment">%Obtain all unique names of remaining fields;</span>
+0531 <span class="comment">%Merge both structs</span>
+0532 s_merged = rmfield(s_old, intersect(fieldnames(s_old), fieldnames(s_new)));
+0533 names = [fieldnames(s_merged); fieldnames(s_new)];
+0534 s_merged = cell2struct([struct2cell(s_merged); struct2cell(s_new)], names, 1);
+0535 <span class="keyword">end</span>
+0536 
+0537 <a name="_sub2" href="#_subfunctions" class="code">function res=solveWithoutObjective(res,prob,params)</a>
+0538 <span class="comment">%Decide between an unbounded and an infeasible problem. res.full becomes a</span>
+0539 <span class="comment">%feasible point if the problem is unbounded.</span>
+0540 res=rmfield(res,intersect(fieldnames(res),{<span class="string">'full'</span>,<span class="string">'dual'</span>,<span class="string">'rcost'</span>,<span class="string">'vbasis'</span>,<span class="string">'cbasis'</span>}));
+0541 res.obj=[];
+0542 res.stat=0;
+0543 res.status=<span class="string">'infeasible'</span>;
+0544 <span class="keyword">if</span> ~any(prob.c)
+0545     <span class="keyword">return</span>;
+0546 <span class="keyword">end</span>
+0547 prob.c(:)=0;
+0548 prob=rmfield(prob,intersect(fieldnames(prob),{<span class="string">'vbasis'</span>,<span class="string">'cbasis'</span>}));
+0549 point=<a href="optimizeProb.html" class="code" title="function res = optimizeProb(prob,varargin)">optimizeProb</a>(prob,params,false);
+0550 res.hitTimeLimit=point.hitTimeLimit;
+0551 <span class="keyword">if</span> point.stat&gt;0
+0552     res.full=point.full;
+0553     res.obj=-inf;
+0554     <span class="keyword">if</span> isfield(prob,<span class="string">'osense'</span>) &amp;&amp; prob.osense&lt;0
+0555         res.obj=inf;
+0556     <span class="keyword">end</span>
+0557     res.stat=2;
+0558     res.status=<span class="string">'unbounded'</span>;
+0559 <span class="keyword">else</span>
+0560     res.status=point.status;
+0561 <span class="keyword">end</span>
+0562 <span class="keyword">end</span>
+0563 
+0564 <a name="_sub3" href="#_subfunctions" class="code">function options=translateOptions(params,solver)</a>
+0565 <span class="comment">%Translate the options that every solver has under another name. The other</span>
+0566 <span class="comment">%fields are kept. For SCIP, whose names are no valid field names, the result is</span>
+0567 <span class="comment">%a cell array with one row {name, value} per option.</span>
+0568 <span class="comment">%        names in params                                                 gurobi           highs                          glpk     scip                                cobra</span>
+0569 map = { {<span class="string">'TimeLimit'</span>,<span class="string">'timeLimit'</span>,<span class="string">'time_limit'</span>,<span class="string">'tmlim'</span>},                  <span class="string">'TimeLimit'</span>,     <span class="string">'time_limit'</span>,                  <span class="string">'tmlim'</span>, <span class="string">'limits/time'</span>,                      <span class="string">'timeLimit'</span>; <span class="keyword">...</span>
+0570         {<span class="string">'MIPGap'</span>,<span class="string">'relMipGapTol'</span>,<span class="string">'mip_rel_gap'</span>},                         <span class="string">'MIPGap'</span>,        <span class="string">'mip_rel_gap'</span>,                 <span class="string">''</span>,      <span class="string">'limits/gap'</span>,                       <span class="string">'relMipGapTol'</span>; <span class="keyword">...</span>
+0571         {<span class="string">'MIPGapAbs'</span>,<span class="string">'absMipGapTol'</span>,<span class="string">'mip_abs_gap'</span>},                      <span class="string">'MIPGapAbs'</span>,     <span class="string">'mip_abs_gap'</span>,                 <span class="string">''</span>,      <span class="string">'limits/absgap'</span>,                    <span class="string">'absMipGapTol'</span>; <span class="keyword">...</span>
+0572         {<span class="string">'Seed'</span>,<span class="string">'seed'</span>,<span class="string">'random_seed'</span>},                                   <span class="string">'Seed'</span>,          <span class="string">'random_seed'</span>,                 <span class="string">''</span>,      <span class="string">'randomization/randomseedshift'</span>,    <span class="string">'seed'</span>; <span class="keyword">...</span>
+0573         {<span class="string">'IntFeasTol'</span>,<span class="string">'intTol'</span>,<span class="string">'mip_feasibility_tolerance'</span>,<span class="string">'tolint'</span>},    <span class="string">'IntFeasTol'</span>,    <span class="string">'mip_feasibility_tolerance'</span>,   <span class="string">'tolint'</span>,<span class="string">''</span>,                                 <span class="string">'intTol'</span>; <span class="keyword">...</span>
+0574         {<span class="string">'FeasibilityTol'</span>,<span class="string">'feasTol'</span>,<span class="string">'primal_feasibility_tolerance'</span>,<span class="string">'tolbnd'</span>},<span class="string">'FeasibilityTol'</span>,<span class="string">'primal_feasibility_tolerance'</span>,<span class="string">'tolbnd'</span>,<span class="string">'numerics/feastol'</span>,               <span class="string">'feasTol'</span>; <span class="keyword">...</span>
+0575         {<span class="string">'OptimalityTol'</span>,<span class="string">'optTol'</span>,<span class="string">'dual_feasibility_tolerance'</span>,<span class="string">'toldj'</span>}, <span class="string">'OptimalityTol'</span>, <span class="string">'dual_feasibility_tolerance'</span>,  <span class="string">'toldj'</span>, <span class="string">'numerics/dualfeastol'</span>,             <span class="string">'optTol'</span>; <span class="keyword">...</span>
+0576         {<span class="string">'Threads'</span>,<span class="string">'threads'</span>},                                           <span class="string">'Threads'</span>,       <span class="string">'threads'</span>,                     <span class="string">''</span>,      <span class="string">''</span>,                                 <span class="string">''</span>; <span class="keyword">...</span>
+0577         {<span class="string">'OutputFlag'</span>,<span class="string">'output_flag'</span>},                                    <span class="string">'OutputFlag'</span>,    <span class="string">'output_flag'</span>,                 <span class="string">''</span>,      <span class="string">''</span>,                                 <span class="string">''</span>};
+0578 column=1+find(strcmp(solver,{<span class="string">'gurobi'</span>,<span class="string">'highs'</span>,<span class="string">'glpk'</span>,<span class="string">'scip'</span>,<span class="string">'cobra'</span>}));
+0579 options=params;
+0580 scipOptions=cell(0,2);
+0581 <span class="keyword">for</span> i=1:size(map,1)
+0582     given=map{i,1}(isfield(params,map{i,1}));
+0583     <span class="keyword">if</span> isempty(given)
+0584         <span class="keyword">continue</span>;
+0585     <span class="keyword">end</span>
+0586     value=params.(given{1});
+0587     options=rmfield(options,given);
+0588     name=map{i,column};
+0589     <span class="keyword">if</span> isempty(name)
+0590         <span class="keyword">continue</span>;
+0591     <span class="keyword">end</span>
+0592     <span class="comment">%Gurobi and HiGHS stop with an error for a tolerance below their minimum</span>
+0593     <span class="keyword">if</span> endsWith(map{i,1}{1},<span class="string">'Tol'</span>)
+0594         <span class="keyword">if</span> strcmp(solver,<span class="string">'gurobi'</span>)
+0595             value=max(value,1e-9);
+0596         <span class="keyword">elseif</span> strcmp(solver,<span class="string">'highs'</span>)
+0597             value=max(value,1e-10);
+0598         <span class="keyword">end</span>
+0599     <span class="keyword">end</span>
+0600     <span class="keyword">if</span> strcmp(solver,<span class="string">'scip'</span>)
+0601         scipOptions(end+1,:)={name,double(value)}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0602     <span class="keyword">else</span>
+0603         options.(name)=value;
+0604     <span class="keyword">end</span>
+0605 <span class="keyword">end</span>
+0606 <span class="keyword">if</span> strcmp(solver,<span class="string">'scip'</span>)
+0607     options=scipOptions;
+0608 <span class="keyword">end</span>
+0609 <span class="keyword">end</span>
+0610 
+0611 <a name="_sub4" href="#_subfunctions" class="code">function params = highsParams(params)</a>
+0612 <span class="comment">%HiGHS stops with an error for a name that it does not know and for a value of</span>
+0613 <span class="comment">%another class than it expects</span>
+0614 <span class="keyword">persistent</span> known
+0615 <span class="keyword">if</span> isempty(fieldnames(params))
+0616     <span class="keyword">return</span>;
+0617 <span class="keyword">end</span>
+0618 <span class="keyword">if</span> isempty(known)
+0619     known = fieldnames(callhighs(&quot;defopts&quot;));
+0620 <span class="keyword">end</span>
+0621 params = <a href="#_sub3" class="code" title="subfunction options=translateOptions(params,solver)">translateOptions</a>(params,<span class="string">'highs'</span>);
+0622 names = fieldnames(params);
+0623 params = rmfield(params,names(~ismember(names,known)));
+0624 <span class="keyword">for</span> name = {<span class="string">'random_seed'</span>,<span class="string">'threads'</span>}
+0625     <span class="keyword">if</span> isfield(params,name{1})
+0626         params.(name{1}) = int32(params.(name{1}));
+0627     <span class="keyword">end</span>
+0628 <span class="keyword">end</span>
+0629 <span class="keyword">if</span> isfield(params,<span class="string">'output_flag'</span>)
+0630     params.output_flag = logical(params.output_flag);
+0631 <span class="keyword">end</span>
+0632 <span class="keyword">end</span>
+0633 
+0634 <a name="_sub5" href="#_subfunctions" class="code">function folder = glpkFolder()</a>
+0635 <span class="comment">%Folder of the GLPK interface of RAVEN, which is downloaded if it is absent</span>
+0636 <span class="keyword">persistent</span> lastFolder
+0637 <span class="keyword">if</span> isempty(lastFolder) || ~isfile(fullfile(lastFolder,[<span class="string">'glpkcc.'</span> mexext]))
+0638     result = downloadRavenBinaries(<span class="string">'glpk'</span>,<span class="string">'errorOnFailure'</span>,true);
+0639     lastFolder = result(1).folder;
+0640 <span class="keyword">end</span>
+0641 folder = lastFolder;
+0642 <span class="keyword">end</span>
+0643 
+0644 <a name="_sub6" href="#_subfunctions" class="code">function timeLimit = hitTimeLimit(solver,res,milp)</a>
+0645 <span class="comment">%Report whether the solver that produced res stopped on its time limit. Each</span>
+0646 <span class="comment">%solver has its own status codes for this, and the &quot;cobra&quot; option hands the</span>
+0647 <span class="comment">%status of the solver that COBRA dispatched to straight through, so that</span>
+0648 <span class="comment">%solver is looked up as well.</span>
+0649 <span class="keyword">global</span> CBT_LP_SOLVER CBT_MILP_SOLVER
+0650 timeLimit=false;
+0651 <span class="keyword">if</span> ~isfield(res,<span class="string">'origStat'</span>)
+0652     <span class="keyword">return</span>;
+0653 <span class="keyword">end</span>
+0654 <span class="keyword">if</span> strcmp(solver,<span class="string">'cobra'</span>)
+0655     <span class="keyword">if</span> milp
+0656         solver=CBT_MILP_SOLVER;
+0657     <span class="keyword">else</span>
+0658         solver=CBT_LP_SOLVER;
+0659     <span class="keyword">end</span>
+0660     <span class="keyword">if</span> isempty(solver) || ~ischar(solver)
+0661         <span class="keyword">return</span>;
+0662     <span class="keyword">end</span>
+0663 <span class="keyword">end</span>
+0664 origStat=res.origStat;
+0665 isText=ischar(origStat) || isstring(origStat);
+0666 isCode=isnumeric(origStat) &amp;&amp; isscalar(origStat);
+0667 <span class="keyword">switch</span> lower(solver)
+0668     <span class="keyword">case</span> <span class="string">'gurobi'</span>
+0669         timeLimit=isText &amp;&amp; strcmp(origStat,<span class="string">'TIME_LIMIT'</span>);
+0670     <span class="keyword">case</span> <span class="string">'mosek'</span>
+0671         timeLimit=isText &amp;&amp; strcmp(origStat,<span class="string">'MSK_RES_TRM_MAX_TIME'</span>);
+0672     <span class="keyword">case</span> <span class="string">'glpk'</span>
+0673         <span class="comment">%109 from the simplex method, 209 from the interior point method</span>
+0674         timeLimit=isCode &amp;&amp; ismember(origStat,[109 209]);
+0675     <span class="keyword">case</span> {<span class="string">'scip'</span>,<span class="string">'soplex'</span>}
+0676         timeLimit=isCode &amp;&amp; ismember(origStat,[5 23]); <span class="comment">%SCIP 9 and SCIP 10</span>
+0677     <span class="keyword">case</span> <span class="string">'highs'</span>
+0678         timeLimit=isText &amp;&amp; strcmp(origStat,<span class="string">'Time limit reached'</span>);
+0679     <span class="keyword">case</span> {<span class="string">'ibm_cplex'</span>,<span class="string">'tomlab_cplex'</span>,<span class="string">'cplex_direct'</span>}
+0680         <span class="comment">%11 for an LP, 107 and 108 for a MILP with and without an integer</span>
+0681         <span class="comment">%solution found before the limit was reached</span>
+0682         timeLimit=isCode &amp;&amp; ismember(origStat,[11 107 108]);
+0683 <span class="keyword">end</span>
+0684 <span class="keyword">end</span>
+0685 
+0686 <a name="_sub7" href="#_subfunctions" class="code">function paramlist = renameparams(paramlist,old,new)</a>
+0687 <span class="keyword">if</span> ~iscell(paramlist)
+0688     wasNoCell = true;
+0689     paramlist={paramlist};
+0690 <span class="keyword">else</span>
+0691     wasNoCell = false;
+0692 <span class="keyword">end</span>
+0693 <span class="keyword">for</span> i=1:numel(old)
+0694     paramlist = regexprep(paramlist,old{i},new{i});
+0695 <span class="keyword">end</span>
+0696 <span class="keyword">if</span> wasNoCell
+0697     paramlist=paramlist{1};
+0698 <span class="keyword">end</span>
+0699 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

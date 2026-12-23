@@ -37,6 +37,10 @@
  balances charge are kept. For ATP, water, ADP and phosphate at 60 and a proton at 57, setting
  GAM to 45 gives 45 and a proton at 42, whereas without keepOffsetsOf the proton becomes 45.
 
+ The warning setGAM:missingCofactor names the entries of cofactorMetNames that are not in the
+ biomass reaction; their coefficients are not set. A GAM of 0 removes the cofactors from the
+ reaction, after which no other GAM can be set.
+
  If ngamRxn and ngamValue are given, both bounds of the NGAM reaction are set to ngamValue.
  Errors are raised before the model is changed if ngamRxn is not in the model, if ngamValue is
  given without ngamRxn (RAVEN:badInput), or if keepOffsetsOf is not in cofactorMetNames or does
@@ -106,117 +110,124 @@ This function is called by:
 0009 <span class="comment">% balances charge are kept. For ATP, water, ADP and phosphate at 60 and a proton at 57, setting</span>
 0010 <span class="comment">% GAM to 45 gives 45 and a proton at 42, whereas without keepOffsetsOf the proton becomes 45.</span>
 0011 <span class="comment">%</span>
-0012 <span class="comment">% If ngamRxn and ngamValue are given, both bounds of the NGAM reaction are set to ngamValue.</span>
-0013 <span class="comment">% Errors are raised before the model is changed if ngamRxn is not in the model, if ngamValue is</span>
-0014 <span class="comment">% given without ngamRxn (RAVEN:badInput), or if keepOffsetsOf is not in cofactorMetNames or does</span>
-0015 <span class="comment">% not name exactly one metabolite of the biomass reaction.</span>
-0016 <span class="comment">%</span>
-0017 <span class="comment">% Parameters</span>
-0018 <span class="comment">% ----------</span>
-0019 <span class="comment">% model : struct</span>
-0020 <span class="comment">%     RAVEN model struct.</span>
-0021 <span class="comment">% value : double</span>
-0022 <span class="comment">%     new GAM (mmol ATP/gDCW).</span>
-0023 <span class="comment">% biomassRxn : char</span>
-0024 <span class="comment">%     id of the biomass reaction.</span>
-0025 <span class="comment">% cofactorMetNames : cell</span>
-0026 <span class="comment">%     names (matched against model.metNames, not ids) of the GAM cofactors, for example</span>
-0027 <span class="comment">%     {'ATP','ADP','H2O','H+','phosphate'}.</span>
-0028 <span class="comment">%</span>
-0029 <span class="comment">% Name-Value Arguments</span>
-0030 <span class="comment">% --------------------</span>
-0031 <span class="comment">% keepOffsetsOf : char</span>
-0032 <span class="comment">%     name of the metabolite that gets value while the other cofactors shift with it. Must be in</span>
-0033 <span class="comment">%     cofactorMetNames and in the biomass reaction. Empty sets every cofactor to value (default</span>
-0034 <span class="comment">%     []).</span>
-0035 <span class="comment">% ngamRxn : char</span>
-0036 <span class="comment">%     id of the NGAM reaction. Required with ngamValue.</span>
-0037 <span class="comment">% ngamValue : double</span>
-0038 <span class="comment">%     NGAM flux (mmol ATP/gDCW/h).</span>
-0039 <span class="comment">%</span>
-0040 <span class="comment">% Returns</span>
-0041 <span class="comment">% -------</span>
-0042 <span class="comment">% model : struct</span>
-0043 <span class="comment">%     modified model.</span>
-0044 <span class="comment">%</span>
-0045 <span class="comment">% Examples</span>
-0046 <span class="comment">% --------</span>
-0047 <span class="comment">%     cofactors = {'ATP','ADP','H2O','H+','phosphate'};</span>
-0048 <span class="comment">%     model = setGAM(model, 45, 'r_4041', cofactors, 'keepOffsetsOf', 'ATP');</span>
-0049 <span class="comment">%     model = setGAM(model, 45, 'r_4041', cofactors, 'ngamRxn', 'r_4046', 'ngamValue', 0.75);</span>
-0050 <span class="comment">%</span>
-0051 <span class="comment">% See also</span>
-0052 <span class="comment">% --------</span>
-0053 <span class="comment">% getGAM, fitParameters</span>
-0054 
-0055 <span class="keyword">if</span> nargin &lt; 4
-0056     error(<span class="string">'setGAM:missingArgs'</span>, <span class="keyword">...</span>
-0057         <span class="string">'biomassRxn and cofactorMetNames are required.'</span>);
-0058 <span class="keyword">end</span>
-0059 
-0060 p=parseRAVENargs(varargin, {<span class="string">'keepOffsetsOf'</span>,<span class="string">''</span>; <span class="string">'ngamRxn'</span>,[]; <span class="string">'ngamValue'</span>,[]});
-0061 ngamRxn=p.ngamRxn;
-0062 ngamValue=p.ngamValue;
-0063 keepOffsetsOf=char(p.keepOffsetsOf);
-0064 <span class="comment">%An empty id counts as not given</span>
-0065 <span class="keyword">if</span> ~isempty(ngamRxn)
-0066     ngamRxn=cellstr(ngamRxn);
-0067     ngamRxn=ngamRxn(~cellfun(@isempty,ngamRxn));
-0068 <span class="keyword">end</span>
-0069 <span class="keyword">if</span> ~isempty(ngamValue) &amp;&amp; isempty(ngamRxn)
-0070     error(<span class="string">'RAVEN:badInput'</span>, <span class="keyword">...</span>
-0071         <span class="string">'ngamValue is given without ngamRxn. Give the NGAM reaction id as ''ngamRxn''.'</span>);
+0012 <span class="comment">% The warning setGAM:missingCofactor names the entries of cofactorMetNames that are not in the</span>
+0013 <span class="comment">% biomass reaction; their coefficients are not set. A GAM of 0 removes the cofactors from the</span>
+0014 <span class="comment">% reaction, after which no other GAM can be set.</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">% If ngamRxn and ngamValue are given, both bounds of the NGAM reaction are set to ngamValue.</span>
+0017 <span class="comment">% Errors are raised before the model is changed if ngamRxn is not in the model, if ngamValue is</span>
+0018 <span class="comment">% given without ngamRxn (RAVEN:badInput), or if keepOffsetsOf is not in cofactorMetNames or does</span>
+0019 <span class="comment">% not name exactly one metabolite of the biomass reaction.</span>
+0020 <span class="comment">%</span>
+0021 <span class="comment">% Parameters</span>
+0022 <span class="comment">% ----------</span>
+0023 <span class="comment">% model : struct</span>
+0024 <span class="comment">%     RAVEN model struct.</span>
+0025 <span class="comment">% value : double</span>
+0026 <span class="comment">%     new GAM (mmol ATP/gDCW).</span>
+0027 <span class="comment">% biomassRxn : char</span>
+0028 <span class="comment">%     id of the biomass reaction.</span>
+0029 <span class="comment">% cofactorMetNames : cell</span>
+0030 <span class="comment">%     names (matched against model.metNames, not ids) of the GAM cofactors, for example</span>
+0031 <span class="comment">%     {'ATP','ADP','H2O','H+','phosphate'}.</span>
+0032 <span class="comment">%</span>
+0033 <span class="comment">% Name-Value Arguments</span>
+0034 <span class="comment">% --------------------</span>
+0035 <span class="comment">% keepOffsetsOf : char</span>
+0036 <span class="comment">%     name of the metabolite that gets value while the other cofactors shift with it. Must be in</span>
+0037 <span class="comment">%     cofactorMetNames and in the biomass reaction. Empty sets every cofactor to value (default</span>
+0038 <span class="comment">%     []).</span>
+0039 <span class="comment">% ngamRxn : char</span>
+0040 <span class="comment">%     id of the NGAM reaction. Required with ngamValue.</span>
+0041 <span class="comment">% ngamValue : double</span>
+0042 <span class="comment">%     NGAM flux (mmol ATP/gDCW/h).</span>
+0043 <span class="comment">%</span>
+0044 <span class="comment">% Returns</span>
+0045 <span class="comment">% -------</span>
+0046 <span class="comment">% model : struct</span>
+0047 <span class="comment">%     modified model.</span>
+0048 <span class="comment">%</span>
+0049 <span class="comment">% Examples</span>
+0050 <span class="comment">% --------</span>
+0051 <span class="comment">%     cofactors = {'ATP','ADP','H2O','H+','phosphate'};</span>
+0052 <span class="comment">%     model = setGAM(model, 45, 'r_4041', cofactors, 'keepOffsetsOf', 'ATP');</span>
+0053 <span class="comment">%     model = setGAM(model, 45, 'r_4041', cofactors, 'ngamRxn', 'r_4046', 'ngamValue', 0.75);</span>
+0054 <span class="comment">%</span>
+0055 <span class="comment">% See also</span>
+0056 <span class="comment">% --------</span>
+0057 <span class="comment">% getGAM, fitParameters</span>
+0058 
+0059 <span class="keyword">if</span> nargin &lt; 4
+0060     error(<span class="string">'setGAM:missingArgs'</span>, <span class="keyword">...</span>
+0061         <span class="string">'biomassRxn and cofactorMetNames are required.'</span>);
+0062 <span class="keyword">end</span>
+0063 
+0064 p=parseRAVENargs(varargin, {<span class="string">'keepOffsetsOf'</span>,<span class="string">''</span>; <span class="string">'ngamRxn'</span>,[]; <span class="string">'ngamValue'</span>,[]});
+0065 ngamRxn=p.ngamRxn;
+0066 ngamValue=p.ngamValue;
+0067 keepOffsetsOf=char(p.keepOffsetsOf);
+0068 <span class="comment">%An empty id counts as not given</span>
+0069 <span class="keyword">if</span> ~isempty(ngamRxn)
+0070     ngamRxn=cellstr(ngamRxn);
+0071     ngamRxn=ngamRxn(~cellfun(@isempty,ngamRxn));
 0072 <span class="keyword">end</span>
-0073 
-0074 bioPos = strcmp(model.rxns, biomassRxn);
-0075 <span class="keyword">if</span> ~any(bioPos)
-0076     error(<span class="string">'setGAM:missingBiomassRxn'</span>, <span class="keyword">...</span>
-0077         <span class="string">'Reaction %s not found in model.'</span>, biomassRxn);
-0078 <span class="keyword">end</span>
-0079 
-0080 setNgam = ~isempty(ngamRxn) &amp;&amp; ~isempty(ngamValue);
-0081 <span class="keyword">if</span> ~isempty(ngamRxn) &amp;&amp; ~all(ismember(ngamRxn, model.rxns))
-0082     error(<span class="string">'setGAM:missingNgamRxn'</span>, <span class="keyword">...</span>
-0083         <span class="string">'NGAM reaction %s not found in model.'</span>, strjoin(ngamRxn, <span class="string">', '</span>));
-0084 <span class="keyword">end</span>
-0085 
-0086 shift = 0;
-0087 <span class="keyword">if</span> ~isempty(keepOffsetsOf)
-0088     <span class="keyword">if</span> ~any(strcmp(cofactorMetNames, keepOffsetsOf))
-0089         error(<span class="string">'setGAM:badKeepOffsetsOf'</span>, <span class="keyword">...</span>
-0090             <span class="string">'keepOffsetsOf ''%s'' is not one of the cofactor names.'</span>, keepOffsetsOf);
-0091     <span class="keyword">end</span>
-0092     shift = value - <a href="#_sub1" class="code" title="subfunction coef = gamCoefficient(model, bioPos, biomassRxn, metName)">gamCoefficient</a>(model, bioPos, biomassRxn, keepOffsetsOf);
-0093 <span class="keyword">end</span>
-0094 
-0095 <span class="keyword">for</span> i = 1:length(model.mets)
-0096     S_ix = model.S(i, bioPos);
-0097     isCofactor = any(strcmp(cofactorMetNames, model.metNames{i}));
-0098     <span class="keyword">if</span> S_ix ~= 0 &amp;&amp; isCofactor
-0099         <span class="keyword">if</span> isempty(keepOffsetsOf)
-0100             model.S(i, bioPos) = sign(S_ix) * value;
-0101         <span class="keyword">else</span>
-0102             model.S(i, bioPos) = S_ix + sign(S_ix) * shift;
-0103         <span class="keyword">end</span>
-0104     <span class="keyword">end</span>
+0073 <span class="keyword">if</span> ~isempty(ngamValue) &amp;&amp; isempty(ngamRxn)
+0074     error(<span class="string">'RAVEN:badInput'</span>, <span class="keyword">...</span>
+0075         <span class="string">'ngamValue is given without ngamRxn. Give the NGAM reaction id as ''ngamRxn''.'</span>);
+0076 <span class="keyword">end</span>
+0077 
+0078 bioPos = strcmp(model.rxns, biomassRxn);
+0079 <span class="keyword">if</span> ~any(bioPos)
+0080     error(<span class="string">'setGAM:missingBiomassRxn'</span>, <span class="keyword">...</span>
+0081         <span class="string">'Reaction %s not found in model.'</span>, biomassRxn);
+0082 <span class="keyword">end</span>
+0083 
+0084 setNgam = ~isempty(ngamRxn) &amp;&amp; ~isempty(ngamValue);
+0085 <span class="keyword">if</span> ~isempty(ngamRxn) &amp;&amp; ~all(ismember(ngamRxn, model.rxns))
+0086     error(<span class="string">'setGAM:missingNgamRxn'</span>, <span class="keyword">...</span>
+0087         <span class="string">'NGAM reaction %s not found in model.'</span>, strjoin(ngamRxn, <span class="string">', '</span>));
+0088 <span class="keyword">end</span>
+0089 
+0090 cofactorMetNames = cellstr(cofactorMetNames);
+0091 shift = 0;
+0092 <span class="keyword">if</span> ~isempty(keepOffsetsOf)
+0093     <span class="keyword">if</span> ~any(strcmp(cofactorMetNames, keepOffsetsOf))
+0094         error(<span class="string">'setGAM:badKeepOffsetsOf'</span>, <span class="keyword">...</span>
+0095             <span class="string">'keepOffsetsOf ''%s'' is not one of the cofactor names.'</span>, keepOffsetsOf);
+0096     <span class="keyword">end</span>
+0097     shift = value - <a href="#_sub1" class="code" title="subfunction coef = gamCoefficient(model, bioPos, biomassRxn, metName)">gamCoefficient</a>(model, bioPos, biomassRxn, keepOffsetsOf);
+0098 <span class="keyword">end</span>
+0099 
+0100 inBiomass = full(model.S(:, bioPos) ~= 0);
+0101 absent = setdiff(cofactorMetNames, model.metNames(inBiomass));
+0102 <span class="keyword">if</span> ~isempty(absent)
+0103     warning(<span class="string">'setGAM:missingCofactor'</span>, <span class="keyword">...</span>
+0104         <span class="string">'The reaction %s has no metabolite with the name: %s.'</span>, biomassRxn, strjoin(absent, <span class="string">', '</span>));
 0105 <span class="keyword">end</span>
-0106 
-0107 <span class="keyword">if</span> setNgam
-0108     model = setParam(model, <span class="string">'eq'</span>, ngamRxn, ngamValue);
-0109 <span class="keyword">end</span>
-0110 <span class="keyword">end</span>
-0111 
-0112 <a name="_sub1" href="#_subfunctions" class="code">function coef = gamCoefficient(model, bioPos, biomassRxn, metName)</a>
-0113 <span class="comment">% Size of the coefficient of the one metabolite named metName in the biomass</span>
-0114 <span class="comment">% pseudoreaction.</span>
-0115 hit = find(model.S(:, bioPos) ~= 0 &amp; strcmp(model.metNames, metName));
-0116 <span class="keyword">if</span> numel(hit) ~= 1
-0117     error(<span class="string">'setGAM:badGamTerm'</span>, <span class="keyword">...</span>
-0118         <span class="string">'%s has %d metabolites named ''%s''; the GAM term needs exactly one.'</span>, <span class="keyword">...</span>
-0119         biomassRxn, numel(hit), metName);
-0120 <span class="keyword">end</span>
-0121 coef = abs(full(model.S(hit, bioPos)));
-0122 <span class="keyword">end</span></pre></div>
+0106 cofactors = find(inBiomass &amp; ismember(model.metNames, cofactorMetNames));
+0107 coefs = full(model.S(cofactors, bioPos));
+0108 <span class="keyword">if</span> isempty(keepOffsetsOf)
+0109     model.S(cofactors, bioPos) = sign(coefs) * value;
+0110 <span class="keyword">else</span>
+0111     model.S(cofactors, bioPos) = coefs + sign(coefs) * shift;
+0112 <span class="keyword">end</span>
+0113 
+0114 <span class="keyword">if</span> setNgam
+0115     model = setParam(model, <span class="string">'eq'</span>, ngamRxn, ngamValue);
+0116 <span class="keyword">end</span>
+0117 <span class="keyword">end</span>
+0118 
+0119 <a name="_sub1" href="#_subfunctions" class="code">function coef = gamCoefficient(model, bioPos, biomassRxn, metName)</a>
+0120 <span class="comment">% Size of the coefficient of the one metabolite named metName in the biomass</span>
+0121 <span class="comment">% pseudoreaction.</span>
+0122 hit = find(model.S(:, bioPos) ~= 0 &amp; strcmp(model.metNames, metName));
+0123 <span class="keyword">if</span> numel(hit) ~= 1
+0124     error(<span class="string">'setGAM:badGamTerm'</span>, <span class="keyword">...</span>
+0125         <span class="string">'%s has %d metabolites named ''%s''; the GAM term needs exactly one.'</span>, <span class="keyword">...</span>
+0126         biomassRxn, numel(hit), metName);
+0127 <span class="keyword">end</span>
+0128 coef = abs(full(model.S(hit, bioPos)));
+0129 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

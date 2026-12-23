@@ -1,0 +1,164 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of readLipidProfile</title>
+  <meta name="keywords" content="readLipidProfile">
+  <meta name="description" content="readLipidProfile  Read the lipid_conversion: section of a config.yml.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">lipids</a> &gt; readLipidProfile.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for lipids&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>readLipidProfile
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>readLipidProfile  Read the lipid_conversion: section of a config.yml.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function profile = readLipidProfile(configYml) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> readLipidProfile  Read the lipid_conversion: section of a config.yml.
+
+ The profile holds the names by which unslimer reads a SLIME model: the ids of its
+ pseudoreactions, the classes that stay chain-specific, the fatty acid and acyl-CoA names of
+ the chains, the classes found by a name template and the reactions that merge. The Python
+ counterpart is raven_toolbox.lipids.read_profile.
+
+ Parameters
+ ----------
+ configYml : char
+     path to config.yml.
+
+ Returns
+ -------
+ profile : struct
+     struct with the fields
+
+     - slimeLayer : struct with the ids backbone_rxn, chain_rxn, merge_rxn,
+       backbone_exchange, chain_exchange, backbone_met, chain_met and lipid_met.
+     - excludedClasses : cell of class names.
+     - chainNames : struct array with label, fattyAcid (char) and acylCoa (cell).
+     - lookupClasses : struct array with class and template (the text {fatty_acid} is
+       replaced by the fatty acid name).
+     - mergeNames : struct array with name and members (cell).
+
+ See also
+ --------
+ <a href="readLipidConfig.html" class="code" title="function config = readLipidConfig(configYml)">readLipidConfig</a>, parseYAML</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function out = entries(s, field)</a></li><li><a href="#_sub2" class="code">function out = cellStr(s, field)</a></li><li><a href="#_sub3" class="code">function out = text(s, field)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function profile = readLipidProfile(configYml)</a>
+0002 <span class="comment">% readLipidProfile  Read the lipid_conversion: section of a config.yml.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% The profile holds the names by which unslimer reads a SLIME model: the ids of its</span>
+0005 <span class="comment">% pseudoreactions, the classes that stay chain-specific, the fatty acid and acyl-CoA names of</span>
+0006 <span class="comment">% the chains, the classes found by a name template and the reactions that merge. The Python</span>
+0007 <span class="comment">% counterpart is raven_toolbox.lipids.read_profile.</span>
+0008 <span class="comment">%</span>
+0009 <span class="comment">% Parameters</span>
+0010 <span class="comment">% ----------</span>
+0011 <span class="comment">% configYml : char</span>
+0012 <span class="comment">%     path to config.yml.</span>
+0013 <span class="comment">%</span>
+0014 <span class="comment">% Returns</span>
+0015 <span class="comment">% -------</span>
+0016 <span class="comment">% profile : struct</span>
+0017 <span class="comment">%     struct with the fields</span>
+0018 <span class="comment">%</span>
+0019 <span class="comment">%     - slimeLayer : struct with the ids backbone_rxn, chain_rxn, merge_rxn,</span>
+0020 <span class="comment">%       backbone_exchange, chain_exchange, backbone_met, chain_met and lipid_met.</span>
+0021 <span class="comment">%     - excludedClasses : cell of class names.</span>
+0022 <span class="comment">%     - chainNames : struct array with label, fattyAcid (char) and acylCoa (cell).</span>
+0023 <span class="comment">%     - lookupClasses : struct array with class and template (the text {fatty_acid} is</span>
+0024 <span class="comment">%       replaced by the fatty acid name).</span>
+0025 <span class="comment">%     - mergeNames : struct array with name and members (cell).</span>
+0026 <span class="comment">%</span>
+0027 <span class="comment">% See also</span>
+0028 <span class="comment">% --------</span>
+0029 <span class="comment">% readLipidConfig, parseYAML</span>
+0030 
+0031 doc = parseYAML(configYml);
+0032 <span class="keyword">if</span> ~isfield(doc, <span class="string">'lipid_conversion'</span>) || ~isstruct(doc.lipid_conversion)
+0033     error(<span class="string">'readLipidProfile:noSection'</span>, <span class="string">'%s has no lipid_conversion: section'</span>, configYml);
+0034 <span class="keyword">end</span>
+0035 raw = doc.lipid_conversion;
+0036 required = {<span class="string">'backbone_rxn'</span>, <span class="string">'chain_rxn'</span>, <span class="string">'merge_rxn'</span>, <span class="string">'backbone_exchange'</span>, <span class="keyword">...</span>
+0037     <span class="string">'chain_exchange'</span>, <span class="string">'backbone_met'</span>, <span class="string">'chain_met'</span>, <span class="string">'lipid_met'</span>};
+0038 <span class="keyword">if</span> ~isfield(raw, <span class="string">'slime_layer'</span>)
+0039     missing = required;
+0040 <span class="keyword">else</span>
+0041     missing = setdiff(required, fieldnames(raw.slime_layer));
+0042 <span class="keyword">end</span>
+0043 <span class="keyword">if</span> ~isempty(missing)
+0044     error(<span class="string">'readLipidProfile:missingLayer'</span>, <span class="string">'lipid_conversion.slime_layer lacks %s'</span>, <span class="keyword">...</span>
+0045         strjoin(missing, <span class="string">', '</span>));
+0046 <span class="keyword">end</span>
+0047 profile.slimeLayer = raw.slime_layer;
+0048 profile.excludedClasses = <a href="#_sub2" class="code" title="subfunction out = cellStr(s, field)">cellStr</a>(raw, <span class="string">'excluded_classes'</span>);
+0049 
+0050 profile.chainNames = struct(<span class="string">'label'</span>, {}, <span class="string">'fattyAcid'</span>, {}, <span class="string">'acylCoa'</span>, {});
+0051 <span class="keyword">for</span> e = <a href="#_sub1" class="code" title="subfunction out = entries(s, field)">entries</a>(raw, <span class="string">'chain_names'</span>)
+0052     profile.chainNames(end+1) = struct(<span class="string">'label'</span>, <a href="#_sub3" class="code" title="subfunction out = text(s, field)">text</a>(e{1}, <span class="string">'label'</span>), <span class="keyword">...</span>
+0053         <span class="string">'fattyAcid'</span>, <a href="#_sub3" class="code" title="subfunction out = text(s, field)">text</a>(e{1}, <span class="string">'fatty_acid'</span>), <span class="string">'acylCoa'</span>, {<a href="#_sub2" class="code" title="subfunction out = cellStr(s, field)">cellStr</a>(e{1}, <span class="string">'acyl_coa'</span>)}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0054 <span class="keyword">end</span>
+0055 profile.lookupClasses = struct(<span class="string">'class'</span>, {}, <span class="string">'template'</span>, {});
+0056 <span class="keyword">for</span> e = <a href="#_sub1" class="code" title="subfunction out = entries(s, field)">entries</a>(raw, <span class="string">'lookup_classes'</span>)
+0057     profile.lookupClasses(end+1) = struct(<span class="string">'class'</span>, <a href="#_sub3" class="code" title="subfunction out = text(s, field)">text</a>(e{1}, <span class="string">'class'</span>), <span class="keyword">...</span>
+0058         <span class="string">'template'</span>, <a href="#_sub3" class="code" title="subfunction out = text(s, field)">text</a>(e{1}, <span class="string">'template'</span>)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0059 <span class="keyword">end</span>
+0060 profile.mergeNames = struct(<span class="string">'name'</span>, {}, <span class="string">'members'</span>, {});
+0061 <span class="keyword">for</span> e = <a href="#_sub1" class="code" title="subfunction out = entries(s, field)">entries</a>(raw, <span class="string">'merge_names'</span>)
+0062     profile.mergeNames(end+1) = struct(<span class="string">'name'</span>, <a href="#_sub3" class="code" title="subfunction out = text(s, field)">text</a>(e{1}, <span class="string">'name'</span>), <span class="keyword">...</span>
+0063         <span class="string">'members'</span>, {<a href="#_sub2" class="code" title="subfunction out = cellStr(s, field)">cellStr</a>(e{1}, <span class="string">'members'</span>)}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0064 <span class="keyword">end</span>
+0065 <span class="keyword">end</span>
+0066 
+0067 <a name="_sub1" href="#_subfunctions" class="code">function out = entries(s, field)</a>
+0068 out = {};
+0069 <span class="keyword">if</span> isfield(s, field) &amp;&amp; ~isempty(s.(field))
+0070     out = s.(field);
+0071     <span class="keyword">if</span> ~iscell(out)
+0072         out = {out};
+0073     <span class="keyword">end</span>
+0074     out = out(:)';
+0075 <span class="keyword">end</span>
+0076 <span class="keyword">end</span>
+0077 
+0078 <a name="_sub2" href="#_subfunctions" class="code">function out = cellStr(s, field)</a>
+0079 out = cellfun(@(x) char(string(x)), <a href="#_sub1" class="code" title="subfunction out = entries(s, field)">entries</a>(s, field), <span class="string">'UniformOutput'</span>, false);
+0080 <span class="keyword">end</span>
+0081 
+0082 <a name="_sub3" href="#_subfunctions" class="code">function out = text(s, field)</a>
+0083 <span class="keyword">if</span> isfield(s, field) &amp;&amp; ~isempty(s.(field))
+0084     out = char(string(s.(field)));
+0085 <span class="keyword">else</span>
+0086     out = <span class="string">''</span>;
+0087 <span class="keyword">end</span>
+0088 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

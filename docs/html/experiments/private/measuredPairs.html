@@ -1,0 +1,160 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of measuredPairs</title>
+  <meta name="keywords" content="measuredPairs">
+  <meta name="description" content="measuredPairs  The measured and simulated values of one data set that can be compared.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../../index.html">Home</a> &gt;  <a href="../index.html">experiments</a> &gt; <a href="index.html">private</a> &gt; measuredPairs.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../../index.html"><img alt="<" border="0" src="../../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for experiments/private&nbsp;<img alt=">" border="0" src="../../right.png"></a></td></tr></table>-->
+
+<h1>measuredPairs
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>measuredPairs  The measured and simulated values of one data set that can be compared.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="box"><strong>function pairs = measuredPairs(fluxData, sims, constrain, carbonWeights) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> measuredPairs  The measured and simulated values of one data set that can be compared.
+
+ datasetRmse and datasetMetrics score these pairs, so both leave out the same values: conditions
+ with weight 0 or without a solution, values that are not measured (NaN) and exchange fluxes of
+ -1000 or 1000, which mean unconstrained. A zero-flux reaction gives a pair with the measured
+ value 0 if its weighted flux is above the solver tolerance of 1e-9.
+
+ Parameters
+ ----------
+ fluxData : struct
+     the data set that was simulated, as returned by loadFluxData.
+ sims : struct
+     result of simulateConditions for that data set, with one element per condition.
+ constrain : logical
+     the value given to simulateConditions; false gives the growth rates only.
+ carbonWeights : containers.Map
+     weights from computeCarbonWeights, or []. A reaction that is not in the map gets weight 1.
+
+ Returns
+ -------
+ pairs : struct
+     structure with the fields:
+
+     - active : true for the conditions with weight other than 0, one element per condition.
+     - cond : index of the condition of each pair.
+     - kind : 'growth', 'flux' or 'block' (zero-flux reaction) for each pair.
+     - id : condition name (growth) or reaction id for each pair.
+     - measured, simulated : the values as measured and simulated.
+     - weight : carbon weight of each pair; 41 Cmmol/gDCW for a growth rate.</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<ul style="list-style-image:url(../../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function w = weightOf(carbonWeights, rxnId)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function pairs = measuredPairs(fluxData, sims, constrain, carbonWeights)</a>
+0002 <span class="comment">% measuredPairs  The measured and simulated values of one data set that can be compared.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% datasetRmse and datasetMetrics score these pairs, so both leave out the same values: conditions</span>
+0005 <span class="comment">% with weight 0 or without a solution, values that are not measured (NaN) and exchange fluxes of</span>
+0006 <span class="comment">% -1000 or 1000, which mean unconstrained. A zero-flux reaction gives a pair with the measured</span>
+0007 <span class="comment">% value 0 if its weighted flux is above the solver tolerance of 1e-9.</span>
+0008 <span class="comment">%</span>
+0009 <span class="comment">% Parameters</span>
+0010 <span class="comment">% ----------</span>
+0011 <span class="comment">% fluxData : struct</span>
+0012 <span class="comment">%     the data set that was simulated, as returned by loadFluxData.</span>
+0013 <span class="comment">% sims : struct</span>
+0014 <span class="comment">%     result of simulateConditions for that data set, with one element per condition.</span>
+0015 <span class="comment">% constrain : logical</span>
+0016 <span class="comment">%     the value given to simulateConditions; false gives the growth rates only.</span>
+0017 <span class="comment">% carbonWeights : containers.Map</span>
+0018 <span class="comment">%     weights from computeCarbonWeights, or []. A reaction that is not in the map gets weight 1.</span>
+0019 <span class="comment">%</span>
+0020 <span class="comment">% Returns</span>
+0021 <span class="comment">% -------</span>
+0022 <span class="comment">% pairs : struct</span>
+0023 <span class="comment">%     structure with the fields:</span>
+0024 <span class="comment">%</span>
+0025 <span class="comment">%     - active : true for the conditions with weight other than 0, one element per condition.</span>
+0026 <span class="comment">%     - cond : index of the condition of each pair.</span>
+0027 <span class="comment">%     - kind : 'growth', 'flux' or 'block' (zero-flux reaction) for each pair.</span>
+0028 <span class="comment">%     - id : condition name (growth) or reaction id for each pair.</span>
+0029 <span class="comment">%     - measured, simulated : the values as measured and simulated.</span>
+0030 <span class="comment">%     - weight : carbon weight of each pair; 41 Cmmol/gDCW for a growth rate.</span>
+0031 
+0032 n = numel(fluxData.conds);
+0033 <span class="keyword">if</span> isfield(fluxData, <span class="string">'weight'</span>) &amp;&amp; ~isempty(fluxData.weight)
+0034     pairs.active = fluxData.weight(:) ~= 0;
+0035 <span class="keyword">else</span>
+0036     pairs.active = true(n, 1);
+0037 <span class="keyword">end</span>
+0038 
+0039 rows = cell(0, 6);   <span class="comment">% cond, kind, id, measured, simulated, weight</span>
+0040 <span class="keyword">for</span> i = find(pairs.active)'
+0041     sim = sims(i);
+0042     <span class="keyword">if</span> ~sim.feasible
+0043         <span class="keyword">continue</span>
+0044     <span class="keyword">end</span>
+0045     <span class="keyword">if</span> ~isnan(fluxData.grRate(i))
+0046         rows(end+1, :) = {i, <span class="string">'growth'</span>, fluxData.conds{i}, fluxData.grRate(i), sim.growth, 41}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0047     <span class="keyword">end</span>
+0048     <span class="keyword">if</span> ~constrain
+0049         <span class="keyword">continue</span>
+0050     <span class="keyword">end</span>
+0051     values = fluxData.exchFluxes(i, :);
+0052     isMeasured = ~isnan(values) &amp; abs(values) ~= 1000;
+0053     <span class="keyword">for</span> k = 1:numel(sim.exchRxnIDs)
+0054         id = sim.exchRxnIDs{k};
+0055         col = find(reshape(strcmp(fluxData.exchRxnIDs, id), 1, []) &amp; isMeasured, 1);
+0056         <span class="keyword">if</span> ~isempty(col)
+0057             rows(end+1, :) = {i, <span class="string">'flux'</span>, id, values(col), sim.exchFluxes(k), <span class="keyword">...</span>
+0058                 <a href="#_sub1" class="code" title="subfunction w = weightOf(carbonWeights, rxnId)">weightOf</a>(carbonWeights, id)}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0059         <span class="keyword">end</span>
+0060     <span class="keyword">end</span>
+0061     <span class="keyword">for</span> k = 1:numel(sim.blockRxnIDs)
+0062         id = sim.blockRxnIDs{k};
+0063         w = <a href="#_sub1" class="code" title="subfunction w = weightOf(carbonWeights, rxnId)">weightOf</a>(carbonWeights, id);
+0064         <span class="keyword">if</span> abs(w * sim.blockFluxes(k)) &gt; 1e-9
+0065             rows(end+1, :) = {i, <span class="string">'block'</span>, id, 0, sim.blockFluxes(k), w}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0066         <span class="keyword">end</span>
+0067     <span class="keyword">end</span>
+0068 <span class="keyword">end</span>
+0069 pairs.cond      = reshape([rows{:, 1}], [], 1);
+0070 pairs.kind      = rows(:, 2);
+0071 pairs.id        = rows(:, 3);
+0072 pairs.measured  = reshape([rows{:, 4}], [], 1);
+0073 pairs.simulated = reshape([rows{:, 5}], [], 1);
+0074 pairs.weight    = reshape([rows{:, 6}], [], 1);
+0075 <span class="keyword">end</span>
+0076 
+0077 <a name="_sub1" href="#_subfunctions" class="code">function w = weightOf(carbonWeights, rxnId)</a>
+0078 <span class="keyword">if</span> ~isempty(carbonWeights) &amp;&amp; isKey(carbonWeights, rxnId)
+0079     w = carbonWeights(rxnId);
+0080 <span class="keyword">else</span>
+0081     w = 1;
+0082 <span class="keyword">end</span>
+0083 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>
