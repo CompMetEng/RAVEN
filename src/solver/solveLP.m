@@ -131,8 +131,9 @@ if ~isFeasible && ~isempty(hsSol)
     [isFeasible, isOptimal]=checkSolution(res);
 end
 
-%The problem is formulated as a minimisation of -c
-res.obj = -res.obj;
+%The problem is formulated as a minimisation of -c. The subtraction gives 0
+%for an objective value of 0, where -res.obj gives -0, printed as -0.0000
+res.obj = 0-res.obj;
 
 %Return without solution if none was found
 if ~isFeasible

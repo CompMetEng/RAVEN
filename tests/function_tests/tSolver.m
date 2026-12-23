@@ -260,6 +260,15 @@ classdef tSolver < RavenTestCase
             end
         end
 
+        function solveLPReturnsPositiveZero(testCase)
+            m = solverToy({'IN','BIO'}, {'A'}, [1 -1], [0 0], [0 1000], [0 1]);
+            for minFlux = [0 1]
+                sol = solveLP(m, minFlux);
+                testCase.verifyEqual(sol.stat, 1);
+                testCase.verifyEqual(sprintf('%.4f', sol.f), '0.0000');
+            end
+        end
+
         function solveLPMinimalNumberOfFluxesCanBeZero(testCase)
             testCase.assumeMILPSolver();
             m = solverToy({'IN','BIO'}, {'A'}, [1 -1], [0 0], [0 1000], [0 1]);
