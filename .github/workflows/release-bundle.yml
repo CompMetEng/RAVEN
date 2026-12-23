@@ -1,27 +1,25 @@
 name: Release packages
 
-# Build the packages of a release and attach them to it before it is published:
-#   RAVEN-<tag>-full.zip   the repository with the binaries of every platform and the KEGG data,
-#                          so that RAVEN runs on any system without a download
-#   RAVEN-<tag>.mltbx      the MATLAB Add-On, with the binaries of every platform (without the
-#                          KEGG data, which are downloaded by checkRaven('full')). It is built only
-#                          when the identifier of the Add-On on MATLAB File Exchange is given: as
-#                          the input addon_identifier of a manual start, or as the repository
-#                          variable ADDON_IDENTIFIER (Settings, Secrets and variables, Actions,
-#                          Variables). The input wins. Without an identifier the step is skipped
-#                          and only the full ZIP is attached.
-# The release is created as a draft when it does not exist, and it stays a draft: publish it
-# after both files are attached (MATLAB File Exchange takes the .mltbx that is attached when the
-# release is published).
-# Start it by pushing a tag, or on demand for an existing tag.
+# Step 2 of a release: runs when a new version.txt reaches main, that is when the pull request of
+# release/<version> is merged. Creates the draft release of that version with
+#   RAVEN-<version>-full.zip   the repository with the binaries of every platform and the KEGG data,
+#                              so that RAVEN runs on any system without a download
+#   RAVEN-<version>.mltbx      the MATLAB Add-On, with the binaries of every platform (without the
+#                              KEGG data, which are downloaded by checkRaven('full')). It is built only
+#                              when the identifier of the Add-On on MATLAB File Exchange is given: as
+#                              the input addon_identifier of a manual start, or as the repository
+#                              variable ADDON_IDENTIFIER (Settings, Secrets and variables, Actions,
+#                              Variables). The input wins. Without an identifier only the full ZIP is
+#                              attached.
+# Publish the draft after both files are attached (MATLAB File Exchange takes the .mltbx that is
+# attached when the release is published). GitHub creates the tag when the draft is published.
+# To build the files again, start the workflow by hand on main, or on the tag of a release.
 on:
   push:
-    tags: ['*']
+    branches: [main]
+    paths: [version.txt]
   workflow_dispatch:
     inputs:
-      tag:
-        description: Tag to build the packages for
-        required: true
       addon_identifier:
         description: Identifier of the Add-On on MATLAB File Exchange (replaces the variable ADDON_IDENTIFIER; leave empty to use the variable)
         required: false
@@ -37,13 +35,32 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
       ADDON_IDENTIFIER: ${{ github.event.inputs.addon_identifier || vars.ADDON_IDENTIFIER }}
     steps:
-      - name: Checkout RAVEN at the tag
+      - name: Checkout RAVEN
         uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          fetch-depth: 0   # with the tags
+
+      - name: Create or update the draft release
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::$1"; exit 1; }
+          [ -f version.txt ] || stop "This commit has no version.txt, so it is not a release. Start the workflow on main or on a tag."
+          TAG=$(cat version.txt)
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            [ "$(git rev-parse "$TAG^{commit}")" = "$GITHUB_SHA" ] || stop "The release $TAG exists for another commit."
+            exit 0
+          fi
+          python3 .github/scripts/changelog.py section "$TAG" > "$RUNNER_TEMP/notes.md"
+          options=(--draft --target "$GITHUB_SHA" --title "RAVEN $TAG" --notes-file "$RUNNER_TEMP/notes.md")
+          if [[ "$TAG" == *[a-z]* ]]; then options+=(--prerelease); fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" "${options[@]}"
+          else
+            gh release create "$TAG" "${options[@]}"
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v6

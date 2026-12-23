@@ -35,12 +35,12 @@ A more detailed explanation or comments can be left in the commit description.
 * No changes should be directly committed to the `main` or `develop` branches. Commits are made to side branches, after which pull requests are made for merging with `main` or `develop`.
 * The person making the pull request and the one accepting the merge _cannot_ be the same person.
 * Typically, wait a few days before merging, to allow for other developers to inspect the pull request.
-* A merge with the mainbranch invokes a new release (see [versioning](#versioning)).
+* A merge into `main` starts a new release (see [Make a New Release](#make-a-new-release)).
 
 ### Versioning
-RAVEN Toolbox follows [semantic versioning](https://semver.org/). After each successful Pull Request (PR) to `main`, the `version.txt` file should be updated in a separate PR. When this PR is merged, a new [release](https://github.com/CompMetEng/RAVEN/releases) should be specified, with a list detailing the most significant changes since the previous release.
+RAVEN Toolbox follows [semantic versioning](https://semver.org/). `version.txt` is on `main` and in releases, and never on `develop`, which is ahead of the last release. Without the file, `checkRaven` reports the version as DEVELOPMENT.
 
-Ensure that the documentation is also updated (in `develop`) before creating a PR to `main`. It can be updated by running `updateDocumentation()`.
+Every pull request to `develop` that users notice adds an entry to the section `Unreleased` of `CHANGELOG.md`. That section becomes the text of the next release.
 
 ### Categorize Releases
 * PRs pushed into `main` should be patch releases by default.
@@ -52,13 +52,9 @@ Ensure that the documentation is also updated (in `develop`) before creating a P
     * with binary file changes
 
 ## Make a New Release
-* Start a PR from develop to main with summary of all PRs since the last release, titled "RAVEN 2.9.3" (replace 2.9.3 with the version of the next release)
-* Once ready, locally merge develop into main by accepting all changes using following commands, and push to origin:
-    * `git checkout main`
-    * `git pull`
-    * `git merge -Xtheirs develop -m "RAVEN 2.9.3"` (replace 2.9.3 with the version of the next release)
-    * `printf "2.9.3" > version.txt` (replace 2.9.3 with the version of the next release)
-    * `git stage version.txt`
-    * `git commite --amend --no-edit`
-    * `git push`
-* Initiate a new release, with name and tag "v2.9.3" (replace 2.9.3 with the version of the next release)
+1. Start the workflow [Prepare release](https://github.com/CompMetEng/RAVEN/actions/workflows/prepare-release.yml) with the version, for example `3.0.0` (the tags have no `v`). It releases `develop`, or another branch, tag or commit given as `source`. It creates the branch `release/<version>` with `version.txt`, the version in `CHANGELOG.md` and the regenerated `docs/html/`.
+2. Open the pull request to `main` with the link in the run summary, check it, and merge it with *Create a merge commit*.
+3. The workflow [Release packages](https://github.com/CompMetEng/RAVEN/actions/workflows/release-bundle.yml) creates a draft release with the full package, and with the Add-On if its identifier is set. Check the files and the text, and publish the draft. GitHub then creates the tag.
+4. The workflow [Merge main into develop](https://github.com/CompMetEng/RAVEN/actions/workflows/merge-back.yml) creates a branch from `develop` with the release, without `version.txt`. Open the pull request with the link in the run summary, and merge it with *Create a merge commit*. A squash merge makes the next release conflict with `main`.
+
+A fix of a release without the other changes of `develop` is made on a branch from the tag of the release. Add a section `## Unreleased` with the fix to its `CHANGELOG.md`, and give the branch as `source`.
