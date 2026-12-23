@@ -47,8 +47,9 @@ function [solutions, goodRxns, info]=randomSampling(model,varargin)
 %     (Was: 'achr'.)
 % thinning : double
 %     MCMC steps between recorded samples (default 1000 for 'achr' and 100 for
-%     'chrr'). A genome-scale model needs more steps than the default, or the
-%     method 'crhmc'.
+%     'chrr'). With 10 times these values, independent runs still did not
+%     agree on four genome-scale models ('achr') and on yeast-GEM ('chrr');
+%     use 'crhmc' for such models.
 %     Not used by 'crhmc', which chooses its own thinning (a warning is given
 %     if it is set with the default method, so add 'method', 'achr' to keep the
 %     former behaviour).

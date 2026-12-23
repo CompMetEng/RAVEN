@@ -32,7 +32,8 @@ function out = runSimpleOptKnock(model, targetRxn, biomassRxn, varargin)
 % maxNumKO : double
 %     maximum number of simultaneous knockouts (default 1).
 % minGrowth : double
-%     minimum growth rate (default 0.05).
+%     minimum growth rate in 1/h (default 0.05). For a model that grows slower
+%     than about 0.1 1/h, give a fraction of its maximum growth rate.
 %
 % Returns
 % -------
