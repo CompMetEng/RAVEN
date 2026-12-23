@@ -8,10 +8,10 @@ First stable release of RAVEN 3. The entries list the changes since 3.0.0b3; [Up
 
 * Use Gurobi if it works, and otherwise HiGHS, when no solver is selected (was: an error)
 * Change the default method of `randomSampling` to `'crhmc'` (was: `'achr'`) (#47)
-* Change the default `thinning` of `sampleACHR` to 1000 (was: 100)
+* Change the default `thinning` of `randomSampling` with `'achr'` to 1000 (was: 100)
 * Give every sample of `randomSampling` with `'randomObjective'` its own random stream, so that a seed gives other samples
 * Return `stat` 0 and `f` `Inf` from `solveLP` for an unbounded problem with every solver (was: `stat` -1 with Gurobi and GLPK)
-* Treat a reaction with a negative lower bound as reversible in `convertToIrrev`, `solveLP` and related functions (was: only `rev`)
+* Treat a reaction with a negative lower bound as reversible in `solveLP` with `minFlux`, ftINIT and `convertToIrrev` (was: only `rev`)
 * Give the reverse reactions of `convertToIrrev` the opposite objective coefficient (was: 0)
 * Compare expression with 1 TPM in `ftINIT` and `scoreModel` when `threshold` is not given (was: the mean of each gene)
 * Use the order of `models` in `getModelFromHomology` when `preferredOrder` is not given (was: all templates were combined)
@@ -24,7 +24,7 @@ First stable release of RAVEN 3. The entries list the changes since 3.0.0b3; [Up
 * Refuse decimal commas and missing weights in the tables of `loadFluxData`
 * Keep the other lines of `startup.m` in `addRavenToUserPath` unless `overwrite` is true (was: the file was replaced)
 * Replace `loadDeltaGCSV` and `saveDeltaGCSV` with `loadDeltaG` and `saveDeltaG`, which use tab-delimited files by default (#32)
-* Remove `gapFillSwiftCore`, the option `variant` of `gapFillFastLP` and the algorithm `'swiftLP'` of `fillGaps`
+* Remove the algorithm `'swiftLP'` of `fillGaps` and the option `variant` of `gapFillFastLP`
 * Remove the option `onlyLastReactionForPseudo` of `assignSBOterms` (#34)
 
 ### Installation and binaries
@@ -34,43 +34,37 @@ First stable release of RAVEN 3. The entries list the changes since 3.0.0b3; [Up
 * Download the solver interfaces, libSBML, the polytope solver and the KEGG data with `downloadRavenBinaries` (#49)
 * Download and test HiGHS, libSBML and the polytope solver in `checkRaven`; `checkRaven(false,'full')` downloads all binaries (#49)
 * Download a missing binary when a function needs it (#61)
-* Remove the libSBML and GLPK files from the repository; libSBML 5.22.0 is the package `raven_sbml` (#49)
 * Add BLAST+, DIAMOND and HMMER for macOS on Intel (#49)
 * Store downloads in a folder of the MATLAB preferences when the RAVEN folder cannot be written (#49)
 * Fix incomplete files when several MATLAB processes download the same binary
-* New: `findOtherRaven` lists the other RAVEN versions on the path, and `checkRaven` prints how to keep one of them (#59, #62)
-* Stop `checkRaven` before it changes the path when the RAVEN folder also holds another RAVEN version (#62)
+* Report other RAVEN versions on the path in `checkRaven`, such as RAVEN 2, with the steps to keep one of them (#59, #62)
 * Add the argument `folder` to `removeRavenFromPath`, to remove one installation from the path (#62)
-* Use the location of `findRAVENroot` itself before the preference `ravenPath`, which RAVEN 2 also sets
 * Fix `checkRaven` for a path that cannot be saved, the version comparison and the stored solver
 
 ### Simulation and solvers
 
 * New: `sampleCRHMC` samples the flux space of large models with CRHMC, also as `randomSampling` with `'crhmc'` (#47)
 * New: HiGHS as solver, `setRavenSolver('highs')` (#44)
-* New: `getRavenSolver` returns the solver that RAVEN uses
 * Add the option `persist` to `setRavenSolver`, to select a solver for the current session only (#49)
 * Support SCIP on Linux and macOS (was: Windows only) (#42)
-* Change the feasibility tolerance of `optimizeProb` to 1e-8 for every solver (was: 1e-9, and none for SCIP) (#45)
+* Change the feasibility tolerance to 1e-8 for every solver (was: 1e-9, and none for SCIP) (#45)
 * Pass the time limit, MIP gaps, seed and tolerances to every solver
 * Fix GLPK solutions that violate bounds by up to 1e-3
 * Fix `solveLP` returning an objective value of zero as negative zero (#68)
-* Add the option `verifyEnds` and the output `nSolved` to `getAllowedBounds` (#47)
-* Speed up `findGeneDeletions`, `haveFlux` and `checkProduction` (#51, #52)
+* Speed up `findGeneDeletions` and `haveFlux` (#51)
 * Fix `runDynamicFBA`: substrates and products follow the biomass formed in the step (was: too large by its growth)
 * Fix `getAllowedBounds` with a logical mask, `getEssentialRxns` with infinite bounds and trace nutrients in `getMinimalMedium`
 * Fix `runPhenotypePhasePlane` and `runRobustnessAnalysis` with an objective of several reactions
-* Fix `runSimpleOptKnock`, `reporterMetabolites`, `analyzeSampling`, `traceFluxPath` and `getAllSubGraphs` in special cases (#51)
+* Fix `runSimpleOptKnock`, `reporterMetabolites`, `analyzeSampling` and `traceFluxPath` in special cases (#51)
 
 ### Models and gene rules
 
-* New: `extendModelFields` appends entries to all model fields, and `mapRuleGenes` replaces gene ids in rules (#50)
-* Keep all fields in step in the functions that add, change, copy, merge and sort (was: some fields were lost or shifted) (#50)
 * Keep all digits of stoichiometric coefficients in `addRxns`, `changeRxns` and related functions (was: 5 digits)
-* Read all gene rules with one parser, also with uppercase operators and gene ids that differ only in case
+* Accept gene rules with uppercase operators and gene ids that differ only in case
 * Fix `removeGenes` for nested rules: `(G1 or G2) and G3` without `G3` closes the reaction
-* Fix `mergeModels` and `copyToComps` for metabolites that share a name and compartment
-* Fix `contractModel` for duplicates in opposite directions, and `sortModel` and `reverseRxns` for bounds and objective
+* Keep all annotation fields when parts of a model are added, copied, merged or sorted (was: some were lost or shifted) (#50)
+* Fix `mergeModels` for metabolites that share a name and compartment (was: one overwrote the other) (#50)
+* Fix `contractModel` for duplicate reactions in opposite directions
 * Fix `simplifyModel` with `deleteMinMax` deleting reactions with a trace flux (#56)
 * Fix `closeModel` blocking all exchange when it is used twice
 * Fix `removeBadRxns` removing balanced reactions with fractional coefficients
@@ -82,24 +76,20 @@ First stable release of RAVEN 3. The entries list the changes since 3.0.0b3; [Up
 * Open the exchange reactions while `prepINITModel` and `ftINIT` select reactions (was: nutrients outside the medium were lost)
 * Keep the metabolites of the tasks in the model of `ftINIT`, and remove isolated loops with a negative score
 * Fix `ftINIT` for merged reactions with a rounding residual and for the time limit with `proveAbsGap`
-* Use a `prodWeight` of 5 in `ftINITInternalAlg` when none is given, as `ftINIT` does (was: 0.5)
 * Fix `parseHPA` for tissues with several samples (was: two high levels became low)
 * Fix `scoreModel` with a row vector as threshold, and refuse a tissue and cell type that do not occur together
 * Fix `fitTasks` for metabolites that are in neither model and for tasks that change bounds
-* Fix the gap-filling functions: use all templates and reversed reactions, and ignore the objective of the database (#52)
-* Fix `fillGaps` with `'reference'` on a growth medium, and `gapFillFastLP` for reactions with a small flux
-* Solve once more without the presolver of Gurobi in `getMinNrFluxes` when it reports a problem as infeasible
+* Fix the gap-filling functions: use all templates, reversed reactions and reactions with a small flux (#52)
+* Fix `fillGaps` with `'reference'` on a growth medium, and with Gurobi returning no solution for some models
 
 ### Files and conversion
 
 * Fix `exportModel` for several objective reactions and for reactions with different numbers of subsystems (#38, #53)
 * Write `metFormulas` to SBML also for metabolites with an InChI, and read minimisation objectives (#53)
 * Fix `readYAMLmodel` and `writeYAMLmodel` for text with line breaks or colons and for compartments without name (#53)
-* Read lists without indentation in `parseYAML`, and stop at lines that it cannot read (was: the rest was left out)
+* Read lists without indentation in condition files, and stop at lines that cannot be read (was: the rest was left out)
 * Fix gene rules, EC codes, identifiers, `b`, `csense` and `osenseStr` in `ravenCobraWrapper` (#53)
 * Speed up `writeYAMLmodel` and `ravenCobraWrapper` (#53)
-* Write `develop` as the version of a RAVEN or GECKO without `version.txt` in `exportForGit` (#71)
-* Fix `editMiriam` and `checkFunctionUniqueness`, and accept paths that start with `~/`
 
 ### Reconstruction and curation
 
@@ -108,7 +98,6 @@ First stable release of RAVEN 3. The entries list the changes since 3.0.0b3; [Up
 * Fix `getModelFromHomology` with `preferredOrder` and `onlyGenesInModels` for several templates (#54)
 * Fix the output of `predictLocalization`, and keep complexes together (#54)
 * Read all locus names of a UniProt entry and the text-mining files of COMPARTMENTS in `parseScores`
-* Add the input `source` to `defaultCompartmentMap`; the map for `'compartments'` has no cytoplasm
 * Fix an endless loop of `guessComposition`, and formulas that it overwrote or gave the wrong sign
 * Fix `renameModelGenes` for new ids that are also old ids, shared symbols and numeric columns
 * Assign SBO:0000243 (Gene) to genes in `assignSBOterms` (#34)
@@ -120,7 +109,7 @@ First stable release of RAVEN 3. The entries list the changes since 3.0.0b3; [Up
 * New: the biomass fields `metabolite_name`, `scale_with` and `metabolite_mass` (#35, #39)
 * New: `datasetMetrics` reports R2, relative error and fold error, also in `experimentDistance` (#33)
 * New: the key `copies` of a condition applies bounds to the copies of a reaction in an enzyme-constrained model (#36)
-* Leave unmeasured values and the values -1000 and 1000 out of `datasetRmse` and `experimentDistance`
+* Leave unmeasured values and the values -1000 and 1000 out of the scores of `experimentDistance`
 * Fix `simulateConditions` when a hook removes reactions, and `fitParameters` with infeasible steps or measured zeros
 
 ## 3.0.0b3 (2026-11-22)
