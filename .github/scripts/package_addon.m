@@ -7,8 +7,8 @@ function package_addon(ravenDir, version, outFile, identifier)
 % identifier  identifier of the Add-On (the same for every version, so that an installed
 %            Add-On is upgraded and not duplicated)
 %
-% The Add-On is named 'RAVEN Toolbox', the name that checkRaven looks for to
-% recognise an installation as Add-On.
+% The Add-On is named 'RAVEN Toolbox', as its entry on MATLAB File Exchange. The name contains
+% 'RAVEN', by which checkRaven finds it in the list of installed Add-Ons.
 
 assert(~isempty(char(identifier)), 'the identifier of the Add-On is empty');
 ravenDir = char(ravenDir);

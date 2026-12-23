@@ -49,7 +49,8 @@
 * Fix incomplete files when several MATLAB processes download the same binary at the same time
 * New: BLAST+, DIAMOND and HMMER for macOS on Intel in `downloadRavenBinaries` (BLAST+ requires macOS 14 or later)
 * Change `downloadRavenBinaries('full')`: it also downloads the KEGG data and, on Linux, the OpenMP polytope solver (items `'kegg'` and `'polytope-openmp'`)
-* Change the release workflow: it creates the release as a draft and attaches RAVEN-<tag>-full.zip (binaries of every platform and the KEGG data) and RAVEN-<tag>.mltbx (binaries of every platform); the release is published by hand afterwards
+* Attach two packages to a release: RAVEN-<version>-full.zip with the binaries of every platform and the KEGG data, for installations without network access, and RAVEN-<version>.mltbx, the MATLAB Add-On with the binaries of every platform
+* Publish RAVEN 3 as a new MATLAB Add-On, `RAVEN Toolbox`; MATLAB does not update an installed Add-On of RAVEN 2 to it
 * Change model import and export: they call the package `raven_sbml` (libSBML 5.22.0, downloaded into `src/external/libSBML`) instead of the shipped `TranslateSBML_RAVEN` and `OutputSBML_RAVEN`
 * Download the SCIP interface on every platform in `setRavenSolver` (was: Windows only) (#42)
 * Change the feasibility tolerances of `optimizeProb` for Gurobi, GLPK, HiGHS and SCIP (was: 1e-9, none for SCIP) (#45)

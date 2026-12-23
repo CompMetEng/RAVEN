@@ -46,10 +46,12 @@ function prepData = prepINITModel(origRefModel, taskStruct, varargin)
 %     to carry flux, which can make the solution infeasible. If the solution
 %     is infeasible, turning the scaling off may help; the bounds then stay as in
 %     the template and the MILP caps the per-reaction big-M at 1000 (bigMCap
-%     in ftINITInternalAlg). In raven-toolbox's ftinit on Human-GEM (one cell
-%     line, big_m 1000) the pipeline without scaling was feasible but took
-%     157 s against 83 s with scaling. The bounds of the scaled model are set to 1000 where the upper bound is above 0 and
-%     to -1000 where the lower bound is below 0; zero bounds stay 0. Only the
+%     in ftINITInternalAlg). In raven-toolbox's ftinit on Human-GEM, the
+%     pipeline without scaling was infeasible for five of five cell lines
+%     with a proven absolute gap of 1, and an earlier build with the default
+%     gaps was feasible. The bounds of the scaled model are set to 1000 where
+%     the upper bound is above 0 and to -1000 where the lower
+%     bound is below 0; zero bounds stay 0. Only the
 %     minModel is scaled; the scaling is not present in the final model
 %     (default false).
 % runParallel : logical

@@ -49,19 +49,21 @@ function [draftModel, hitGenes]=getModelFromHomology(models,blastStructure,...
 %     give less reliable results. Changes the result only if strictness=3
 %     (default false).
 % maxE : double
-%     only look at genes with E-values < this value (default 10^-30). In a
-%     benchmark against KEGG and OMA orthology, with the minIde filter in
-%     place, values between 10^-4 and 10^-50 gave the same result.
+%     only look at genes with E-values < this value (default 10^-30). With
+%     the defaults of minLen and minIde, it removes 1 to 2 % of the gene
+%     pairs, mainly short proteins.
 % minLen : double
 %     only look at genes with alignment length >= this value (default 100).
-%     Measured against KEGG and OMA orthology across four organisms: any
-%     value at or below 150 performs the same, while higher values discard
-%     real orthologs without reducing the number of wrong ones.
+%     Values of 50 and 100 gave the same score in the calibration, and 200
+%     a lower one.
 % minIde : double
 %     only look at genes with identity >= this value (default 40 (%)).
-%     This filter determines the result. In the calibration, with a wrongly
-%     transferred reaction counted as worse than a missing one, 40 lies in the
-%     35 to 45 range that the KEGG and OMA references favour.
+%     This filter has the largest effect on the draft. The defaults suit a
+%     template that is a close relative. For a distant bacterial template,
+%     strictness 3, minIde 25, minLen 50 and maxE 1e-10 found more
+%     reactions; for distant eukaryotes, no setting was clearly better than
+%     the defaults. See the study "Homology cut-off calibration" on
+%     https://raven-docs.readthedocs.io.
 % mapNewGenesToOld : logical
 %     determines how to match genes when strictness is 2: true maps the new
 %     genes to the old, false maps the old genes to the new (default true).

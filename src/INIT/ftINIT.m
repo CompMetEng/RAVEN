@@ -83,36 +83,20 @@
 %     stops at the time limit keeps its primary solution without any of
 %     these phases. The count and id-rank phases get half of the step's
 %     TimeLimit each. A warning names each phase that does not prove optimal
-%     or finds no solution. Measured with raven-toolbox's ftinit, whose phase
-%     handling differs from ftINIT, on one cell line (Human-GEM v2.0.0-38,
-%     seeds 1234 and 7, time limit 1800 s): two seeds with the default
-%     escalation differ by 110 reactions and 17 predicted essential genes,
-%     and with resolveTies alone by 41 reactions and 1 gene, at about 3.6
-%     times the run time (about 14 min against 4 min) (default false).
+%     or finds no solution. On Human-GEM, two builds that differ
+%     in the seed of the solver differed by a median of 104 reactions with
+%     this option and 108 without it (five cell lines, three seeds). See
+%     the study "Reproducibility of ftINIT" on
+%     https://raven-docs.readthedocs.io (default false).
 % proveAbsGap : double
 %     if set, each step is proven to this fixed absolute MILP gap in a single
 %     solve, replacing the relative-gap escalation in stp.MILPParams. The
 %     final near-zero-objective run of the escalation accepts an arbitrary
 %     incumbent within the gap. A warning is raised when a step reaches the
-%     time limit before the proof. The figures below were measured with
-%     raven-toolbox's ftinit, whose phase handling differs from ftINIT, on one
-%     cell line (Human-GEM v2.0.0-38, time limit 1800 s) with resolveTies on
-%     and without gap-filling, in a sweep over four seeds (1234, 7, 1 and 2).
-%     The step 1 objective of the escalation ended 4.0 to 12.0 units below the
-%     proven optimum; with seeds 1234 and 7 alone it ended 7.0 and 12.0
-%     below. A value of 5.0 stopped 2.0 below the optimum for one seed (seed
-%     2), and values from 2.0 to 0.05 reached it for all four seeds and gave
-%     the same models. Every primary solve of the steps (48 solves) ended
-%     optimal; the flux phases phase2c-minflux (3 of 4 seeds) and
-%     phase2d-direction (4 of 4 seeds) reached the time limit and were adopted
-%     as unproven incumbents. With 1.0 and resolveTies the models of two seeds
-%     differ by 1 reaction and 0 predicted essential genes, at about 26 times
-%     the run time of the default escalation (about 100 min against 4 min);
-%     the mean of a whole build was 5766 s at 0.05 and 5641 s at 1.0. The
-%     study recommends 1.0 together with resolveTies when the variation of
-%     resolveTies alone is too large and the run time is acceptable. Its
-%     full-pipeline runs used a time limit of 600 s per step and its
-%     determinism builds 1800 s (default [], which uses the escalation).
+%     time limit before the proof. With 1.0 and resolveTies, two builds of
+%     Human-GEM that differ in the seed differed by a median of 111
+%     reactions, against 108 with the default (same study as resolveTies)
+%     (default [], which uses the escalation).
 %
 % Returns
 % -------
@@ -291,9 +275,7 @@ for initStep = 1:length(INITSteps)
     if ~isempty(proveAbsGap)
         %One solve proven to this fixed absolute gap, replacing the relative-gap
         %escalation below. The final near-zero-objective run of the escalation
-        %accepts an arbitrary incumbent within the gap; on genome-scale Human-GEM
-        %the step 1 objective of the escalation ended 4.0 to 12.0 units below the
-        %proven optimum (raven-toolbox's prove_abs_gap, raven-gecko-parity#104).
+        %accepts an arbitrary incumbent within the gap.
         if ~isempty(stp.MILPParams) && isfield(stp.MILPParams{1}, 'TimeLimit')
             %The first run of the last step is a short one, so the longest limit is used
             limits = cellfun(@(x) x.TimeLimit, stp.MILPParams(cellfun(@(x) isfield(x,'TimeLimit'), stp.MILPParams)));
