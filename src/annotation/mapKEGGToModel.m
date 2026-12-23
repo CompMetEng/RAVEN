@@ -36,7 +36,14 @@ function [model,report]=mapKEGGToModel(model,varargin)
 % pairs : cell
 %     pairs that are used as given, also if their formulas differ, with a KEGG
 %     id in the first column and a metabolite name of the model in the second.
-%     An empty name keeps the KEGG metabolite (default {}).
+%     An empty name keeps the KEGG metabolite (default {}). They take precedence
+%     over decisionFile.
+% decisionFile : char
+%     file with earlier decisions, as saved by the review page (default '').
+%     Decisions of assignMetaNetXIDs can be in the same file.
+% reviewFile : char
+%     .html file to write the review page to (default '', no page). The page
+%     shows the KEGG metabolites with the status open.
 % removeDuplicates : char
 %     which KEGG reactions to remove because the model has their equation:
 %
@@ -71,11 +78,14 @@ function [model,report]=mapKEGGToModel(model,varargin)
 %       the compartments in which the model has all its metabolites, whether
 %       it came with compartment information (hasCompartment), the elemental
 %       balance, the equation, the grRule and whether it was removed.
+%     - ignoredDecisions : decisions about KEGG metabolites that do not apply to
+%       the model.
 %
 % Notes
 % -----
 % A KEGG reaction has compartment information if its metabolites are in
-% compartments of the model, by id, by name or according to comp. The
+% compartments of the model: those with the same id, with the same name, or with
+% an id that is the name in the KEGG model, or those that comp gives. The
 % compartment 's' without name of getKEGGModelForOrganism, and a single
 % compartment that the model does not have, are no information. The function
 % stops if there are several compartments and the model lacks one of them,
@@ -109,6 +119,7 @@ function [model,report]=mapKEGGToModel(model,varargin)
 %     [model, report] = mapKEGGToModel(model, 'keggModel', keggModel, 'comp', 'c');
 %     model = mapKEGGToModel(model, 'keggModel', keggModel, ...
 %         'pairs', {'C00031', 'D-glucose'; 'C00288', ''});
+%     mapKEGGToModel(model, 'keggModel', keggModel, 'reviewFile', 'kegg.html');
 %     model = mapKEGGToModel(model, 'keggModel', localisedKeggModel, ...
 %         'comp', {'Cytosol', 'c'; 'Mitochondria', 'm'});
 %
@@ -117,7 +128,7 @@ function [model,report]=mapKEGGToModel(model,varargin)
 % assignMetaNetXIDs, getKEGGModelForOrganism, mergeModels, replaceMets
 
 p=parseRAVENargs(varargin, {'keggModel',[]; 'comp',''; 'pairs',{}; 'removeDuplicates','auto'; ...
-    'balanceProtons',true; 'annotate',true; 'mnxref','4.5'});
+    'balanceProtons',true; 'annotate',true; 'mnxref','4.5'; 'decisionFile',''; 'reviewFile',''});
 removeDuplicates=char(p.removeDuplicates);
 if ~ismember(removeDuplicates,{'auto','comp','model','none'})
     error('RAVEN:mapKEGGToModel:options','removeDuplicates must be ''auto'', ''comp'', ''model'' or ''none''.')
@@ -165,7 +176,16 @@ own.rejected=repmat({zeros(0,1)},nOwn,1);
 result=decideMNXids(own,ownRxns,ref,false);
 [ids,~,keggOfMet]=unique(keggId(isKEGG));
 kegg=collectKEGG(model,find(isKEGG),keggOfMet,ids);
-[pairs,options,status]=pairCompounds(kegg,own,result,model,isKEGG,isKEGGrxn,p.pairs,ref);
+decisions=table();
+if strlength(string(p.decisionFile))>0
+    decisions=readMNXdecisions(char(p.decisionFile));
+end
+[decided,rejected,report.ignoredDecisions]=applyDecisions(decisions,kegg,own);
+[pairs,options,status]=pairCompounds(kegg,own,result,model,isKEGG,isKEGGrxn,[decided;string(reshape(p.pairs,[],2))],rejected,ref);
+if strlength(string(p.reviewFile))>0
+    cards=keggCards(kegg,own,status,options,model,isKEGG,isKEGGrxn,ref);
+    writeReviewPage(char(p.reviewFile),model,cards,decisions,ref);
+end
 
 %Replace the metabolites
 ownOfMet=zeros(numel(model.mets),1); %compound of the model per metabolite
@@ -288,7 +308,8 @@ target=zeros(numel(ids),1);
 for i=used'
     given=compPairs(compPairs(:,1)~="" & (compPairs(:,1)==ids(i) | compPairs(:,1)==names(i)),2);
     sameId=ownComps(modelIds(ownComps)==ids(i));
-    sameName=ownComps(lower(modelNames(ownComps))==lower(names(i)) & names(i)~="");
+    %predictLocalization gives the compartment ids as names
+    sameName=ownComps((modelIds(ownComps)==names(i) | lower(modelNames(ownComps))==lower(names(i))) & names(i)~="");
     if ~isempty(given)
         target(i)=find(modelIds==given(1));
     elseif isPlaceholder(i)
@@ -387,7 +408,34 @@ types=["C" "kegg.compound:";"D" "kegg.drug:";"G" "kegg.glycan:"];
 kegg.xref=types(type,2)+ids;
 end
 
-function [pair,candidates,status]=pairCompounds(kegg,own,result,model,isKEGG,isKEGGrxn,decided,ref)
+function [decided,rejected,ignored]=applyDecisions(decisions,kegg,own)
+%Pairs of KEGG id and metabolite name from the decision file. An empty name keeps
+%the KEGG metabolite; rejected pairs are not used
+decided=strings(0,2);
+rejected=strings(0,2);
+ignored=decisions;
+if isempty(decisions)
+    return
+end
+decisions=decisions(decisions.type=="kegg",:);
+problem=strings(height(decisions),1);
+problem(~ismember(decisions.name,kegg.id))="no metabolite with this KEGG id";
+isNamed=ismember(decisions.decision,["accept" "reject"]);
+problem(problem=="" & isNamed & ~ismember(decisions.entry,own.label))="the model has no metabolite with this name";
+ignored=decisions;
+ignored.problem=problem;
+ignored=ignored(problem~="",:);
+if ~isempty(ignored)
+    warning('RAVEN:mapKEGGToModel:decisions','%d of %d decisions do not apply to the model; see report.ignoredDecisions.',height(ignored),height(decisions))
+end
+decisions=decisions(problem=="",:);
+pairs=[decisions.name decisions.entry];
+pairs(decisions.decision=="none",2)="";
+decided=pairs(ismember(decisions.decision,["accept" "none"]),:);
+rejected=pairs(decisions.decision=="reject",:);
+end
+
+function [pair,candidates,status]=pairCompounds(kegg,own,result,model,isKEGG,isKEGGrxn,decided,rejected,ref)
 %The compound of the model for each KEGG compound, 0 if there is none
 nK=numel(kegg.id);
 nOwn=numel(own.name);
@@ -416,6 +464,8 @@ synonym(sameName>0)=0;
 
 %Score per pair, with the formula of the MNXref entry of the KEGG compound
 [k,h]=find(annotated+sameEntry+sameStructure+sameName+synonym);
+isRejected=ismember([reshape(kegg.id(k),[],1) reshape(own.label(h),[],1)],rejected,'rows');
+[k,h]=deal(k(~isRejected),h(~isRejected));
 at=sub2ind([nK nOwn],k,h);
 kinds=full([annotated(at) sameEntry(at) sameStructure(at) sameName(at) synonym(at)]);
 [formula,hydrogen]=compareFormulas(k,h,entries,own,ref);
@@ -426,11 +476,18 @@ status.status=repmat("not in model",nK,1);
 status.evidence=strings(nK,1);
 candidates=strings(nK,1);
 tied=cell(nK,1);
+[status.options,status.agrees]=deal(cell(nK,1)); %compounds of the model, and what agrees
 for i=unique(k)'
     rows=find(k==i);
     [~,order]=sort(-score(rows));
     rows=rows(order);
-    candidates(i)=strjoin(own.name(h(rows(1:min(end,5)))),"; ");
+    shown=rows(1:min(end,5));
+    candidates(i)=strjoin(own.label(h(shown)),"; ");
+    status.options{i}=h(shown);
+    status.agrees{i}=strings(numel(shown),1);
+    for j=1:numel(shown)
+        status.agrees{i}(j)=strjoin([labels(kinds(shown(j),:)>0) repmat("formula",1,formula(shown(j))>0)],", ");
+    end
     status.status(i)="open";
     isPossible=formula(rows)>=0 & hydrogen(rows)>=0;
     if ~any(isPossible)
@@ -458,10 +515,9 @@ end
 
 %Decided pairs
 if ~isempty(decided)
-    decided=string(decided);
     for i=1:size(decided,1)
         index=find(kegg.id==decided(i,1));
-        compound=find(own.name==decided(i,2));
+        compound=find(own.label==decided(i,2));
         if isempty(index) || (decided(i,2)~="" && numel(compound)~=1)
             error('RAVEN:mapKEGGToModel:pairs','The pair ''%s'', ''%s'' does not fit the model: the KEGG id or the metabolite name is missing or not unique.',decided(i,1),decided(i,2))
         end
@@ -506,6 +562,49 @@ for i=find(~cellfun(@isempty,tied))'
         rowOf=find(k==i & h==options(position));
         status.evidence(i)=strjoin([labels(kinds(rowOf,:)>0) "reactions"],", ");
         candidates(i)="";
+    end
+end
+end
+
+function cards=keggCards(kegg,own,status,candidates,model,isKEGG,isKEGGrxn,ref)
+%One card per open KEGG metabolite, those in most reactions first
+open=find(status.status=="open" & candidates~="");
+rows=find(isKEGG);
+[~,ofRow]=ismember(extractBefore(string(model.mets(rows)),7),kegg.id);
+used=sparse(ofRow,1:numel(rows),1,numel(kegg.id),numel(rows))*double(model.S(rows,:)~=0)>0;
+ownRows=find(~isKEGG);
+ownUsed=sparse(own.ofMet,1:numel(ownRows),1,numel(own.name),numel(ownRows))*double(model.S(ownRows,:)~=0)>0;
+ownUsed(:,isKEGGrxn)=false;
+nReactions=full(sum(used,2));
+[~,order]=sort(-nReactions(open));
+cards=cell(numel(open),1);
+for i=1:numel(open)
+    c=open(order(i));
+    [isKnown,position]=ismember(kegg.xref(c),ref.chemXref.key);
+    entries=zeros(0,1);
+    if isKnown
+        entries=ref.chemXref.entry(ref.chemXref.first(position):ref.chemXref.first(position+1)-1);
+    end
+    card=struct('type','kegg','name',kegg.id(c),'content',kegg.name(c),'formula',strjoin(unique(ref.chem.formula(entries)),", "), ...
+        'reason',regexprep(status.evidence(c),"^only .*","weak evidence"),'nReactions',nReactions(c));
+    card.reactions=exampleReactions(model,find(used(c,:),3));
+    card.entries=cell(numel(status.options{c}),1);
+    for j=1:numel(card.entries)
+        h=status.options{c}(j);
+        card.entries{j}=struct('id',own.label(h),'formula',strjoin(own.formula{h}',", "),'charge',strjoin(string(own.charge{h})',", "), ...
+            'evidence',status.agrees{c}(j),'ids',strjoin(sort(own.xref{h})',", "),'nReactions',full(sum(ownUsed(h,:))));
+        card.entries{j}.reactions=exampleReactions(model,find(ownUsed(h,:),2));
+    end
+    cards{i}=card;
+end
+end
+
+function reactions=exampleReactions(model,rxns)
+reactions=cell(numel(rxns),1);
+if ~isempty(rxns)
+    equations=string(constructEquations(model,'rxns',model.rxns(rxns)));
+    for i=1:numel(rxns)
+        reactions{i}=struct('id',model.rxns{rxns(i)},'text',equations(i));
     end
 end
 end

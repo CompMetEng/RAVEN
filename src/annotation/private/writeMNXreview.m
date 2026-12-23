@@ -14,28 +14,10 @@ function writeMNXreview(file,model,compounds,equations,result,mets,rxns,decision
 % decisions : table
 %     earlier decisions. The page adds the new ones to them.
 
-data.version=ref.version;
-data.model='model';
-if isfield(model,'id') && ~isempty(model.id)
-    data.model=char(model.id);
-end
 inRxn=find(ref.chem.inRxn & ref.chem.name~="");
 nameOf=containers.Map(cellstr(ref.chem.id(inRxn)),cellstr(ref.chem.name(inRxn)));
-data.cards=[metCards(compounds,equations,result,mets,nameOf,ref);rxnCards(equations,rxns,nameOf,ref)];
-data.decisions={};
-if ~isempty(decisions)
-    data.decisions=num2cell(table2struct(decisions));
-end
-text=strrep(strrep(jsonencode(data),'</','<\/'),'<!--','<\u0021--');
-page=fileread(fullfile(fileparts(mfilename('fullpath')),'metanetx_review.html'));
-parts=strsplit(page,'/*DATA*/');
-fid=fopen(file,'w','n','UTF-8');
-if fid<0
-    error('RAVEN:assignMetaNetXIDs:reviewFile','Cannot write %s.',file)
-end
-cleanup=onCleanup(@() fclose(fid));
-fprintf(fid,'%s',parts{1},text,parts{2});
-fprintf('Review page with %d cards: %s\n',numel(data.cards),file);
+cards=[metCards(compounds,equations,result,mets,nameOf,ref);rxnCards(equations,rxns,nameOf,ref)];
+writeReviewPage(file,model,cards,decisions,ref);
 end
 
 function cards=metCards(compounds,equations,result,mets,nameOf,ref)

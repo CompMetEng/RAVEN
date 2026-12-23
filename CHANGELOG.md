@@ -7,9 +7,12 @@
 * New: `assignMetaNetXIDs` chooses a MetaNetX entry for the metabolites and reactions of a model and compares it with the ids that the model has. It changes the model only with `write` (missing and deprecated ids) and `update` (ids that disagree)
 * Add the option `reviewFile` to `assignMetaNetXIDs`: it writes an HTML page on which the open cases are decided and saved to a file
 * Add the option `decisionFile` to `assignMetaNetXIDs`: it applies the saved decisions, as long as the formula or equation is the same as at the time of the decision
+* Add the option `directions` to `assignMetaNetXIDs`: it also chooses an entry if the name and two other directions of evidence (identifiers, structure, reactions, enzymes or pathways) agree on it and none points to another entry (off by default)
 * New: `mapKEGGToModel` rewrites reactions with KEGG ids, for example from `getKEGGModelForOrganism`, with the metabolites of a model, and removes the reactions that the model has already
-* Add the option `comp` to `mapKEGGToModel`: KEGG reactions keep their compartments if these match those of the model by id or name; `comp` pairs compartments that differ, or gives the compartment for reactions without compartment information
+* Add the option `comp` to `mapKEGGToModel`: KEGG reactions keep their compartments if these match those of the model by id or name, as in the output of `predictLocalization`; `comp` pairs compartments that differ, or gives the compartment for reactions without compartment information
 * Add the option `removeDuplicates` to `mapKEGGToModel`: `'auto'` compares a KEGG reaction with compartment information within its compartment, and one without in all compartments; `'comp'` and `'model'` apply one of the two to all reactions, and `'none'` removes none
+* Add the option `reviewFile` to `mapKEGGToModel`: it writes an HTML page on which the KEGG metabolites with an uncertain match are paired with metabolites of the model
+* Add the option `decisionFile` to `mapKEGGToModel`: it applies the pairs saved on that page. One file can hold the decisions of both functions
 * New: `mapIDsViaMNXref` translates identifiers between databases with MNXref
 * New: `loadMNXref` downloads the tables of one MNXref release (4.5 by default) from metanetx.org on first use and stores them as one file
 

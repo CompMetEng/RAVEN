@@ -73,6 +73,13 @@ classdef tMetaNetX < RavenTestCase
             model.rxnGeneMat = sparse(ones(m, 1));
         end
 
+        function model = modelWithOpenGlucose()
+            model = tMetaNetX.smallModel();
+            glucose = strcmp(model.metNames, 'D-glucose');
+            model.metMiriams(glucose) = {[]};
+            model.metFormulas(glucose) = {'C5H10O5'};
+        end
+
         function model = keggModel()
             ids = {'C00002'; 'C00008'; 'C00031'; 'C00092'; 'C00022'; 'C00186'; 'C00003'; 'C00004'; 'C00009'; 'C00001'; 'C09999'};
             model.id = 'KEGG';
@@ -133,6 +140,13 @@ classdef tMetaNetX < RavenTestCase
 
         function [model, report] = assign(testCase, model, varargin) %#ok<INUSD>
             evalc('[model, report] = assignMetaNetXIDs(model, ''mnxref'', testCase.ref, varargin{:});');
+        end
+
+        function status = statusOfGlucose(testCase, model, rows, varargin)
+            file = testCase.writeDecisions(rows);
+            args = [{'keggModel', testCase.keggModel(), 'mnxref', testCase.ref, 'decisionFile', file}, varargin]; %#ok<NASGU>
+            evalc('[~, report] = mapKEGGToModel(model, args{:});');
+            status = report.mets.status(report.mets.keggId == "C00031");
         end
 
         function file = writeDecisions(testCase, rows)
@@ -264,7 +278,7 @@ classdef tMetaNetX < RavenTestCase
         function decisionFileIsChecked(testCase)
             file = testCase.writeDecisions({'met','ATP','','MNXM101','yes','',''});
             testCase.verifyError(@() testCase.assign(testCase.smallModel(), 'decisionFile', file), ...
-                'RAVEN:assignMetaNetXIDs:decisionFile');
+                'RAVEN:readMNXdecisions:format');
         end
 
         function reviewPageHasOpenCards(testCase)
@@ -300,6 +314,17 @@ classdef tMetaNetX < RavenTestCase
             [~, report] = testCase.assign(model);
             testCase.verifyEqual(report.mets.proposed(9), "MNXM108");
             testCase.verifyEqual(report.mets.evidence(9), "several kinds of evidence");
+        end
+
+        function threeDirectionsAreAnOption(testCase)
+            % Without a formula (S)-lactate has its name, KEGG id and reaction
+            model = testCase.smallModel();
+            model.metFormulas{9} = '';
+            [~, report] = testCase.assign(model);
+            testCase.verifyEqual(report.mets.status(9), "open");
+            testCase.verifyEqual(report.mets.candidates(9), "MNXM108");
+            [~, report] = testCase.assign(model, 'directions', true);
+            testCase.verifyEqual(report.mets.status(9), "new");
         end
 
         function nameOfAnotherEntryNeedsDecision(testCase)
@@ -483,6 +508,62 @@ classdef tMetaNetX < RavenTestCase
             keggModel = testCase.keggInTwoCompartments();
             testCase.verifyWarning(@() testCase.quietMap(testCase.smallModel(), 'keggModel', keggModel, ...
                 'mnxref', testCase.ref, 'comp', 'c'), 'RAVEN:mapKEGGToModel:compartment');
+        end
+
+        function openKEGGMetabolitesAreOnTheReviewPage(testCase)
+            % Glucose without KEGG id and another formula is open
+            model = testCase.modelWithOpenGlucose();
+            file = fullfile(testCase.folder, 'kegg.html');
+            evalc('[~, report] = mapKEGGToModel(model, ''keggModel'', testCase.keggModel(), ''mnxref'', testCase.ref, ''reviewFile'', file);');
+            testCase.verifyEqual(report.mets.status(report.mets.keggId == "C00031"), "open");
+            text = regexp(fileread(file), '<script type="application/json" id="data">(.*?)</script>', 'tokens', 'once');
+            data = jsondecode(text{1});
+            % C09999 has the name of a metabolite of the model, but nothing else
+            testCase.verifyEqual({data.cards.name}, {'C00031', 'C09999'});
+            testCase.verifyEqual({data.cards.type}, {'kegg', 'kegg'});
+            testCase.verifyEqual(data.cards(1).entries.id, 'D-glucose');
+        end
+
+        function keggDecisionsAreApplied(testCase)
+            file = testCase.writeDecisions({ ...
+                'kegg','C00031','D-Glucose','D-glucose','accept','','test'; ...
+                'kegg','C00022','Pyruvate','','none','','test'; ...
+                'kegg','C00008','ADP','ADP','reject','','test'; ...
+                'kegg','C09999','unknown','absent','accept','','test'; ...
+                'met','ATP','C10H12N5O13P3','MNXM101','accept','','test'});
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('RAVEN:mapKEGGToModel:decisions'));
+            model = testCase.modelWithOpenGlucose();
+            evalc('[~, report] = mapKEGGToModel(model, ''keggModel'', testCase.keggModel(), ''mnxref'', testCase.ref, ''decisionFile'', file);');
+            status = @(id) report.mets.status(report.mets.keggId == id);
+            testCase.verifyEqual(status("C00031"), "mapped");
+            testCase.verifyEqual(status("C00022"), "not in model");
+            testCase.verifyEqual(status("C00008"), "not in model");
+            testCase.verifyEqual(report.ignoredDecisions.problem, "the model has no metabolite with this name");
+            % The same file is read by assignMetaNetXIDs, which uses its own decisions
+            [~, report] = testCase.assign(model, 'decisionFile', file);
+            testCase.verifyEmpty(report.ignoredDecisions);
+            testCase.verifyEqual(report.mets.evidence(3), "decision");
+        end
+
+        function lastKEGGDecisionIsUsed(testCase)
+            model = testCase.modelWithOpenGlucose();
+            accept = {'kegg','C00031','D-Glucose','D-glucose','accept','','test'};
+            keep = {'kegg','C00031','Glucose','','none','','test'};
+            later = {'kegg','C00031','D-Glucose','','defer','','test'};
+            testCase.verifyEqual(testCase.statusOfGlucose(model, [accept; keep]), "not in model");
+            testCase.verifyEqual(testCase.statusOfGlucose(model, [keep; accept]), "mapped");
+            testCase.verifyEqual(testCase.statusOfGlucose(model, [accept; later]), "open");
+            % The option pairs takes precedence over the file
+            testCase.verifyEqual(testCase.statusOfGlucose(model, accept, 'pairs', {'C00031', ''}), "not in model");
+        end
+
+        function localisedKeggModelsAreMatched(testCase)
+            % predictLocalization numbers the compartments, and names them with the ids
+            keggModel = testCase.keggInTwoCompartments('1', '2');
+            keggModel.compNames = {'c'; 'e'};
+            evalc('[~, report] = mapKEGGToModel(testCase.smallModel(), ''keggModel'', keggModel, ''mnxref'', testCase.ref);');
+            testCase.verifyTrue(all(report.rxns.hasCompartment));
+            testCase.verifyEqual(unique(report.mets.compartment), ["c"; "e"]);
         end
 
         function keggPairsCanBeDecided(testCase)

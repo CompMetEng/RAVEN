@@ -103,14 +103,16 @@ end
 [compounds,rxns]=collectMNXinput(model);
 equations=strings(0,1);
 decisions=table();
+isOwn=true(0,1);
 if ~isempty(decisionFile)
     decisions=readMNXdecisions(decisionFile);
+    isOwn=decisions.type~="kegg"; %the others are for mapKEGGToModel
 end
 if ~isempty(decisions) || ~isempty(reviewFile)
     equations=string(constructEquations(model,'sortMetNames',true,'useRevField',false));
     equations=regexprep(regexprep(equations,' <?=> ',' = '),'[\t\r\n]+',' ');
 end
-[compounds,rxnDecision,ignored]=applyDecisions(compounds,model,equations,decisions,ref);
+[compounds,rxnDecision,ignored]=applyDecisions(compounds,model,equations,decisions(isOwn,:),ref);
 result=decideMNXids(compounds,rxns,ref,p.directions);
 result.rxn=applyReactionDecisions(result.rxn,rxnDecision);
 [mets,rxnTable]=statusOfMNXids(model,compounds,rxns,result,ref);

@@ -42,17 +42,17 @@ details{border-block:1px solid var(--line);margin:20px 0 0}summary{cursor:pointe
 <div id="card"></div>
 <details><summary>How it works</summary>
 <p>Choose the entry that is the compound or reaction of the model, with its button or number key; the next card opens by itself. Another protonation state is the same compound. The first cards are those that give most reactions an id.</p>
-<dl><dt>1 to 9</dt><dd>choose this entry</dd><dt>0</dt><dd>no MetaNetX entry fits; the metabolite or reaction gets no id, and a present id is removed</dd><dt>L</dt><dd>decide later; the present id stays</dd><dt>U</dt><dd>undo the decision of this card</dd><dt>← →</dt><dd>previous and next card</dd></dl>
-<p>The decisions are kept in this browser. "Save decision file" downloads them, together with the earlier ones. Use the file in MATLAB with <code>assignMetaNetXIDs(model,'write',true,'decisionFile','metanetx_decisions.tsv')</code>.</p></details>
+<dl><dt>1 to 9</dt><dd>choose this entry</dd><dt>0</dt><dd>no MetaNetX entry fits; the metabolite or reaction gets no id, and a present id is removed. For a KEGG compound: the model does not have it, and the KEGG metabolite stays</dd><dt>L</dt><dd>decide later; the present id stays</dd><dt>U</dt><dd>undo the decision of this card</dd><dt>← →</dt><dd>previous and next card</dd></dl>
+<p>The decisions are kept in this browser. "Save decision file" downloads them, together with the earlier ones. Use the file in MATLAB with <code>assignMetaNetXIDs(model,'write',true,'decisionFile','metanetx_decisions.tsv')</code>, or for KEGG compounds with <code>mapKEGGToModel(model,'keggModel',keggModel,'decisionFile','metanetx_decisions.tsv')</code>. One file can hold both.</p></details>
 </main>
 <div class="bar"><div><button id="none">0 None fits</button><button id="later">L Later</button><button id="undo">U Undo</button><span class="fill"></span><button id="prev" aria-label="Previous card">←</button><button id="next" aria-label="Next card">→</button></div></div>
 <script type="application/json" id="data">/*DATA*/</script>
 <script>
 {
 const D=JSON.parse(document.getElementById('data').textContent),$=s=>document.getElementById(s);
-const COLUMNS=['type','name','content','entry','decision','note','mnxref'],STORE=`metanetx-decisions/${D.model}/${D.version}`,TYPES={met:'Compounds',rxn:'Reactions'};
+const COLUMNS=['type','name','content','entry','decision','note','mnxref'],STORE=`metanetx-decisions/${D.model}/${D.version}`,TYPES={met:'Compounds',rxn:'Reactions',kegg:'KEGG compounds'};
 const key=d=>[d.type,d.name,d.content].join('\t');
-let made={},earlier=[...D.decisions],type=D.cards.some(c=>c.type==='met')?'met':'rxn',reason='',at=0,saved=true;
+let made={},earlier=[...D.decisions],type=Object.keys(TYPES).find(t=>D.cards.some(c=>c.type===t))||'met',reason='',at=0,saved=true;
 try{made=JSON.parse(localStorage.getItem(STORE))||{}}catch{}
 const keep=()=>{try{localStorage.setItem(STORE,JSON.stringify(made));return true}catch{return false}};
 const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))if(a==='text')e.textContent=v;else if(a==='class')e.className=v;else e.setAttribute(a,v);e.append(...k.filter(x=>x!=null&&x!==''));return e};
@@ -70,6 +70,14 @@ function metCard(c){
   const m=el('span',{},link(e.id,'met'));
   right.append(el('div',{class:'entry','data-on':isOn(c,e)},number(i,c,e),el('div',{},h,list([['Entry',m],['Formula',(e.formula||'none')+(e.charge==null?'':`, charge ${e.charge}`)],['Agrees',e.evidence||'nothing'],['Reaction',e.reaction?el('span',{},`${e.reactionId} matches `,link(e.mnxr,'rxn'),': ',e.reaction):e.inReaction?'none of the model matches':'occurs in no MetaNetX reaction']]))))});
  return el('div',{class:'cols'},left,right)}
+function keggCard(c){
+ const left=el('div',{},el('h2',{text:c.content}),list([['KEGG id',el('a',{href:`https://www.kegg.jp/entry/${encodeURIComponent(c.name)}`,target:'_blank',rel:'noopener',text:c.name})],['Formula',c.formula],['Open because',c.reason],['Reactions',String(c.nReactions)]]));
+ for(const r of c.reactions)left.append(el('div',{class:'soft',text:r.id}),equation(r.text,c.content));
+ const right=el('div');
+ c.entries.forEach((e,i)=>{const box=el('div',{},el('h3',{text:e.id}),list([['Formula',(e.formula||'none')+(e.charge?`, charge ${e.charge}`:'')],['Agrees',e.evidence],['Database ids',e.ids],['Reactions',String(e.nReactions)]]));
+  for(const r of e.reactions)box.append(el('div',{class:'soft',text:r.id}),equation(r.text,e.id));
+  right.append(el('div',{class:'entry','data-on':isOn(c,e)},number(i,c,e),box))});
+ return el('div',{class:'cols'},left,right)}
 function rxnCard(c){
  const box=el('div',{},el('h2',{text:c.label||c.name}),list([['Reaction',c.name],['Equation',c.content],['Present id',c.current?`${c.current} (${c.state})`:'none'],['Open because',c.reason]]));
  c.entries.forEach((e,i)=>{const h=el('h3',{},link(e.id,'rxn'));if(e.isCurrent)h.append(el('span',{class:'tag',text:'present id'}));
@@ -81,8 +89,8 @@ function undo(){const c=current();if(c){delete made[key(c)];saved=false;keep();d
 function go(i){at=Math.max(0,Math.min(cards().length,i));draw();scrollTo(0,0)}
 function draw(){
  const all=cards(),c=current(),done=all.filter(x=>made[key(x)]).length,d=c&&made[key(c)];
- $('title').textContent=`MetaNetX decisions for ${D.model}`;
- $('types').replaceChildren(...Object.entries(TYPES).map(([t,n])=>{const s=D.cards.filter(x=>x.type===t),b=el('button',{'aria-pressed':String(t===type),text:`${n} (${s.filter(x=>made[key(x)]).length} of ${s.length})`});b.onclick=()=>{type=t;reason='';first()};return b}));
+ $('title').textContent=`${type==='kegg'?'KEGG':'MetaNetX'} decisions for ${D.model}`;
+ $('types').replaceChildren(...Object.entries(TYPES).filter(([t])=>D.cards.some(x=>x.type===t)).map(([t,n])=>{const s=D.cards.filter(x=>x.type===t),b=el('button',{'aria-pressed':String(t===type),text:`${n} (${s.filter(x=>made[key(x)]).length} of ${s.length})`});b.onclick=()=>{type=t;reason='';first()};return b}));
  const reasons=[...new Set(D.cards.filter(x=>x.type===type).map(x=>x.reason))].sort();
  $('reason').replaceChildren(el('option',{value:'',text:'all'}),...reasons.map(r=>el('option',{value:r,text:r})));$('reason').value=reason;
  $('progress').max=Math.max(all.length,1);$('progress').value=done;
@@ -92,11 +100,11 @@ function draw(){
  $('undo').disabled=!d;$('prev').disabled=at===0;$('next').disabled=!c;
  if(!c){const left=all.findIndex(x=>!made[key(x)]),b=el('button',{text:'Go to the first card without a decision'});b.onclick=()=>go(left);
   $('card').replaceChildren(el('div',{class:'cols one'},el('div',{},el('h2',{text:left<0?'All cards have a decision':`${all.length-done} cards have no decision`}),left<0?'':b)));return}
- const note=el('input',{id:'note',autocomplete:'off'}),other=el('input',{id:'other',autocomplete:'off',placeholder:c.type==='met'?'MNXM...':'MNXR...'}),use=el('button',{text:'Use this id'});
+ const note=el('input',{id:'note',autocomplete:'off'}),other=el('input',{id:'other',autocomplete:'off',placeholder:{met:'MNXM...',rxn:'MNXR...',kegg:'name in the model'}[c.type]}),use=el('button',{text:c.type==='kegg'?'Use this metabolite':'Use this id'});
  note.value=d?.note||'';note.onchange=()=>{const x=made[key(c)];if(x){x.note=note.value.trim();saved=false;keep()}};
  if(d?.decision==='accept'&&!c.entries.some(e=>e.id===d.entry))other.value=d.entry;
  use.onclick=()=>{const v=other.value.trim();if(v)decide('accept',v);else other.focus()};other.onkeydown=e=>{if(e.key==='Enter')use.click()};
- $('card').replaceChildren(c.type==='met'?metCard(c):rxnCard(c),el('div',{class:'other'},el('label',{},'Another id',other,use),el('label',{},'Note',note)))}
+ $('card').replaceChildren({met:metCard,rxn:rxnCard,kegg:keggCard}[c.type](c),el('div',{class:'other'},el('label',{},c.type==='kegg'?'Another metabolite':'Another id',other,use),el('label',{},'Note',note)))}
 function first(){const i=cards().findIndex(c=>!made[key(c)]);go(i<0?cards().length:i)}
 const clean=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
 $('save').onclick=()=>{const now=new Set(Object.values(made).map(d=>d.type+'\t'+d.name)),rows=[...earlier.filter(d=>!now.has(d.type+'\t'+d.name)),...Object.values(made)];
