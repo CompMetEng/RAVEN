@@ -134,3 +134,16 @@ jobs:
             if nFailed > 0
                 error('%d binary download test(s) failed on %s', nFailed, computer('arch'));
             end
+
+      - name: Run the macOS tools of the release packages on both architectures
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/assemble_offline_software.py --raven "$RUNNER_TEMP/raven"
+          cd "$RUNNER_TEMP/raven/src/external"
+          for arch in arm64 x86_64; do
+            arch "-$arch" blast+/blastp.mac -version
+            arch "-$arch" blast+/makeblastdb.mac -version
+            arch "-$arch" diamond/diamond.mac version
+            arch "-$arch" hmmer/hmmsearch.mac -h | head -2
+          done
