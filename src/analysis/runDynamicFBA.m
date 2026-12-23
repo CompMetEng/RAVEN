@@ -14,7 +14,8 @@ function [concentrationMatrix, excRxnNames, timeVec, biomassVec] = runDynamicFBA
 % initBiomass : double
 %     initial biomass (must be non-zero).
 % timeStep : double
-%     time step size.
+%     time step size in hours. On the core model of E. coli, 2 % of the doubling
+%     time gave an error below 1 % of the doubling time.
 % nSteps : double
 %     maximum number of time steps.
 % plotRxns : cell
