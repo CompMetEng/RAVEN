@@ -1,0 +1,93 @@
+name: Prepare release
+
+# Step 1 of a release, started by hand (see "Make a New Release" in CONTRIBUTING.md). Creates the
+# branch release/<version> from develop, or from another branch, tag or commit, with version.txt,
+# the version in CHANGELOG.md and the regenerated docs/html/. The run summary has a link that opens
+# the pull request to main. It is not opened here, because the checks of a pull request do not start
+# when a workflow opens it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, for example 3.0.0 or 3.1.0b1
+        required: true
+      source:
+        description: Branch, tag or commit to release
+        required: true
+        default: develop
+
+permissions:
+  contents: write   # push the release branch
+
+jobs:
+  prepare:
+    name: Create the release branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      SOURCE: ${{ inputs.source }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Create the release commit
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]] || stop "$VERSION is not a version such as 3.0.0 or 3.1.0b1."
+          if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then stop "The tag $VERSION exists."; fi
+          if git rev-parse -q --verify "refs/remotes/origin/release/$VERSION" > /dev/null; then
+            stop "The branch release/$VERSION exists. Delete it to prepare this version again."
+          fi
+          commit=$(git rev-parse -q --verify "refs/remotes/origin/$SOURCE^{commit}" || git rev-parse -q --verify "$SOURCE^{commit}") \
+            || stop "$SOURCE is not a branch, tag or commit of this repository."
+          cp .github/scripts/changelog.py "$RUNNER_TEMP/"   # an older commit may not have it
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "release/$VERSION" "$commit"
+          python3 "$RUNNER_TEMP/changelog.py" release "$VERSION"
+          echo "$VERSION" > version.txt
+          git add CHANGELOG.md version.txt
+          git commit -q -m "chore: prepare $VERSION release"
+          if ! merged=$(git merge-tree --write-tree origin/main HEAD); then
+            echo "$merged"
+            stop "$SOURCE conflicts with main in the files above. Choose a commit that holds the last release, which develop does after the workflow Merge main into develop."
+          fi
+          # A source that lacks commits of main does not reach main unchanged.
+          if ! git diff --quiet HEAD "${merged%%$'\n'*}"; then
+            echo "::warning::main has changes that $SOURCE does not have. They stay in the release; the pull request shows the result."
+          fi
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2024b
+
+      - name: Regenerate the HTML documentation
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            addpath(genpath(pwd));
+            assert(strcmp(findRAVENroot(), pwd), 'findRAVENroot resolved to %s, not to this checkout', findRAVENroot());
+            updateDocumentation();
+
+      - name: Push the release branch
+        run: |
+          set -euo pipefail
+          git add -A docs/html
+          git diff --cached --quiet || git commit -q -m "doc: regenerate HTML documentation for $VERSION"
+          git push origin "release/$VERSION"
+          cat >> "$GITHUB_STEP_SUMMARY" <<END
+          ### release/$VERSION is ready
+
+          It is made from \`$SOURCE\` (${COMMIT:0:7}).
+
+          1. [Open the pull request to main](https://github.com/$GITHUB_REPOSITORY/compare/main...release/$VERSION?quick_pull=1&title=RAVEN%20$VERSION).
+          2. Merge it with **Create a merge commit**, not with a squash merge.
+          3. The workflow Release packages then makes the draft release. Check it and publish it.
+          END
