@@ -1,0 +1,53 @@
+name: Upload to Zenodo
+
+# Uploads RAVEN-<version>-full.zip of a release to Zenodo as a new version of the RAVEN record
+# (https://doi.org/10.5281/zenodo.3689518). Runs when a release is published, except for a
+# pre-release, or by hand for an existing release. A run by hand leaves a draft on Zenodo unless
+# "publish" is ticked. The GitHub integration of Zenodo must be off for this repository, because it
+# archives the source code of each release in a record of its own.
+#
+# The secret ZENODO_TOKEN is a token of the owner of the record, with the scopes deposit:write and
+# deposit:actions (zenodo.org, Settings, Applications).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of a published release, for example 3.0.0
+        required: true
+      publish:
+        description: Publish on Zenodo (otherwise a draft is left to check)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Upload the full package
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version || github.event.release.tag_name }}
+      PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download the full package of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$VERSION" --pattern "RAVEN-$VERSION-full.zip"
+
+      - name: Upload it to Zenodo
+        env:
+          ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ZENODO_TOKEN" ]; then echo "::error::The secret ZENODO_TOKEN is not set."; exit 1; fi
+          options=()
+          if [ "$PUBLISH" = true ]; then options+=(--publish); fi
+          python3 .github/scripts/upload_to_zenodo.py "$VERSION" "RAVEN-$VERSION-full.zip" "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
