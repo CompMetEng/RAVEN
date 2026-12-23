@@ -82,7 +82,7 @@ def metadata_of(previous, repository, tag):
     source = {"identifier": f"https://github.com/{repository}/tree/{tag}", "scheme": "url",
               "relation_type": {"id": "issupplementto"}, "resource_type": {"id": "software"}}
     return previous | {
-        "title": f"{name} {version}",
+        "title": f"{'RAVEN Toolbox' if name == 'RAVEN' else name} {version}",
         "version": version,
         "publication_date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
         "rights": [{"id": "gpl-3.0-only"}],
