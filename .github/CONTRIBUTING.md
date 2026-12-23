@@ -27,12 +27,9 @@ fix: optimizeProb parsing results from Gurobi
 A more detailed explanation or comments can be left in the commit description.
 
 ### External Software Update
-* Once the newer version for any external software (BLAST+, DIAMOND, HMMER) is available, identify the newest version which is simultaneously available for macOS, Unix/Linux and Windows
-* Create a separate branch from the `develop` branch and name it e.g. `chore/updateBinaries`
-* Commit the changes for each program and operating system separately, e.g. `chore: update HMMER (Win) to 3.2.1`
-* As soon as all binaries for particular program are updated through commits, update the corresponding license file, if available and place it in e.g. `src/external/blast+` directory.
-* Update the version number in `RAVENdir/src/external/version.txt` file.
-* Do some testing to ensure that the new binaries are working correctly. Upon successful tests, create a Pull Request to the `develop` branch.
+* The binaries (BLAST+, DIAMOND, HMMER, the solver interfaces, libSBML and the polytope solver) are not in this repository. They are built and released in [toolbox-assets](https://github.com/CompMetEng/toolbox-assets), and RAVEN downloads them.
+* After a new release of a bundle there, create a branch from `develop`, for example `chore/update-hmmer`, and change the version in `assetSpec` of `src/installation/downloadRavenBinaries.m`.
+* Run the tests in `tests/function_tests/tBinaries.m`, which download and start the programs, and create a Pull Request to the `develop` branch.
 
 ### Pull Requests
 * No changes should be directly committed to the `main` or `develop` branches. Commits are made to side branches, after which pull requests are made for merging with `main` or `develop`.
