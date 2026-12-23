@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.0.0 (2026-12-23)
 
 First stable release of RAVEN 3. The entries list the changes since 3.0.0b3; [Upgrade from RAVEN 2](https://raven-docs.readthedocs.io/en/latest/raven3-migration.html) describes the changes since RAVEN 2.
 
