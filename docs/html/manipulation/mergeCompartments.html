@@ -155,7 +155,7 @@ This function is called by:
 0062 <span class="comment">%Keep track of which reactions only contained one metabolite before the</span>
 0063 <span class="comment">%merging as they are probable exchange reactions.</span>
 0064 <span class="keyword">if</span> deleteRxnsWithOneMet==true
-0065     reservedRxns=model.rxns(sum(model.S~=0)==1);
+0065     reservedRxns=model.rxns(sum(model.S~=0,1)==1);
 0066     <span class="keyword">if</span> ~isempty(reservedRxns) &amp;&amp; ~isfield(model,<span class="string">'unconstrained'</span>)
 0067         <span class="comment">%If there is no unconstrained field these reactions are probably</span>
 0068         <span class="comment">%exchange reactions and shall be kept. If not then print a warning</span>
@@ -164,94 +164,76 @@ This function is called by:
 0071     <span class="keyword">end</span>
 0072 <span class="keyword">end</span>
 0073 
-0074 <span class="comment">%Loop through each metabolite name, and if a copy is not unconstrained then</span>
-0075 <span class="comment">%change the S matrix to use the copy chosen as described in the Notes</span>
-0076 <span class="comment">%Group metabolite indices by name once, rather than re-scanning all of</span>
-0077 <span class="comment">%model.metNames (via ismember) for every unique name, which is quadratic</span>
-0078 <span class="comment">%in a genome-scale model's (unique names x mets) count.</span>
-0079 [uNames,~,nameGroup]=unique(model.metNames);
-0080 sameNameIdx=accumarray(nameGroup,(1:numel(nameGroup))',[numel(uNames) 1],@(v) {v});
-0081 <span class="keyword">for</span> i=1:numel(uNames)
-0082     <span class="comment">%Find all metabolites with this name..</span>
-0083     I=false(numel(model.metNames),1);
-0084     I(sameNameIdx{i})=true;
-0085 
-0086     <span class="comment">%Choose the copy that the other &quot;un-unconstrained&quot; copies are merged</span>
-0087     <span class="comment">%into: one already in compartment &quot;s&quot; if there is one, otherwise the</span>
-0088     <span class="comment">%one whose id sorts first.</span>
-0089     <span class="keyword">if</span> keepUnconstrained==true
-0090         candidates=find(I &amp; model.unconstrained==false);
-0091         
-0092         <span class="comment">%This could happen if there is only one metabolite and it is</span>
-0093         <span class="comment">%unconstrained</span>
-0094         <span class="keyword">if</span> isempty(candidates)
-0095             <span class="keyword">continue</span>;
-0096         <span class="keyword">end</span>
-0097     <span class="keyword">else</span>
-0098         candidates=find(I);
-0099     <span class="keyword">end</span>
-0100     inMerged=candidates(strcmp(model.comps(model.metComps(candidates)),<span class="string">'s'</span>));
-0101     <span class="keyword">if</span> ~isempty(inMerged)
-0102         candidates=inMerged;
-0103     <span class="keyword">end</span>
-0104     [~,first]=sort(model.mets(candidates));
-0105     mergeTo=candidates(first(1));
-0106     I(mergeTo)=false; <span class="comment">%Do not do anything for itself</span>
-0107     I=find(I);
-0108     
-0109     <span class="comment">%Go through each of the metabolites with this name and update them to</span>
-0110     <span class="comment">%mergeTo</span>
-0111     <span class="keyword">for</span> j=1:numel(I)
-0112         <span class="keyword">if</span> keepUnconstrained==true &amp;&amp; model.unconstrained(I(j))==true
-0113             <span class="keyword">continue</span>;
-0114         <span class="keyword">end</span>
-0115         <span class="comment">%Update the S matrix</span>
-0116         model.S(mergeTo,:)=model.S(mergeTo,:)+model.S(I(j),:);
-0117         model.S(I(j),:)=0;
-0118     <span class="keyword">end</span>
-0119 <span class="keyword">end</span>
-0120 
-0121 <span class="comment">%Remove all metabolites that are no longer used (with a bit of a trick)</span>
-0122 model=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(model,{},true);
-0123 
-0124 <span class="comment">%Update all mets so that they are in compartment &quot;s&quot; with id &quot;1&quot;</span>
-0125 model.compNames={<span class="string">'System'</span>};
-0126 model.comps={<span class="string">'s'</span>};
-0127 model.compOutside={<span class="string">''</span>};
-0128 model.metComps=ones(numel(model.mets),1);
-0129 <span class="comment">%The per-compartment MIRIAM annotations no longer apply once every</span>
-0130 <span class="comment">%compartment is merged into one, and leaving them would desync compMiriams</span>
-0131 <span class="comment">%from the rebuilt comps. Drop them.</span>
-0132 <span class="keyword">if</span> isfield(model,<span class="string">'compMiriams'</span>)
-0133     model=rmfield(model,<span class="string">'compMiriams'</span>);
-0134 <span class="keyword">end</span>
-0135 
-0136 <span class="comment">%Add exchange mets to another compartment &quot;b&quot; with id &quot;2&quot;</span>
-0137 <span class="keyword">if</span> keepUnconstrained==true
-0138     model.compNames=[model.compNames; {<span class="string">'Unconstrained'</span>}];
-0139     model.comps=[model.comps; {<span class="string">'b'</span>}];
-0140     model.compOutside=[model.compOutside; {<span class="string">'s'</span>}];
-0141     model.metComps(model.unconstrained~=0)=2;
-0142 <span class="keyword">end</span>
-0143 
-0144 <span class="comment">%Transport reactions on the form A &lt;=&gt; B will have been deleted by the</span>
-0145 <span class="comment">%merging. Remove those reactions</span>
-0146 model=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(model,{},false,true,true);
-0147 
-0148 <span class="keyword">if</span> deleteRxnsWithOneMet==true
-0149     I=model.rxns(sum(model.S~=0)==1);
-0150     
-0151     <span class="comment">%Delete the reactions that contain only one metabolite after the</span>
-0152     <span class="comment">%merging but not before</span>
-0153     deletedRxns=setdiff(I,reservedRxns);
-0154     model=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(model,deletedRxns,true,true);
-0155 <span class="keyword">else</span>
-0156     deletedRxns={};
-0157 <span class="keyword">end</span>
-0158 
-0159 <span class="comment">%And then finally merge the identical reactions</span>
-0160 [model, ~, duplicateRxns]=<a href="contractModel.html" class="code" title="function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,varargin)">contractModel</a>(model,distReverse);
-0161 <span class="keyword">end</span></pre></div>
+0074 <span class="comment">%Merge the copies of each metabolite name into the copy chosen as described in</span>
+0075 <span class="comment">%the Notes: one in compartment &quot;s&quot; before the others, then the id that sorts</span>
+0076 <span class="comment">%first. Unconstrained copies are left out if they are kept</span>
+0077 [uNames,~,nameGroup]=unique(model.metNames);
+0078 nMets=numel(model.mets);
+0079 <span class="keyword">if</span> keepUnconstrained==true
+0080     candidates=find(model.unconstrained==0);
+0081 <span class="keyword">else</span>
+0082     candidates=(1:nMets)';
+0083 <span class="keyword">end</span>
+0084 inMerged=reshape(strcmp(model.comps(model.metComps),<span class="string">'s'</span>),[],1);
+0085 [~,byId]=sort(model.mets(candidates));
+0086 candidates=candidates(byId);
+0087 [~,byComp]=sort(~inMerged(candidates));
+0088 candidates=candidates(byComp);
+0089 [groups,first]=unique(nameGroup(candidates),<span class="string">'first'</span>);
+0090 mergeTo=zeros(numel(uNames),1);
+0091 mergeTo(groups)=candidates(first);
+0092 
+0093 <span class="comment">%Each row of S is added to the row of the copy that it is merged into</span>
+0094 target=(1:nMets)';
+0095 target(candidates)=mergeTo(nameGroup(candidates));
+0096 model.S=sparse(target,(1:nMets)',1,nMets,nMets)*model.S;
+0097 
+0098 <span class="comment">%Remove all metabolites that are no longer used (with a bit of a trick)</span>
+0099 model=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(model,{},true);
+0100 
+0101 <span class="comment">%Update all mets so that they are in compartment &quot;s&quot; with id &quot;1&quot;</span>
+0102 model.compNames={<span class="string">'System'</span>};
+0103 model.comps={<span class="string">'s'</span>};
+0104 model.compOutside={<span class="string">''</span>};
+0105 model.metComps=ones(numel(model.mets),1);
+0106 <span class="keyword">for</span> field={<span class="string">'rxnComps'</span>,<span class="string">'geneComps'</span>}
+0107     <span class="keyword">if</span> isfield(model,field{1})
+0108         model.(field{1})(:)=1;
+0109     <span class="keyword">end</span>
+0110 <span class="keyword">end</span>
+0111 <span class="comment">%The per-compartment MIRIAM annotations no longer apply once every</span>
+0112 <span class="comment">%compartment is merged into one, and leaving them would desync compMiriams</span>
+0113 <span class="comment">%from the rebuilt comps. Drop them.</span>
+0114 <span class="keyword">if</span> isfield(model,<span class="string">'compMiriams'</span>)
+0115     model=rmfield(model,<span class="string">'compMiriams'</span>);
+0116 <span class="keyword">end</span>
+0117 
+0118 <span class="comment">%Add exchange mets to another compartment &quot;b&quot; with id &quot;2&quot;</span>
+0119 <span class="keyword">if</span> keepUnconstrained==true
+0120     model.compNames=[model.compNames; {<span class="string">'Unconstrained'</span>}];
+0121     model.comps=[model.comps; {<span class="string">'b'</span>}];
+0122     model.compOutside=[model.compOutside; {<span class="string">'s'</span>}];
+0123     model.metComps(model.unconstrained~=0)=2;
+0124 <span class="keyword">end</span>
+0125 
+0126 <span class="comment">%Transport reactions on the form A &lt;=&gt; B will have been deleted by the</span>
+0127 <span class="comment">%merging. Remove those reactions</span>
+0128 model=<a href="removeMets.html" class="code" title="function reducedModel=removeMets(model,metsToRemove,varargin)">removeMets</a>(model,{},false,true,true);
+0129 
+0130 <span class="keyword">if</span> deleteRxnsWithOneMet==true
+0131     I=model.rxns(sum(model.S~=0,1)==1);
+0132     
+0133     <span class="comment">%Delete the reactions that contain only one metabolite after the</span>
+0134     <span class="comment">%merging but not before</span>
+0135     deletedRxns=setdiff(I,reservedRxns);
+0136     model=<a href="removeReactions.html" class="code" title="function reducedModel=removeReactions(model,rxnsToRemove,varargin)">removeReactions</a>(model,deletedRxns,true,true);
+0137 <span class="keyword">else</span>
+0138     deletedRxns={};
+0139 <span class="keyword">end</span>
+0140 
+0141 <span class="comment">%And then finally merge the identical reactions</span>
+0142 [model, ~, duplicateRxns]=<a href="contractModel.html" class="code" title="function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,varargin)">contractModel</a>(model,distReverse);
+0143 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

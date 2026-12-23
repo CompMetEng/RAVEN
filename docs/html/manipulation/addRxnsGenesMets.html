@@ -30,7 +30,9 @@
 <div class="fragment"><pre class="comment"> addRxnsGenesMets  Copy reactions from a source model into another model.
 
  Copies reactions from a source model to a draft model, together with their new
- metabolites and genes. Reactions that are already in the draft model are skipped.
+ metabolites and genes and the annotation of all of these (the fields that the
+ source model has). Reactions that are already in the draft
+ model are skipped.
 
  The draft model and the source model must follow the same metabolite and compartment
  naming convention, because metabolites are matched only by metaboliteName[compartment].
@@ -54,8 +56,9 @@
      - false : no genes are annotated to the new reactions
      - true : grRules are copied from the sourceModel and new genes are
        added when required
-     - string or cell array : the grRules of the new reactions, as a string or a
-       cell array, and new genes are added when required
+     - string or cell array : the grRules of the new reactions, as one string for all
+       reactions or a cell array with one rule per reaction in rxns, and new genes are
+       added when required
  rxnNote : cell or char
      strings that explain why the reactions were copied, stored in rxnNotes of the new
      reactions. A string applies the same note to every new reaction
@@ -86,211 +89,193 @@
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="addMets.html" class="code" title="function newModel=addMets(model,metsToAdd,varargin)">addMets</a>	addMets  Add metabolites to a model.</li><li><a href="addRxns.html" class="code" title="function newModel=addRxns(model,rxnsToAdd,varargin)">addRxns</a>	addRxns  Add reactions to a model.</li></ul>
+<li><a href="addGenesRaven.html" class="code" title="function newModel=addGenesRaven(model,genesToAdd)">addGenesRaven</a>	addGenesRaven  Add genes to a model.</li><li><a href="addMets.html" class="code" title="function newModel=addMets(model,metsToAdd,varargin)">addMets</a>	addMets  Add metabolites to a model.</li><li><a href="addRxns.html" class="code" title="function newModel=addRxns(model,rxnsToAdd,varargin)">addRxns</a>	addRxns  Add reactions to a model.</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
 </ul>
 <!-- crossreference -->
 
-
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function names=nameAndComp(model)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function model=addRxnsGenesMets(model,sourceModel,rxns,varargin)</a>
 0002 <span class="comment">% addRxnsGenesMets  Copy reactions from a source model into another model.</span>
 0003 <span class="comment">%</span>
 0004 <span class="comment">% Copies reactions from a source model to a draft model, together with their new</span>
-0005 <span class="comment">% metabolites and genes. Reactions that are already in the draft model are skipped.</span>
-0006 <span class="comment">%</span>
-0007 <span class="comment">% The draft model and the source model must follow the same metabolite and compartment</span>
-0008 <span class="comment">% naming convention, because metabolites are matched only by metaboliteName[compartment].</span>
-0009 <span class="comment">% The function can copy additional reactions from a source model to a draft model that</span>
-0010 <span class="comment">% getModelFromHomology created from the same models.</span>
-0011 <span class="comment">%</span>
-0012 <span class="comment">% Parameters</span>
-0013 <span class="comment">% ----------</span>
-0014 <span class="comment">% model : struct</span>
-0015 <span class="comment">%     the draft model that receives the reactions.</span>
-0016 <span class="comment">% sourceModel : struct</span>
-0017 <span class="comment">%     the model that the reactions and metabolites are copied from.</span>
-0018 <span class="comment">% rxns : cell or char</span>
-0019 <span class="comment">%     reaction ids from the source model. A string adds one reaction.</span>
-0020 <span class="comment">%</span>
-0021 <span class="comment">% Name-Value Arguments</span>
-0022 <span class="comment">% --------------------</span>
-0023 <span class="comment">% addGene : logical or char or cell</span>
-0024 <span class="comment">%     three options (default false):</span>
-0025 <span class="comment">%</span>
-0026 <span class="comment">%     - false : no genes are annotated to the new reactions</span>
-0027 <span class="comment">%     - true : grRules are copied from the sourceModel and new genes are</span>
-0028 <span class="comment">%       added when required</span>
-0029 <span class="comment">%     - string or cell array : the grRules of the new reactions, as a string or a</span>
-0030 <span class="comment">%       cell array, and new genes are added when required</span>
-0031 <span class="comment">% rxnNote : cell or char</span>
-0032 <span class="comment">%     strings that explain why the reactions were copied, stored in rxnNotes of the new</span>
-0033 <span class="comment">%     reactions. A string applies the same note to every new reaction</span>
-0034 <span class="comment">%     (default &quot;Added via addRxnsGenesMets()&quot;).</span>
-0035 <span class="comment">% confidence : double</span>
-0036 <span class="comment">%     integer confidence score for all new reactions, following</span>
-0037 <span class="comment">%     doi:10.1038/nprot.2009.203 (default 0):</span>
-0038 <span class="comment">%</span>
-0039 <span class="comment">%     - 4 : biochemical data: direct evidence from enzyme assays</span>
-0040 <span class="comment">%     - 3 : genetic data: knockout/-in or overexpression analysis</span>
-0041 <span class="comment">%     - 2 : physiological data: indirect evidence, for example secretion products</span>
-0042 <span class="comment">%       or defined medium requirement; sequence data: genome annotation</span>
-0043 <span class="comment">%     - 1 : modelling data: required for a functional model, hypothetical</span>
-0044 <span class="comment">%       reaction</span>
-0045 <span class="comment">%     - 0 : no evidence</span>
-0046 <span class="comment">%</span>
-0047 <span class="comment">% Returns</span>
-0048 <span class="comment">% -------</span>
-0049 <span class="comment">% model : struct</span>
-0050 <span class="comment">%     an updated model structure.</span>
-0051 <span class="comment">%</span>
-0052 <span class="comment">% Examples</span>
-0053 <span class="comment">% --------</span>
-0054 <span class="comment">%     newModel = addRxnsGenesMets(model, sourceModel, rxns, addGene, ...</span>
-0055 <span class="comment">%                                 rxnNote, confidence);</span>
-0056 
-0057 p=parseRAVENargs(varargin, {<span class="string">'addGene'</span>,false; <span class="string">'rxnNote'</span>,[]; <span class="string">'confidence'</span>,0});
-0058 confidence=p.confidence;
-0059 rxns=convertCharArray(rxns);
-0060 <span class="keyword">if</span> isempty(p.rxnNote)
-0061     rxnNote={<span class="string">'Added via addRxnsGenesMets()'</span>};
-0062 <span class="keyword">else</span>
-0063     rxnNote=convertCharArray(p.rxnNote);
-0064 <span class="keyword">end</span>
-0065 <span class="keyword">if</span> numel(rxnNote)==1 &amp;&amp; numel(rxns)&gt;1
-0066     rxnNoteArray=cell(1,numel(rxns));
-0067     rxnNoteArray(:)=rxnNote;
-0068     rxnNote=rxnNoteArray;
+0005 <span class="comment">% metabolites and genes and the annotation of all of these (the fields that the</span>
+0006 <span class="comment">% source model has). Reactions that are already in the draft</span>
+0007 <span class="comment">% model are skipped.</span>
+0008 <span class="comment">%</span>
+0009 <span class="comment">% The draft model and the source model must follow the same metabolite and compartment</span>
+0010 <span class="comment">% naming convention, because metabolites are matched only by metaboliteName[compartment].</span>
+0011 <span class="comment">% The function can copy additional reactions from a source model to a draft model that</span>
+0012 <span class="comment">% getModelFromHomology created from the same models.</span>
+0013 <span class="comment">%</span>
+0014 <span class="comment">% Parameters</span>
+0015 <span class="comment">% ----------</span>
+0016 <span class="comment">% model : struct</span>
+0017 <span class="comment">%     the draft model that receives the reactions.</span>
+0018 <span class="comment">% sourceModel : struct</span>
+0019 <span class="comment">%     the model that the reactions and metabolites are copied from.</span>
+0020 <span class="comment">% rxns : cell or char</span>
+0021 <span class="comment">%     reaction ids from the source model. A string adds one reaction.</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Name-Value Arguments</span>
+0024 <span class="comment">% --------------------</span>
+0025 <span class="comment">% addGene : logical or char or cell</span>
+0026 <span class="comment">%     three options (default false):</span>
+0027 <span class="comment">%</span>
+0028 <span class="comment">%     - false : no genes are annotated to the new reactions</span>
+0029 <span class="comment">%     - true : grRules are copied from the sourceModel and new genes are</span>
+0030 <span class="comment">%       added when required</span>
+0031 <span class="comment">%     - string or cell array : the grRules of the new reactions, as one string for all</span>
+0032 <span class="comment">%       reactions or a cell array with one rule per reaction in rxns, and new genes are</span>
+0033 <span class="comment">%       added when required</span>
+0034 <span class="comment">% rxnNote : cell or char</span>
+0035 <span class="comment">%     strings that explain why the reactions were copied, stored in rxnNotes of the new</span>
+0036 <span class="comment">%     reactions. A string applies the same note to every new reaction</span>
+0037 <span class="comment">%     (default &quot;Added via addRxnsGenesMets()&quot;).</span>
+0038 <span class="comment">% confidence : double</span>
+0039 <span class="comment">%     integer confidence score for all new reactions, following</span>
+0040 <span class="comment">%     doi:10.1038/nprot.2009.203 (default 0):</span>
+0041 <span class="comment">%</span>
+0042 <span class="comment">%     - 4 : biochemical data: direct evidence from enzyme assays</span>
+0043 <span class="comment">%     - 3 : genetic data: knockout/-in or overexpression analysis</span>
+0044 <span class="comment">%     - 2 : physiological data: indirect evidence, for example secretion products</span>
+0045 <span class="comment">%       or defined medium requirement; sequence data: genome annotation</span>
+0046 <span class="comment">%     - 1 : modelling data: required for a functional model, hypothetical</span>
+0047 <span class="comment">%       reaction</span>
+0048 <span class="comment">%     - 0 : no evidence</span>
+0049 <span class="comment">%</span>
+0050 <span class="comment">% Returns</span>
+0051 <span class="comment">% -------</span>
+0052 <span class="comment">% model : struct</span>
+0053 <span class="comment">%     an updated model structure.</span>
+0054 <span class="comment">%</span>
+0055 <span class="comment">% Examples</span>
+0056 <span class="comment">% --------</span>
+0057 <span class="comment">%     newModel = addRxnsGenesMets(model, sourceModel, rxns, addGene, ...</span>
+0058 <span class="comment">%                                 rxnNote, confidence);</span>
+0059 
+0060 p=parseRAVENargs(varargin, {<span class="string">'addGene'</span>,false; <span class="string">'rxnNote'</span>,[]; <span class="string">'confidence'</span>,0});
+0061 <span class="keyword">if</span> ~isnumeric(p.confidence)
+0062     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'confidence score must be numeric'</span>);
+0063 <span class="keyword">end</span>
+0064 rxns=reshape(convertCharArray(rxns),[],1);
+0065 <span class="keyword">if</span> isempty(p.rxnNote)
+0066     rxnNote={<span class="string">'Added via addRxnsGenesMets()'</span>};
+0067 <span class="keyword">else</span>
+0068     rxnNote=convertCharArray(p.rxnNote);
 0069 <span class="keyword">end</span>
-0070 addGene=p.addGene;
-0071 
-0072 <span class="comment">% Obtain indexes of reactions in source model</span>
-0073 [notNewRxn,oldRxn]=ismember(rxns,model.rxns);
-0074 rxns=rxns(~notNewRxn);
-0075 <span class="keyword">if</span> isempty(rxns)
-0076     error(<span class="string">'All reactions are already in the model.'</span>);
-0077 <span class="keyword">elseif</span> ~isempty(notNewRxn)
-0078     fprintf(<span class="string">'The following reactions were already present in the model and will not be added:\n'</span>)
-0079     <span class="comment">%Reaction ids are arbitrary text and may contain &quot;%&quot;; print as</span>
-0080     <span class="comment">%literal data rather than as an fprintf format string.</span>
-0081     fprintf(<span class="string">'%s\n'</span>, strjoin(model.rxns(oldRxn(find(oldRxn))),newline))
-0082 <span class="keyword">end</span>
-0083 
-0084 [~, rxnIdx]=ismember(rxns,sourceModel.rxns); <span class="comment">% Get rxnIDs</span>
-0085 <span class="keyword">if</span> any(rxnIdx==0)
-0086     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, ravenList(<span class="string">'The following reaction IDs could not be found in the source model:'</span>, rxns(rxnIdx==0)));
-0087 <span class="keyword">end</span>
-0088 
-0089 <span class="comment">% Add new metabolites</span>
-0090 metIdx=find(any(sourceModel.S(:,rxnIdx),2)); <span class="comment">% Get metabolite IDs</span>
-0091 <span class="comment">% Many of the metabolites in are already in the draft model, so only add</span>
-0092 <span class="comment">% the new metabolites</span>
-0093 
-0094 <span class="comment">% Match by metNames[metComps]. First make these structures for each model.</span>
-0095 metCompsN =cellstr(num2str(model.metComps));
-0096 map=containers.Map(cellstr(num2str(transpose([1:length(model.comps)]))),model.comps);
-0097 metCompsN = map.values(metCompsN);
-0098 metCompsN = strcat(model.metNames,<span class="string">'['</span>,metCompsN,<span class="string">']'</span>);
-0099 
-0100 sourcemetCompsN=cellstr(num2str(sourceModel.metComps));
-0101 map=containers.Map(cellstr(num2str(transpose([1:length(sourceModel.comps)]))),sourceModel.comps);
-0102 sourcemetCompsN = map.values(sourcemetCompsN);
-0103 sourcemetCompsN=strcat(sourceModel.metNames,<span class="string">'['</span>,sourcemetCompsN,<span class="string">']'</span>);
-0104 
-0105 newMetCompsN=sourcemetCompsN(metIdx);
-0106 notNewMet=newMetCompsN(ismember(newMetCompsN,metCompsN));
-0107 
-0108 <span class="keyword">if</span> ~isempty(notNewMet)
-0109     fprintf(<span class="string">'\nThe following metabolites were already present in the model and will not be added:\n'</span>)
-0110     <span class="comment">%Metabolite names are arbitrary text and may contain &quot;%&quot;; print as</span>
-0111     <span class="comment">%literal data rather than as an fprintf format string.</span>
-0112     fprintf(<span class="string">'%s\n'</span>, strjoin(transpose(notNewMet),newline))
-0113 <span class="keyword">end</span>
-0114 
-0115 metIdx=metIdx(~ismember(sourcemetCompsN(metIdx),metCompsN));
-0116 
-0117 <span class="keyword">if</span> ~isempty(metIdx)
-0118     fprintf(<span class="string">'\nThe following metabolites will be added to the model:\n'</span>)
-0119     <span class="comment">%Metabolite names are arbitrary text and may contain &quot;%&quot;; print as</span>
-0120     <span class="comment">%literal data rather than as an fprintf format string.</span>
-0121     fprintf(<span class="string">'%s\n'</span>, strjoin(transpose(sourcemetCompsN(metIdx)),newline))
-0122     
-0123     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'mets'</span>)
-0124         metsToAdd.mets=sourceModel.mets(metIdx);
-0125     <span class="keyword">end</span>
-0126     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'metNames'</span>)
-0127         metsToAdd.metNames=sourceModel.metNames(metIdx);
-0128     <span class="keyword">end</span>
-0129     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'metFormulas'</span>)
-0130         metsToAdd.metFormulas=sourceModel.metFormulas(metIdx);
-0131     <span class="keyword">end</span>
-0132     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'metCharges'</span>)
-0133         metsToAdd.metCharges=sourceModel.metCharges(metIdx);
-0134     <span class="keyword">end</span>
-0135     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'metMiriams'</span>)
-0136         metsToAdd.metMiriams=sourceModel.metMiriams(metIdx);
-0137     <span class="keyword">end</span>
-0138     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'metNotes'</span>)
-0139         metsToAdd.metNotes=sourceModel.metNotes(metIdx);
-0140     <span class="keyword">end</span>
-0141     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'inchis'</span>)
-0142         metsToAdd.inchis=sourceModel.inchis(metIdx);
-0143     <span class="keyword">end</span>
-0144     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'metSmiles'</span>)
-0145         metsToAdd.metSmiles=sourceModel.metSmiles(metIdx);
-0146     <span class="keyword">end</span>
-0147     <span class="keyword">if</span> isfield(sourceModel,<span class="string">'metDeltaG'</span>)
-0148         metsToAdd.metDeltaG=sourceModel.metDeltaG(metIdx);
-0149     <span class="keyword">end</span>
-0150     
-0151     metsToAdd.compartments=strtrim(cellstr(num2str(sourceModel.metComps(metIdx)))); <span class="comment">% Convert from compartment string to compartment number</span>
-0152     [~,idx]=ismember(metsToAdd.compartments,strsplit(num2str(1:length(sourceModel.comps)))); <span class="comment">% Match compartment number to compartment abbreviation</span>
-0153     metsToAdd.compartments=sourceModel.comps(idx); <span class="comment">% Fill in compartment abbreviations</span>
-0154     
-0155     model=<a href="addMets.html" class="code" title="function newModel=addMets(model,metsToAdd,varargin)">addMets</a>(model,metsToAdd);
-0156 <span class="keyword">end</span>
-0157 fprintf(<span class="string">'\nNumber of metabolites added to the model:\n'</span>)
-0158 fprintf([num2str(numel(metIdx)),<span class="string">'\n'</span>])
-0159 
-0160 <span class="comment">% Add new genes</span>
-0161 <span class="keyword">if</span> ~islogical(addGene) | addGene ~= false
-0162     <span class="keyword">if</span> ischar(addGene)
-0163         rxnToAdd.grRules={addGene};
-0164     <span class="keyword">elseif</span> iscell(addGene)
-0165         rxnToAdd.grRules=addGene(~notNewRxn); 
-0166     <span class="keyword">else</span>
-0167         rxnToAdd.grRules=sourceModel.grRules(rxnIdx); <span class="comment">% Get the relevant grRules</span>
-0168     <span class="keyword">end</span>
-0169 <span class="keyword">end</span>
-0170 <span class="comment">% Add new reactions</span>
-0171 rxnToAdd.equations=constructEquations(sourceModel,rxnIdx);
-0172 rxnToAdd.rxnNames=sourceModel.rxnNames(rxnIdx);
-0173 rxnToAdd.rxns=sourceModel.rxns(rxnIdx);
-0174 rxnToAdd.lb=sourceModel.lb(rxnIdx);
-0175 rxnToAdd.ub=sourceModel.ub(rxnIdx);
-0176 rxnToAdd.rxnNotes(:)=rxnNote(~notNewRxn);
-0177 rxnToAdd.rxnConfidenceScores=NaN(1,numel(rxnToAdd.rxns));
-0178 <span class="keyword">if</span> ~isnumeric(confidence)
-0179     EM=<span class="string">'confidence score must be numeric'</span>;
-0180     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0181 <span class="keyword">end</span>
-0182 rxnToAdd.rxnConfidenceScores(:)=confidence;
-0183 <span class="keyword">if</span> isfield(sourceModel,<span class="string">'rxnDeltaG'</span>)
-0184     rxnToAdd.rxnDeltaG=sourceModel.rxnDeltaG(rxnIdx);
-0185 <span class="keyword">end</span>
-0186 <span class="keyword">if</span> isfield(sourceModel,<span class="string">'subSystems'</span>)
-0187     rxnToAdd.subSystems=sourceModel.subSystems(rxnIdx);
-0188 <span class="keyword">end</span>
-0189 <span class="keyword">if</span> isfield(sourceModel,<span class="string">'eccodes'</span>)
-0190     rxnToAdd.eccodes=sourceModel.eccodes(rxnIdx);
-0191 <span class="keyword">end</span>
-0192 model=<a href="addRxns.html" class="code" title="function newModel=addRxns(model,rxnsToAdd,varargin)">addRxns</a>(model,rxnToAdd,3,<span class="string">''</span>,false,true);
-0193 
-0194 fprintf(<span class="string">'\nNumber of reactions added to the model:\n'</span>)
-0195 fprintf([num2str(numel(rxnIdx)),<span class="string">'\n'</span>])
-0196 <span class="keyword">end</span></pre></div>
+0070 <span class="keyword">if</span> isscalar(rxnNote)
+0071     rxnNote=repmat(rxnNote,numel(rxns),1);
+0072 <span class="keyword">end</span>
+0073 addGene=p.addGene;
+0074 hasRules=~islogical(addGene) &amp;&amp; ~isnumeric(addGene);
+0075 <span class="keyword">if</span> hasRules
+0076     addGene=convertCharArray(addGene);
+0077     <span class="keyword">if</span> isscalar(addGene)
+0078         addGene=repmat(addGene,numel(rxns),1);
+0079     <span class="keyword">end</span>
+0080     <span class="keyword">if</span> numel(addGene)~=numel(rxns)
+0081         error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'addGene must be true, false, one grRule or one grRule per reaction'</span>);
+0082     <span class="keyword">end</span>
+0083 <span class="keyword">end</span>
+0084 
+0085 <span class="comment">% Obtain indexes of reactions in source model</span>
+0086 [isPresent,oldRxn]=ismember(rxns,model.rxns);
+0087 isNew=~isPresent;
+0088 rxns=rxns(isNew);
+0089 <span class="keyword">if</span> isempty(rxns)
+0090     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'All reactions are already in the model.'</span>);
+0091 <span class="keyword">elseif</span> any(isPresent)
+0092     fprintf(<span class="string">'The following reactions were already present in the model and will not be added:\n'</span>)
+0093     <span class="comment">%Reaction ids are arbitrary text and may contain &quot;%&quot;; print as</span>
+0094     <span class="comment">%literal data rather than as an fprintf format string.</span>
+0095     fprintf(<span class="string">'%s\n'</span>, strjoin(model.rxns(oldRxn(isPresent)),newline))
+0096 <span class="keyword">end</span>
+0097 
+0098 [~, rxnIdx]=ismember(rxns,sourceModel.rxns); <span class="comment">% Get rxnIDs</span>
+0099 <span class="keyword">if</span> any(rxnIdx==0)
+0100     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, ravenList(<span class="string">'The following reaction IDs could not be found in the source model:'</span>, rxns(rxnIdx==0)));
+0101 <span class="keyword">end</span>
+0102 
+0103 <span class="comment">% Match the metabolites by metNames[comps], and add the ones that are missing</span>
+0104 metIdx=find(any(sourceModel.S(:,rxnIdx),2));
+0105 sourceNames=<a href="#_sub1" class="code" title="subfunction names=nameAndComp(model)">nameAndComp</a>(sourceModel);
+0106 isPresent=ismember(sourceNames(metIdx),<a href="#_sub1" class="code" title="subfunction names=nameAndComp(model)">nameAndComp</a>(model));
+0107 <span class="keyword">if</span> any(isPresent)
+0108     fprintf(<span class="string">'\nThe following metabolites were already present in the model and will not be added:\n'</span>)
+0109     fprintf(<span class="string">'%s\n'</span>, strjoin(sourceNames(metIdx(isPresent)),newline))
+0110 <span class="keyword">end</span>
+0111 newIdx=metIdx(~isPresent);
+0112 [~,first]=unique(sourceNames(newIdx),<span class="string">'stable'</span>);
+0113 newIdx=newIdx(first);
+0114 <span class="keyword">if</span> ~isempty(newIdx)
+0115     fprintf(<span class="string">'\nThe following metabolites will be added to the model:\n'</span>)
+0116     fprintf(<span class="string">'%s\n'</span>, strjoin(sourceNames(newIdx),newline))
+0117     <span class="keyword">for</span> f={<span class="string">'mets'</span>,<span class="string">'metNames'</span>,<span class="string">'metFormulas'</span>,<span class="string">'metCharges'</span>,<span class="string">'metMiriams'</span>,<span class="string">'metNotes'</span>,<span class="string">'inchis'</span>,<span class="string">'metSmiles'</span>,<span class="string">'metDeltaG'</span>}
+0118         <span class="keyword">if</span> isfield(sourceModel,f{1})
+0119             metsToAdd.(f{1})=sourceModel.(f{1})(newIdx);
+0120         <span class="keyword">end</span>
+0121     <span class="keyword">end</span>
+0122     metsToAdd.compartments=sourceModel.comps(sourceModel.metComps(newIdx));
+0123     model=<a href="addMets.html" class="code" title="function newModel=addMets(model,metsToAdd,varargin)">addMets</a>(model,metsToAdd);
+0124 <span class="keyword">end</span>
+0125 fprintf(<span class="string">'\nNumber of metabolites added to the model:\n%d\n'</span>,numel(newIdx))
+0126 
+0127 <span class="comment">% Add new genes, with the annotation of the source model</span>
+0128 rxnToAdd=struct();
+0129 <span class="keyword">if</span> hasRules
+0130     rxnToAdd.grRules=addGene(isNew);
+0131 <span class="keyword">elseif</span> addGene &amp;&amp; isfield(sourceModel,<span class="string">'grRules'</span>)
+0132     rxnToAdd.grRules=sourceModel.grRules(rxnIdx);
+0133 <span class="keyword">end</span>
+0134 <span class="keyword">if</span> isfield(rxnToAdd,<span class="string">'grRules'</span>) &amp;&amp; isfield(sourceModel,<span class="string">'genes'</span>)
+0135     ruleGenes=getGenesFromGrRules(rxnToAdd.grRules);
+0136     <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
+0137         ruleGenes=setdiff(ruleGenes,model.genes);
+0138     <span class="keyword">end</span>
+0139     [inSource,geneIdx]=ismember(ruleGenes,sourceModel.genes);
+0140     <span class="keyword">if</span> any(inSource)
+0141         <span class="keyword">for</span> f={<span class="string">'genes'</span>,<span class="string">'geneShortNames'</span>,<span class="string">'proteins'</span>,<span class="string">'geneMiriams'</span>}
+0142             <span class="keyword">if</span> isfield(sourceModel,f{1})
+0143                 genesToAdd.(f{1})=sourceModel.(f{1})(geneIdx(inSource));
+0144             <span class="keyword">end</span>
+0145         <span class="keyword">end</span>
+0146         model=<a href="addGenesRaven.html" class="code" title="function newModel=addGenesRaven(model,genesToAdd)">addGenesRaven</a>(model,genesToAdd);
+0147     <span class="keyword">end</span>
+0148 <span class="keyword">end</span>
+0149 
+0150 <span class="comment">% Add new reactions, with the coefficients of the source model</span>
+0151 [~,metMap]=ismember(sourceNames(metIdx),<a href="#_sub1" class="code" title="subfunction names=nameAndComp(model)">nameAndComp</a>(model));
+0152 rxnToAdd.mets=cell(numel(rxnIdx),1);
+0153 rxnToAdd.stoichCoeffs=cell(numel(rxnIdx),1);
+0154 <span class="keyword">for</span> i=1:numel(rxnIdx)
+0155     coefficients=sourceModel.S(metIdx,rxnIdx(i));
+0156     used=find(coefficients);
+0157     rxnToAdd.mets{i}=model.mets(metMap(used));
+0158     rxnToAdd.stoichCoeffs{i}=full(coefficients(used));
+0159 <span class="keyword">end</span>
+0160 <span class="keyword">for</span> f={<span class="string">'rxns'</span>,<span class="string">'rxnNames'</span>,<span class="string">'lb'</span>,<span class="string">'ub'</span>,<span class="string">'rxnDeltaG'</span>,<span class="string">'subSystems'</span>,<span class="string">'eccodes'</span>,<span class="string">'rxnMiriams'</span>,<span class="string">'rxnReferences'</span>,<span class="string">'pwys'</span>,<span class="string">'spontaneous'</span>}
+0161     <span class="keyword">if</span> isfield(sourceModel,f{1})
+0162         rxnToAdd.(f{1})=sourceModel.(f{1})(rxnIdx);
+0163     <span class="keyword">end</span>
+0164 <span class="keyword">end</span>
+0165 rxnToAdd.rxnNotes=rxnNote(isNew);
+0166 rxnToAdd.rxnConfidenceScores=zeros(numel(rxnIdx),1);
+0167 rxnToAdd.rxnConfidenceScores(:)=p.confidence;
+0168 model=<a href="addRxns.html" class="code" title="function newModel=addRxns(model,rxnsToAdd,varargin)">addRxns</a>(model,rxnToAdd,1,<span class="string">''</span>,false,true);
+0169 model.rev(end-numel(rxnIdx)+1:end)=sourceModel.rev(rxnIdx);
+0170 
+0171 fprintf(<span class="string">'\nNumber of reactions added to the model:\n%d\n'</span>,numel(rxnIdx))
+0172 <span class="keyword">end</span>
+0173 
+0174 <a name="_sub1" href="#_subfunctions" class="code">function names=nameAndComp(model)</a>
+0175 names=strcat(model.metNames,<span class="string">'['</span>,model.comps(model.metComps),<span class="string">']'</span>);
+0176 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

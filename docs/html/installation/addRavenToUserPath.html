@@ -37,9 +37,10 @@
 
  Name-Value Arguments
  --------------------
-   overwrite       logical, true if startup.m in the userpath is
-                   overwritten and false if the RAVEN paths are appended
-                   (default true)</pre></div>
+   overwrite       logical, true to replace the whole startup.m in the
+                   userpath. With false, the other lines of an existing
+                   startup.m are kept, and only the RAVEN paths of an
+                   earlier call are replaced (default false)</pre></div>
 
 <!-- crossreference -->
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
@@ -65,39 +66,41 @@ This function is called by:
 0009 <span class="comment">%</span>
 0010 <span class="comment">% Name-Value Arguments</span>
 0011 <span class="comment">% --------------------</span>
-0012 <span class="comment">%   overwrite       logical, true if startup.m in the userpath is</span>
-0013 <span class="comment">%                   overwritten and false if the RAVEN paths are appended</span>
-0014 <span class="comment">%                   (default true)</span>
-0015 
-0016 p=parseRAVENargs(varargin, {<span class="string">'overwrite'</span>,true});
-0017 overwrite=p.overwrite;
-0018 
-0019 <span class="comment">% Get current RAVEN directory</span>
-0020 ravenDir=<a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>();
-0021 
-0022 <span class="comment">% Lists all subdirectories</span>
-0023 subpath=regexp(genpath(ravenDir),pathsep,<span class="string">'split'</span>);
-0024 <span class="comment">% Remove .git and doc folders</span>
-0025 pathsToKeep=cellfun(@(x) isempty(strfind(x,<span class="string">'.git'</span>)),subpath) &amp; cellfun(@(x) isempty(strfind(x,<span class="string">'doc'</span>)),subpath);
-0026 <span class="comment">% Only keep useful paths</span>
-0027 subpath = subpath(pathsToKeep);
-0028 subpath = subpath(1:end-1); <span class="comment">% Remove last entry, is empty field</span>
-0029 
-0030 <span class="comment">% Write startup.m file</span>
-0031 <span class="keyword">if</span> overwrite
-0032     fid=fopen(fullfile(userpath,<span class="string">'startup.m'</span>),<span class="string">'w'</span>);
-0033     fprintf(fid,<span class="string">'%sn'</span>,<span class="string">'%%% RAVEN path'</span>);
-0034 <span class="keyword">else</span>
-0035     fid=fopen(fullfile(userpath,<span class="string">'startup.m'</span>),<span class="string">'a'</span>);
-0036     fprintf(fid,<span class="string">'n%sn'</span>,<span class="string">'%%% RAVEN path'</span>);
+0012 <span class="comment">%   overwrite       logical, true to replace the whole startup.m in the</span>
+0013 <span class="comment">%                   userpath. With false, the other lines of an existing</span>
+0014 <span class="comment">%                   startup.m are kept, and only the RAVEN paths of an</span>
+0015 <span class="comment">%                   earlier call are replaced (default false)</span>
+0016 
+0017 p=parseRAVENargs(varargin, {<span class="string">'overwrite'</span>,false});
+0018 overwrite=p.overwrite;
+0019 
+0020 <span class="comment">% Get current RAVEN directory</span>
+0021 ravenDir=<a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>();
+0022 
+0023 <span class="comment">% All subdirectories, except .git and doc folders inside the RAVEN folder</span>
+0024 subpath=strsplit(genpath(ravenDir),pathsep);
+0025 subpath=subpath(~cellfun(@isempty,subpath));
+0026 relativePath=cellfun(@(x) x(numel(ravenDir)+1:end),subpath,<span class="string">'UniformOutput'</span>,false);
+0027 subpath=subpath(~contains(relativePath,{<span class="string">'.git'</span>,<span class="string">'doc'</span>}));
+0028 
+0029 <span class="comment">% Write startup.m file</span>
+0030 <span class="keyword">if</span> isempty(userpath)
+0031     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'MATLAB has no userpath folder. Set one with userpath(folder).'</span>);
+0032 <span class="keyword">end</span>
+0033 startupFile=fullfile(userpath,<span class="string">'startup.m'</span>);
+0034 otherLines=<span class="string">''</span>;
+0035 <span class="keyword">if</span> ~overwrite &amp;&amp; isfile(startupFile)
+0036     otherLines=regexprep(fileread(startupFile),<span class="string">'\r?\n% RAVEN path\r?\naddpath\(.*?\);\r?\n'</span>,<span class="string">''</span>);
 0037 <span class="keyword">end</span>
-0038 fprintf(fid,<span class="string">'%sn'</span>,strcat(<span class="string">'addpath('''</span>,subpath{1},<span class="string">''',...'</span>));
-0039 <span class="keyword">for</span> i=2(length(subpath)-1)
-0040     fprintf(fid,<span class="string">'t%sn'</span>,strcat(<span class="string">''''</span>,subpath{i},<span class="string">''',...'</span>));
+0038 fid=fopen(startupFile,<span class="string">'w'</span>);
+0039 <span class="keyword">if</span> fid==-1
+0040     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'Cannot write to %s.'</span>,startupFile);
 0041 <span class="keyword">end</span>
-0042 fprintf(fid,<span class="string">'t%s'</span>,strcat(<span class="string">''''</span>,subpath{length(subpath)},<span class="string">''');'</span>));
-0043 fclose(fid);
-0044 <span class="keyword">end</span></pre></div>
+0042 <span class="comment">%One folder per line, with any quote in a folder name doubled</span>
+0043 folders=strcat({<span class="string">''''</span>},strrep(subpath,<span class="string">''''</span>,<span class="string">''''''</span>),{<span class="string">''''</span>});
+0044 fprintf(fid,<span class="string">'%s\n%% RAVEN path\naddpath(%s);\n'</span>,otherLines,strjoin(folders,[<span class="string">', ...'</span> newline]));
+0045 fclose(fid);
+0046 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

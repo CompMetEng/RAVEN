@@ -1,0 +1,147 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of findOtherRaven</title>
+  <meta name="keywords" content="findOtherRaven">
+  <meta name="description" content="findOtherRaven  Find other RAVEN installations on the MATLAB path.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">installation</a> &gt; findOtherRaven.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for installation&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>findOtherRaven
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>findOtherRaven  Find other RAVEN installations on the MATLAB path.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function others = findOtherRaven(ravenDir) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> findOtherRaven  Find other RAVEN installations on the MATLAB path.
+
+ A folder on the path belongs to another installation when it, or a folder
+ above it, is the root of RAVEN 2 (it holds installation/checkInstallation.m)
+ or of RAVEN 3 (it holds checkRaven.m or checkInstallation.m), and is not
+ ravenDir. A checkInstallation.m that does not mention RAVEN is ignored. An
+ installation is also found when only some of its folders are on the path.
+
+ Parameters
+ ----------
+ ravenDir : char
+     root of the RAVEN installation that is not reported (default the one
+     that this function belongs to).
+
+ Returns
+ -------
+ others : struct
+     one element per installation, with the fields folder (its root) and
+     version (the content of version.txt, or 'development version' without
+     that file). Empty when there is no other installation.
+
+ Examples
+ --------
+     others = findOtherRaven();
+
+ See also
+ --------
+ <a href="removeRavenFromPath.html" class="code" title="function removeRavenFromPath(folder)">removeRavenFromPath</a>, <a href="checkFunctionUniqueness.html" class="code" title="function status = checkFunctionUniqueness(varargin)">checkFunctionUniqueness</a>, checkRaven</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="checkFunctionUniqueness.html" class="code" title="function status = checkFunctionUniqueness(varargin)">checkFunctionUniqueness</a>	checkFunctionUniqueness</li><li><a href="removeRavenFromPath.html" class="code" title="function removeRavenFromPath(folder)">removeRavenFromPath</a>	removeRavenFromPath</li></ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function yes = isRavenCheck(file)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function others = findOtherRaven(ravenDir)</a>
+0002 <span class="comment">% findOtherRaven  Find other RAVEN installations on the MATLAB path.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% A folder on the path belongs to another installation when it, or a folder</span>
+0005 <span class="comment">% above it, is the root of RAVEN 2 (it holds installation/checkInstallation.m)</span>
+0006 <span class="comment">% or of RAVEN 3 (it holds checkRaven.m or checkInstallation.m), and is not</span>
+0007 <span class="comment">% ravenDir. A checkInstallation.m that does not mention RAVEN is ignored. An</span>
+0008 <span class="comment">% installation is also found when only some of its folders are on the path.</span>
+0009 <span class="comment">%</span>
+0010 <span class="comment">% Parameters</span>
+0011 <span class="comment">% ----------</span>
+0012 <span class="comment">% ravenDir : char</span>
+0013 <span class="comment">%     root of the RAVEN installation that is not reported (default the one</span>
+0014 <span class="comment">%     that this function belongs to).</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">% Returns</span>
+0017 <span class="comment">% -------</span>
+0018 <span class="comment">% others : struct</span>
+0019 <span class="comment">%     one element per installation, with the fields folder (its root) and</span>
+0020 <span class="comment">%     version (the content of version.txt, or 'development version' without</span>
+0021 <span class="comment">%     that file). Empty when there is no other installation.</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Examples</span>
+0024 <span class="comment">% --------</span>
+0025 <span class="comment">%     others = findOtherRaven();</span>
+0026 <span class="comment">%</span>
+0027 <span class="comment">% See also</span>
+0028 <span class="comment">% --------</span>
+0029 <span class="comment">% removeRavenFromPath, checkFunctionUniqueness, checkRaven</span>
+0030 
+0031 <span class="keyword">if</span> nargin &lt; 1 || isempty(ravenDir)
+0032     <span class="comment">%This file is in src/installation. findRAVENroot is not used, because it can</span>
+0033     <span class="comment">%be the one of another RAVEN version on the path.</span>
+0034     ravenDir = fileparts(fileparts(fileparts(mfilename(<span class="string">'fullpath'</span>))));
+0035 <span class="keyword">end</span>
+0036 
+0037 <span class="comment">%The folders on the path outside ravenDir and the folders above them, each one once</span>
+0038 level = unique(strsplit(path(),pathsep));
+0039 level = level(~strcmp(level,ravenDir) &amp; ~startsWith(level,[ravenDir filesep]));
+0040 folders = {};
+0041 <span class="keyword">while</span> ~isempty(level)
+0042     level = setdiff(level,[folders,{<span class="string">''</span>}]);
+0043     folders = [folders,level]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0044     level = unique(cellfun(@fileparts,level,<span class="string">'UniformOutput'</span>,false));
+0045 <span class="keyword">end</span>
+0046 
+0047 others = struct(<span class="string">'folder'</span>,{},<span class="string">'version'</span>,{});
+0048 <span class="keyword">for</span> i = 1:numel(folders)
+0049     folder = folders{i};
+0050     isRoot = isfile(fullfile(folder,<span class="string">'checkRaven.m'</span>)) || <span class="keyword">...</span>
+0051         <a href="#_sub1" class="code" title="subfunction yes = isRavenCheck(file)">isRavenCheck</a>(fullfile(folder,<span class="string">'installation'</span>,<span class="string">'checkInstallation.m'</span>)) || <span class="keyword">...</span>
+0052         <a href="#_sub1" class="code" title="subfunction yes = isRavenCheck(file)">isRavenCheck</a>(fullfile(folder,<span class="string">'checkInstallation.m'</span>));
+0053     <span class="comment">%The installation folder of RAVEN 2 holds checkInstallation.m too</span>
+0054     [parent,name] = fileparts(folder);
+0055     isSubfolder = strcmp(name,<span class="string">'installation'</span>) &amp;&amp; isfile(fullfile(parent,<span class="string">'installation'</span>,<span class="string">'checkInstallation.m'</span>));
+0056     <span class="keyword">if</span> ~isRoot || isSubfolder
+0057         <span class="keyword">continue</span>
+0058     <span class="keyword">end</span>
+0059     currVer = <span class="string">'development version'</span>;
+0060     versionFile = fullfile(folder,<span class="string">'version.txt'</span>);
+0061     <span class="keyword">if</span> isfile(versionFile)
+0062         currVer = strtrim(fileread(versionFile));
+0063     <span class="keyword">end</span>
+0064     others(end+1) = struct(<span class="string">'folder'</span>,folder,<span class="string">'version'</span>,currVer); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0065 <span class="keyword">end</span>
+0066 <span class="keyword">end</span>
+0067 
+0068 <a name="_sub1" href="#_subfunctions" class="code">function yes = isRavenCheck(file)</a>
+0069 <span class="comment">% True for a checkInstallation.m of RAVEN; other toolboxes can use the same name</span>
+0070 yes = isfile(file) &amp;&amp; contains(fileread(file),<span class="string">'RAVEN'</span>);
+0071 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

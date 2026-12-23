@@ -1,0 +1,227 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of bidirectionalSearch</title>
+  <meta name="keywords" content="bidirectionalSearch">
+  <meta name="description" content="bidirectionalSearch  Protein search between an organism and template organisms.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../../../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../../../index.html">Home</a> &gt;  <a href="../../index.html">reconstruction</a> &gt; <a href="../index.html">homology</a> &gt; <a href="index.html">private</a> &gt; bidirectionalSearch.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../../../index.html"><img alt="<" border="0" src="../../../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for reconstruction/homology/private&nbsp;<img alt=">" border="0" src="../../../right.png"></a></td></tr></table>-->
+
+<h1>bidirectionalSearch
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../../../up.png"></a></h2>
+<div class="box"><strong>bidirectionalSearch  Protein search between an organism and template organisms.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../../../up.png"></a></h2>
+<div class="box"><strong>function [blastStructure,dbHashes,txtOutput]=bidirectionalSearch(organismID,fastaFile,modelIDs,refFastaFiles,tool,developMode,hideVerbose) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../../../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> bidirectionalSearch  Protein search between an organism and template organisms.
+
+ The files, the parsing and the cleanup that getBlast and getDiamond share.
+ All temporary files are in one folder, which is deleted when the function
+ ends, also after an error.
+
+ Parameters
+ ----------
+ organismID, fastaFile, modelIDs, refFastaFiles : char or cell
+     as in getBlast.
+ tool : struct
+     the search program, with the fields:
+
+     - name : char, name used in error messages.
+     - message : char, format of the progress message for a query and a
+       database id.
+     - delimiter : char, column delimiter of the output.
+     - makeDb : function handle, command that builds the database db from
+       a FASTA file, as makeDb(fasta, db).
+     - search : function handle, command that searches a query FASTA file
+       in a database, as search(query, db, out, cores).
+     - hash : function handle, hash of a database, as hash(db, message)
+       with the console output of makeDb.
+ developMode : logical
+     true to fill dbHashes and txtOutput.
+ hideVerbose : logical
+     true to print no status messages.
+
+ Returns
+ -------
+ blastStructure : struct
+     as from getBlast.
+ dbHashes : cell
+     the hash of each database: the organism, then each template.
+ txtOutput : cell
+     the unparsed output of each search, in the order of blastStructure.</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../../../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../../../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../../../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../../../up.png"></a></h2>
+<ul style="list-style-image:url(../../../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function message=runCommand(command,name)</a></li><li><a href="#_sub2" class="code">function [hits,txt]=readHits(file,delimiter,keepText)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../../../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [blastStructure,dbHashes,txtOutput]=bidirectionalSearch(organismID,</a><span class="keyword">...</span>
+0002     fastaFile,modelIDs,refFastaFiles,tool,developMode,hideVerbose)
+0003 <span class="comment">% bidirectionalSearch  Protein search between an organism and template organisms.</span>
+0004 <span class="comment">%</span>
+0005 <span class="comment">% The files, the parsing and the cleanup that getBlast and getDiamond share.</span>
+0006 <span class="comment">% All temporary files are in one folder, which is deleted when the function</span>
+0007 <span class="comment">% ends, also after an error.</span>
+0008 <span class="comment">%</span>
+0009 <span class="comment">% Parameters</span>
+0010 <span class="comment">% ----------</span>
+0011 <span class="comment">% organismID, fastaFile, modelIDs, refFastaFiles : char or cell</span>
+0012 <span class="comment">%     as in getBlast.</span>
+0013 <span class="comment">% tool : struct</span>
+0014 <span class="comment">%     the search program, with the fields:</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">%     - name : char, name used in error messages.</span>
+0017 <span class="comment">%     - message : char, format of the progress message for a query and a</span>
+0018 <span class="comment">%       database id.</span>
+0019 <span class="comment">%     - delimiter : char, column delimiter of the output.</span>
+0020 <span class="comment">%     - makeDb : function handle, command that builds the database db from</span>
+0021 <span class="comment">%       a FASTA file, as makeDb(fasta, db).</span>
+0022 <span class="comment">%     - search : function handle, command that searches a query FASTA file</span>
+0023 <span class="comment">%       in a database, as search(query, db, out, cores).</span>
+0024 <span class="comment">%     - hash : function handle, hash of a database, as hash(db, message)</span>
+0025 <span class="comment">%       with the console output of makeDb.</span>
+0026 <span class="comment">% developMode : logical</span>
+0027 <span class="comment">%     true to fill dbHashes and txtOutput.</span>
+0028 <span class="comment">% hideVerbose : logical</span>
+0029 <span class="comment">%     true to print no status messages.</span>
+0030 <span class="comment">%</span>
+0031 <span class="comment">% Returns</span>
+0032 <span class="comment">% -------</span>
+0033 <span class="comment">% blastStructure : struct</span>
+0034 <span class="comment">%     as from getBlast.</span>
+0035 <span class="comment">% dbHashes : cell</span>
+0036 <span class="comment">%     the hash of each database: the organism, then each template.</span>
+0037 <span class="comment">% txtOutput : cell</span>
+0038 <span class="comment">%     the unparsed output of each search, in the order of blastStructure.</span>
+0039 
+0040 organismID=char(organismID);
+0041 modelIDs=cellstr(modelIDs);
+0042 refFastaFiles=cellstr(refFastaFiles);
+0043 nRef=numel(refFastaFiles);
+0044 <span class="keyword">if</span> numel(modelIDs)~=nRef
+0045     error(<span class="string">'RAVEN:badInput'</span>,<span class="string">'modelIDs and refFastaFiles must have the same number of elements.'</span>);
+0046 <span class="keyword">end</span>
+0047 
+0048 workDir=tempname;
+0049 <span class="keyword">if</span> ispc &amp;&amp; contains(workDir,<span class="string">' '</span>)
+0050     warning([<span class="string">'MATLAB assigned ''%s'' as temporary file path, but it '</span><span class="keyword">...</span>
+0051              <span class="string">'contains a space character, which is not compatible with '</span><span class="keyword">...</span>
+0052              <span class="string">'BLAST. A temporary folder in ''C:\\tempRAVEN\\'' is used '</span><span class="keyword">...</span>
+0053              <span class="string">'instead.'</span>],workDir)
+0054     workDir=tempname(<span class="string">'C:\tempRAVEN'</span>);
+0055 <span class="keyword">end</span>
+0056 
+0057 <span class="comment">%A file without a full path is in the current folder</span>
+0058 sources=checkFileExistence([cellstr(fastaFile);refFastaFiles(:)],1);
+0059 mkdir(workDir);
+0060 cleanup=onCleanup(@() rmdir(workDir,<span class="string">'s'</span>));
+0061 files=cell(nRef+1,1);
+0062 <span class="keyword">for</span> i=1:nRef+1
+0063     files{i}=fullfile(workDir,sprintf(<span class="string">'proteins_%d.fa'</span>,i));
+0064     copyfile(sources{i},files{i});
+0065 <span class="keyword">end</span>
+0066 
+0067 <span class="comment">%Use all logical cores assigned to MATLAB</span>
+0068 cores=evalc(<span class="string">'feature(''numcores'')'</span>);
+0069 cores=regexp(cores,<span class="string">'MATLAB was assigned: (\d+)'</span>,<span class="string">'tokens'</span>,<span class="string">'once'</span>);
+0070 cores=cores{1};
+0071 
+0072 dbHashes={};
+0073 txtOutput=cell(1,2*nRef);
+0074 hits=cell(1,2*nRef);
+0075 ids=[{organismID};modelIDs(:)];
+0076 <span class="keyword">for</span> d=1:nRef+1
+0077     dbDir=fullfile(workDir,sprintf(<span class="string">'db_%d'</span>,d));
+0078     mkdir(dbDir);
+0079     db=fullfile(dbDir,<span class="string">'proteins'</span>);
+0080     message=<a href="#_sub1" class="code" title="subfunction message=runCommand(command,name)">runCommand</a>(tool.makeDb(files{d},db),[tool.name <span class="string">' (building the database)'</span>]);
+0081     <span class="keyword">if</span> developMode
+0082         dbHashes{end+1}=tool.hash(db,message); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0083     <span class="keyword">end</span>
+0084     <span class="comment">%Every template is searched in the organism, and the organism in every template</span>
+0085     <span class="keyword">if</span> d==1
+0086         queries=2:nRef+1;
+0087     <span class="keyword">else</span>
+0088         queries=1;
+0089     <span class="keyword">end</span>
+0090     <span class="keyword">for</span> q=queries
+0091         k=q-1;
+0092         <span class="keyword">if</span> d&gt;1
+0093             k=nRef+d-1;
+0094         <span class="keyword">end</span>
+0095         <span class="keyword">if</span> ~hideVerbose
+0096             fprintf(tool.message,ids{q},ids{d});
+0097         <span class="keyword">end</span>
+0098         out=fullfile(workDir,sprintf(<span class="string">'hits_%d.txt'</span>,k));
+0099         <a href="#_sub1" class="code" title="subfunction message=runCommand(command,name)">runCommand</a>(tool.search(files{q},db,out,cores),tool.name);
+0100         [hits{k},txtOutput{k}]=<a href="#_sub2" class="code" title="subfunction [hits,txt]=readHits(file,delimiter,keepText)">readHits</a>(out,tool.delimiter,developMode);
+0101         hits{k}.fromId=ids{q};
+0102         hits{k}.toId=ids{d};
+0103     <span class="keyword">end</span>
+0104     rmdir(dbDir,<span class="string">'s'</span>);
+0105 <span class="keyword">end</span>
+0106 
+0107 fields={<span class="string">'fromId'</span>,<span class="string">'toId'</span>,<span class="string">'fromGenes'</span>,<span class="string">'toGenes'</span>,<span class="string">'evalue'</span>,<span class="string">'identity'</span>,<span class="string">'aligLen'</span>,<span class="string">'bitscore'</span>,<span class="string">'ppos'</span>};
+0108 blastStructure=orderfields([hits{:}],fields);
+0109 <span class="keyword">if</span> ~developMode
+0110     txtOutput={};
+0111 <span class="keyword">end</span>
+0112 <span class="keyword">end</span>
+0113 
+0114 <a name="_sub1" href="#_subfunctions" class="code">function message=runCommand(command,name)</a>
+0115 [status,message]=system(command);
+0116 <span class="keyword">if</span> status~=0
+0117     error(<span class="string">'%s did not run successfully, error:\n%s'</span>,name,strip(message))
+0118 <span class="keyword">end</span>
+0119 <span class="keyword">end</span>
+0120 
+0121 <a name="_sub2" href="#_subfunctions" class="code">function [hits,txt]=readHits(file,delimiter,keepText)</a>
+0122 <span class="comment">%A search without hits writes an empty file, which readtable cannot read</span>
+0123 info=dir(file);
+0124 txt=<span class="string">''</span>;
+0125 <span class="keyword">if</span> info.bytes==0
+0126     genes=cell(0,2);
+0127     values=zeros(0,5);
+0128 <span class="keyword">else</span>
+0129     A=readtable(file,<span class="string">'Delimiter'</span>,delimiter,<span class="string">'Format'</span>,<span class="string">'%s%s%f%f%f%f%f'</span>,<span class="string">'ReadVariableNames'</span>,false);
+0130     genes=A{:,1:2};
+0131     values=A{:,3:7};
+0132     <span class="keyword">if</span> keepText
+0133         txt=importdata(file);
+0134     <span class="keyword">end</span>
+0135 <span class="keyword">end</span>
+0136 hits.fromGenes=genes(:,1);
+0137 hits.toGenes=genes(:,2);
+0138 hits.evalue=values(:,1);
+0139 hits.identity=values(:,2);
+0140 hits.aligLen=values(:,3);
+0141 hits.bitscore=values(:,4);
+0142 hits.ppos=values(:,5);
+0143 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

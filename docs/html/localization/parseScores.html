@@ -104,7 +104,8 @@
  For 'uniprot', the keys are also the terms searched for in the
  &quot;Subcellular location [CC]&quot; free text, matched as whole words and case
  insensitively. The keys must be the noun forms used by UniProt. A term that is
- not a key is not searched.
+ not a key is not searched. An id cell with several names, separated by spaces,
+ &quot;;&quot; or &quot;/&quot; (as the ordered locus names of E. coli), gives one gene per name.
 
  Examples
  --------
@@ -114,13 +115,13 @@
 
  See also
  --------
- <a href="predictLocalization.html" class="code" title="function [outModel, geneLocalization, transportStruct, scores,removedRxns] = predictLocalization(model, GSS,defaultCompartment, varargin)">predictLocalization</a>, <a href="getUniProtScores.html" class="code" title="function GSS = getUniProtScores(organism, varargin)">getUniProtScores</a>, <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap()">defaultCompartmentMap</a></pre></div>
+ <a href="predictLocalization.html" class="code" title="function [outModel, geneLocalization, transportStruct, scores,removedRxns] = predictLocalization(model, GSS,defaultCompartment, varargin)">predictLocalization</a>, <a href="getUniProtScores.html" class="code" title="function GSS = getUniProtScores(organism, varargin)">getUniProtScores</a>, <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap(source)">defaultCompartmentMap</a></pre></div>
 
 <!-- crossreference -->
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap()">defaultCompartmentMap</a>	defaultCompartmentMap  Default map from compartment labels to model compartment ids.</li></ul>
+<li><a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap(source)">defaultCompartmentMap</a>	defaultCompartmentMap  Default map from compartment labels to model compartment ids.</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
 <li><a href="getUniProtScores.html" class="code" title="function GSS = getUniProtScores(organism, varargin)">getUniProtScores</a>	getUniProtScores  Fetch curated subcellular locations from UniProt as a gene scoring structure.</li></ul>
@@ -209,240 +210,251 @@ This function is called by:
 0076 <span class="comment">% For 'uniprot', the keys are also the terms searched for in the</span>
 0077 <span class="comment">% &quot;Subcellular location [CC]&quot; free text, matched as whole words and case</span>
 0078 <span class="comment">% insensitively. The keys must be the noun forms used by UniProt. A term that is</span>
-0079 <span class="comment">% not a key is not searched.</span>
-0080 <span class="comment">%</span>
-0081 <span class="comment">% Examples</span>
-0082 <span class="comment">% --------</span>
-0083 <span class="comment">%     GSS = parseScores(file, 'predictor', 'deeploc');</span>
-0084 <span class="comment">%     GSS = parseScores(file, 'predictor', 'deeploc', 'compartmentMap', defaultCompartmentMap);</span>
-0085 <span class="comment">%     GSS = parseScores(file, 'predictor', 'uniprot', 'idColumn', 'Gene Names (ordered locus)');</span>
-0086 <span class="comment">%</span>
-0087 <span class="comment">% See also</span>
-0088 <span class="comment">% --------</span>
-0089 <span class="comment">% predictLocalization, getUniProtScores, defaultCompartmentMap</span>
-0090 
-0091 p = parseRAVENargs(varargin, {<span class="string">'predictor'</span>,[]; <span class="string">'compartmentMap'</span>,[]; <span class="keyword">...</span>
-0092                               <span class="string">'idColumn'</span>,[]; <span class="string">'minConfidence'</span>,0});
-0093 predictor = p.predictor;
-0094 <span class="keyword">if</span> isempty(predictor); predictor = <span class="string">'deeploc'</span>; <span class="keyword">else</span>; predictor = char(predictor); <span class="keyword">end</span>
-0095 compartmentMap = p.compartmentMap;
-0096 
-0097 <span class="keyword">if</span> ~isfile(inputFile)
-0098     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Could not open file %s'</span>, char(string(inputFile)));
-0099 <span class="keyword">end</span>
-0100 
-0101 <span class="keyword">switch</span> lower(predictor)
-0102     <span class="keyword">case</span> <span class="string">'cello'</span>
-0103         GSS = <a href="#_sub1" class="code" title="subfunction GSS = i_parseCello(inputFile)">i_parseCello</a>(inputFile);
-0104     <span class="keyword">case</span> <span class="string">'deeploc'</span>
-0105         GSS = <a href="#_sub2" class="code" title="subfunction GSS = i_parseDeepLoc(inputFile)">i_parseDeepLoc</a>(inputFile);
-0106     <span class="keyword">case</span> <span class="string">'mulocdeep'</span>
-0107         GSS = <a href="#_sub3" class="code" title="subfunction GSS = i_parseWide(inputFile, idColumn)">i_parseWide</a>(inputFile, p.idColumn);
-0108     <span class="keyword">case</span> <span class="string">'compartments'</span>
-0109         GSS = <a href="#_sub4" class="code" title="subfunction GSS = i_parseCompartments(inputFile, minConfidence)">i_parseCompartments</a>(inputFile, p.minConfidence);
-0110     <span class="keyword">case</span> <span class="string">'uniprot'</span>
-0111         <span class="keyword">if</span> isempty(compartmentMap); compartmentMap = <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap()">defaultCompartmentMap</a>(); <span class="keyword">end</span>
-0112         GSS = <a href="#_sub5" class="code" title="subfunction GSS = i_parseUniProt(inputFile, idColumn, map)">i_parseUniProt</a>(inputFile, p.idColumn, compartmentMap);
-0113         compartmentMap = [];   <span class="comment">% already applied during parsing</span>
-0114     <span class="keyword">case</span> <span class="string">'wolf'</span>
-0115         error(<span class="string">'RAVEN:badInput'</span>, [<span class="string">'WoLF PSORT support has been removed. Use a modern '</span> <span class="keyword">...</span>
-0116             <span class="string">'predictor (''deeploc'', ''mulocdeep''), the ''compartments'' database, or '</span> <span class="keyword">...</span>
-0117             <span class="string">'''uniprot'' (see getUniProtScores).'</span>]);
-0118     <span class="keyword">otherwise</span>
-0119         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Unknown predictor &quot;%s&quot;'</span>, predictor);
-0120 <span class="keyword">end</span>
-0121 
-0122 <span class="comment">% Remove duplicate genes</span>
-0123 [~, J, K] = unique(GSS.genes);
-0124 <span class="keyword">if</span> numel(J) ~= numel(K)
-0125     warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'There are duplicate genes in the input file'</span>);
-0126     GSS.genes = GSS.genes(J);
-0127     GSS.scores = GSS.scores(J,:);
-0128 <span class="keyword">end</span>
-0129 
-0130 <span class="comment">% Optional renaming of compartments to model ids (already done for 'uniprot')</span>
-0131 <span class="keyword">if</span> ~isempty(compartmentMap)
-0132     GSS = <a href="#_sub8" class="code" title="subfunction GSS = i_applyCompartmentMap(GSS, map)">i_applyCompartmentMap</a>(GSS, compartmentMap);
-0133 <span class="keyword">end</span>
-0134 
-0135 <span class="keyword">if</span> isempty(GSS.genes) || isempty(GSS.compartments)
-0136     warning(<span class="string">'RAVEN:warning'</span>, [<span class="string">'parseScores produced an empty gene scoring structure '</span> <span class="keyword">...</span>
-0137         <span class="string">'(no genes or no compartments matched). Check the input file and, if used, that '</span> <span class="keyword">...</span>
-0138         <span class="string">'compartmentMap labels match the predictor/database compartment names.'</span>]);
-0139 <span class="keyword">end</span>
-0140 
-0141 <span class="comment">% Normalize so the best score per gene is 1.0 (genes with no positive evidence untouched)</span>
-0142 m = max(GSS.scores, [], 2);
-0143 m(m &lt;= 0) = 1;
-0144 GSS.scores = bsxfun(@times, GSS.scores, 1./m);
-0145 <span class="keyword">end</span>
-0146 
-0147 <span class="comment">% ------------------------------------------------------------------------- parsers</span>
-0148 
-0149 <a name="_sub1" href="#_subfunctions" class="code">function GSS = i_parseCello(inputFile)</a>
-0150 fid = fopen(inputFile, <span class="string">'r'</span>);
-0151 tline = fgetl(fid);
-0152 tline = regexprep(tline, <span class="string">'^.+#Combined:\t'</span>, <span class="string">''</span>);
-0153 tline = regexprep(tline, <span class="string">'\t#Most-likely-Location.+'</span>, <span class="string">''</span>);
-0154 GSS.compartments = transpose(regexp(tline, <span class="string">'\t'</span>, <span class="string">'split'</span>));
-0155 GSS.genes = {}; GSS.scores = [];
-0156 row = 0;
-0157 <span class="keyword">while</span> true
-0158     tline = fgetl(fid);
-0159     <span class="keyword">if</span> ~ischar(tline); <span class="keyword">break</span>; <span class="keyword">end</span>
-0160     tline = regexprep(tline, <span class="string">'^.+:\t'</span>, <span class="string">''</span>);
-0161     tline = regexprep(tline, <span class="string">' .+'</span>, <span class="string">''</span>);
-0162     tline = regexp(tline, <span class="string">'\t'</span>, <span class="string">'split'</span>);
-0163     <span class="keyword">if</span> numel(tline) &lt; numel(GSS.compartments)
-0164         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Malformed CELLO row %d (fewer fields than compartments)'</span>, row+1);
-0165     <span class="keyword">end</span>
-0166     row = row + 1;
-0167     GSS.scores(row,:) = str2double(tline(1:numel(GSS.compartments)));
-0168     GSS.genes{row,1} = tline{1,end};
-0169 <span class="keyword">end</span>
-0170 fclose(fid);
-0171 <span class="keyword">end</span>
-0172 
-0173 <a name="_sub2" href="#_subfunctions" class="code">function GSS = i_parseDeepLoc(inputFile)</a>
-0174 fid = fopen(inputFile, <span class="string">'r'</span>);
-0175 tline = fgetl(fid);
-0176 comps = regexp(tline, <span class="string">','</span>, <span class="string">'split'</span>);
-0177 GSS.compartments = transpose(comps(4:end));   <span class="comment">% cols 1-3 are Protein_ID/Localizations/Signals</span>
-0178 GSS.genes = {}; GSS.scores = [];
-0179 row = 0;
-0180 <span class="keyword">while</span> true
-0181     tline = fgetl(fid);
-0182     <span class="keyword">if</span> ~ischar(tline); <span class="keyword">break</span>; <span class="keyword">end</span>
-0183     parts = regexp(tline, <span class="string">','</span>, <span class="string">'split'</span>);
-0184     row = row + 1;
-0185     GSS.scores(row,:) = str2double(parts(4:end));
-0186     GSS.genes{row,1} = parts{1,1};
-0187 <span class="keyword">end</span>
-0188 fclose(fid);
-0189 <span class="keyword">end</span>
-0190 
-0191 <a name="_sub3" href="#_subfunctions" class="code">function GSS = i_parseWide(inputFile, idColumn)</a>
-0192 <span class="comment">% MULocDeep / generic wide table: gene id column + one numeric column per compartment.</span>
-0193 T = readtable(inputFile, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'VariableNamingRule'</span>, <span class="string">'preserve'</span>);
-0194 idx = <a href="#_sub6" class="code" title="subfunction idx = i_idColumnIndex(T, idColumn)">i_idColumnIndex</a>(T, idColumn);
-0195 GSS.genes = cellstr(string(T{:,idx}));
-0196 rest = setdiff(1:width(T), idx, <span class="string">'stable'</span>);
-0197 GSS.compartments = transpose(T.Properties.VariableNames(rest));
-0198 GSS.scores = <a href="#_sub7" class="code" title="subfunction M = i_numericMatrix(T, cols)">i_numericMatrix</a>(T, rest);
-0199 <span class="keyword">end</span>
-0200 
-0201 <a name="_sub4" href="#_subfunctions" class="code">function GSS = i_parseCompartments(inputFile, minConfidence)</a>
-0202 <span class="comment">% COMPARTMENTS channel TSV (no header): col1 gene, col4 GO term name, last col confidence.</span>
-0203 T = readtable(inputFile, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'Delimiter'</span>, <span class="string">'\t'</span>, <span class="string">'ReadVariableNames'</span>, false);
-0204 <span class="keyword">if</span> width(T) &lt; 5
-0205     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Expected a COMPARTMENTS full TSV (&gt;=5 columns)'</span>);
-0206 <span class="keyword">end</span>
-0207 genes = string(T{:,1});
-0208 comps = string(T{:,4});
-0209 score = T{:,end};
-0210 <span class="keyword">if</span> ~isnumeric(score); score = str2double(string(score)); <span class="keyword">end</span>
-0211 keep = ~isnan(score) &amp; score &gt;= minConfidence;
-0212 genes = genes(keep); comps = comps(keep); score = score(keep);
-0213 
-0214 ug = unique(genes, <span class="string">'stable'</span>);
-0215 uc = unique(comps, <span class="string">'stable'</span>);
-0216 M = zeros(numel(ug), numel(uc));
-0217 [~, gi] = ismember(genes, ug);
-0218 [~, ci] = ismember(comps, uc);
-0219 <span class="keyword">for</span> k = 1:numel(genes)
-0220     <span class="keyword">if</span> M(gi(k), ci(k)) &lt; score(k); M(gi(k), ci(k)) = score(k); <span class="keyword">end</span>
-0221 <span class="keyword">end</span>
-0222 GSS.genes = cellstr(ug);
-0223 GSS.compartments = cellstr(uc);
-0224 GSS.scores = M;
-0225 <span class="keyword">end</span>
-0226 
-0227 <a name="_sub5" href="#_subfunctions" class="code">function GSS = i_parseUniProt(inputFile, idColumn, map)</a>
-0228 <span class="comment">% UniProtKB TSV export: scan the &quot;Subcellular location [CC]&quot; text for known terms.</span>
-0229 T = readtable(inputFile, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'Delimiter'</span>, <span class="string">'\t'</span>, <span class="string">'VariableNamingRule'</span>, <span class="string">'preserve'</span>);
-0230 vn = string(T.Properties.VariableNames);
-0231 locIdx = find(contains(lower(vn), <span class="string">'subcellular'</span>), 1);
-0232 <span class="keyword">if</span> isempty(locIdx)
-0233     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'No &quot;Subcellular location&quot; column in the UniProt file'</span>);
-0234 <span class="keyword">end</span>
-0235 idIdx = <a href="#_sub6" class="code" title="subfunction idx = i_idColumnIndex(T, idColumn)">i_idColumnIndex</a>(T, idColumn);
-0236 ids = string(T{:,idIdx});
-0237 loc = string(T{:,locIdx});
-0238 
-0239 labels = lower(string(keys(map)));
-0240 codesForLabels = string(values(map));
-0241 codeList = unique(codesForLabels, <span class="string">'stable'</span>);
-0242 <span class="comment">% Whole-word patterns so a short label (e.g. 'cytoplasm') does not match inside a longer,</span>
-0243 <span class="comment">% distinct location term (e.g. 'Cytoplasmic vesicle'). Labels must be the UniProt noun forms.</span>
-0244 patterns = &quot;\&lt;&quot; + arrayfun(@(s) string(regexptranslate(<span class="string">'escape'</span>, char(s))), labels) + &quot;\&gt;&quot;;
+0079 <span class="comment">% not a key is not searched. An id cell with several names, separated by spaces,</span>
+0080 <span class="comment">% &quot;;&quot; or &quot;/&quot; (as the ordered locus names of E. coli), gives one gene per name.</span>
+0081 <span class="comment">%</span>
+0082 <span class="comment">% Examples</span>
+0083 <span class="comment">% --------</span>
+0084 <span class="comment">%     GSS = parseScores(file, 'predictor', 'deeploc');</span>
+0085 <span class="comment">%     GSS = parseScores(file, 'predictor', 'deeploc', 'compartmentMap', defaultCompartmentMap);</span>
+0086 <span class="comment">%     GSS = parseScores(file, 'predictor', 'uniprot', 'idColumn', 'Gene Names (ordered locus)');</span>
+0087 <span class="comment">%</span>
+0088 <span class="comment">% See also</span>
+0089 <span class="comment">% --------</span>
+0090 <span class="comment">% predictLocalization, getUniProtScores, defaultCompartmentMap</span>
+0091 
+0092 p = parseRAVENargs(varargin, {<span class="string">'predictor'</span>,[]; <span class="string">'compartmentMap'</span>,[]; <span class="keyword">...</span>
+0093                               <span class="string">'idColumn'</span>,[]; <span class="string">'minConfidence'</span>,0});
+0094 predictor = p.predictor;
+0095 <span class="keyword">if</span> isempty(predictor); predictor = <span class="string">'deeploc'</span>; <span class="keyword">else</span>; predictor = char(predictor); <span class="keyword">end</span>
+0096 compartmentMap = p.compartmentMap;
+0097 
+0098 <span class="keyword">if</span> ~isfile(inputFile)
+0099     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Could not open file %s'</span>, char(string(inputFile)));
+0100 <span class="keyword">end</span>
+0101 
+0102 <span class="keyword">switch</span> lower(predictor)
+0103     <span class="keyword">case</span> <span class="string">'cello'</span>
+0104         GSS = <a href="#_sub1" class="code" title="subfunction GSS = i_parseCello(inputFile)">i_parseCello</a>(inputFile);
+0105     <span class="keyword">case</span> <span class="string">'deeploc'</span>
+0106         GSS = <a href="#_sub2" class="code" title="subfunction GSS = i_parseDeepLoc(inputFile)">i_parseDeepLoc</a>(inputFile);
+0107     <span class="keyword">case</span> <span class="string">'mulocdeep'</span>
+0108         GSS = <a href="#_sub3" class="code" title="subfunction GSS = i_parseWide(inputFile, idColumn)">i_parseWide</a>(inputFile, p.idColumn);
+0109     <span class="keyword">case</span> <span class="string">'compartments'</span>
+0110         GSS = <a href="#_sub4" class="code" title="subfunction GSS = i_parseCompartments(inputFile, minConfidence)">i_parseCompartments</a>(inputFile, p.minConfidence);
+0111     <span class="keyword">case</span> <span class="string">'uniprot'</span>
+0112         <span class="keyword">if</span> isempty(compartmentMap); compartmentMap = <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap(source)">defaultCompartmentMap</a>(); <span class="keyword">end</span>
+0113         GSS = <a href="#_sub5" class="code" title="subfunction GSS = i_parseUniProt(inputFile, idColumn, map)">i_parseUniProt</a>(inputFile, p.idColumn, compartmentMap);
+0114         compartmentMap = [];   <span class="comment">% already applied during parsing</span>
+0115     <span class="keyword">case</span> <span class="string">'wolf'</span>
+0116         error(<span class="string">'RAVEN:badInput'</span>, [<span class="string">'WoLF PSORT support has been removed. Use a modern '</span> <span class="keyword">...</span>
+0117             <span class="string">'predictor (''deeploc'', ''mulocdeep''), the ''compartments'' database, or '</span> <span class="keyword">...</span>
+0118             <span class="string">'''uniprot'' (see getUniProtScores).'</span>]);
+0119     <span class="keyword">otherwise</span>
+0120         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Unknown predictor &quot;%s&quot;'</span>, predictor);
+0121 <span class="keyword">end</span>
+0122 
+0123 <span class="comment">% Remove duplicate genes</span>
+0124 [~, J, K] = unique(GSS.genes);
+0125 <span class="keyword">if</span> numel(J) ~= numel(K)
+0126     warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'There are duplicate genes in the input file'</span>);
+0127     GSS.genes = GSS.genes(J);
+0128     GSS.scores = GSS.scores(J,:);
+0129 <span class="keyword">end</span>
+0130 
+0131 <span class="comment">% Optional renaming of compartments to model ids (already done for 'uniprot')</span>
+0132 <span class="keyword">if</span> ~isempty(compartmentMap)
+0133     GSS = <a href="#_sub8" class="code" title="subfunction GSS = i_applyCompartmentMap(GSS, map)">i_applyCompartmentMap</a>(GSS, compartmentMap);
+0134 <span class="keyword">end</span>
+0135 
+0136 <span class="keyword">if</span> isempty(GSS.genes) || isempty(GSS.compartments)
+0137     warning(<span class="string">'RAVEN:warning'</span>, [<span class="string">'parseScores produced an empty gene scoring structure '</span> <span class="keyword">...</span>
+0138         <span class="string">'(no genes or no compartments matched). Check the input file and, if used, that '</span> <span class="keyword">...</span>
+0139         <span class="string">'compartmentMap labels match the predictor/database compartment names.'</span>]);
+0140 <span class="keyword">end</span>
+0141 
+0142 <span class="comment">% Normalize so the best score per gene is 1.0 (genes with no positive evidence untouched)</span>
+0143 m = max(GSS.scores, [], 2);
+0144 m(m &lt;= 0) = 1;
+0145 GSS.scores = bsxfun(@times, GSS.scores, 1./m);
+0146 <span class="keyword">end</span>
+0147 
+0148 <span class="comment">% ------------------------------------------------------------------------- parsers</span>
+0149 
+0150 <a name="_sub1" href="#_subfunctions" class="code">function GSS = i_parseCello(inputFile)</a>
+0151 fid = fopen(inputFile, <span class="string">'r'</span>);
+0152 tline = fgetl(fid);
+0153 tline = regexprep(tline, <span class="string">'^.+#Combined:\t'</span>, <span class="string">''</span>);
+0154 tline = regexprep(tline, <span class="string">'\t#Most-likely-Location.+'</span>, <span class="string">''</span>);
+0155 GSS.compartments = transpose(regexp(tline, <span class="string">'\t'</span>, <span class="string">'split'</span>));
+0156 GSS.genes = {}; GSS.scores = [];
+0157 row = 0;
+0158 <span class="keyword">while</span> true
+0159     tline = fgetl(fid);
+0160     <span class="keyword">if</span> ~ischar(tline); <span class="keyword">break</span>; <span class="keyword">end</span>
+0161     tline = regexprep(tline, <span class="string">'^.+:\t'</span>, <span class="string">''</span>);
+0162     tline = regexprep(tline, <span class="string">' .+'</span>, <span class="string">''</span>);
+0163     tline = regexp(tline, <span class="string">'\t'</span>, <span class="string">'split'</span>);
+0164     <span class="keyword">if</span> numel(tline) &lt; numel(GSS.compartments)
+0165         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Malformed CELLO row %d (fewer fields than compartments)'</span>, row+1);
+0166     <span class="keyword">end</span>
+0167     row = row + 1;
+0168     GSS.scores(row,:) = str2double(tline(1:numel(GSS.compartments)));
+0169     GSS.genes{row,1} = tline{1,end};
+0170 <span class="keyword">end</span>
+0171 fclose(fid);
+0172 <span class="keyword">end</span>
+0173 
+0174 <a name="_sub2" href="#_subfunctions" class="code">function GSS = i_parseDeepLoc(inputFile)</a>
+0175 fid = fopen(inputFile, <span class="string">'r'</span>);
+0176 tline = fgetl(fid);
+0177 comps = regexp(tline, <span class="string">','</span>, <span class="string">'split'</span>);
+0178 GSS.compartments = transpose(comps(4:end));   <span class="comment">% cols 1-3 are Protein_ID/Localizations/Signals</span>
+0179 GSS.genes = {}; GSS.scores = [];
+0180 row = 0;
+0181 <span class="keyword">while</span> true
+0182     tline = fgetl(fid);
+0183     <span class="keyword">if</span> ~ischar(tline); <span class="keyword">break</span>; <span class="keyword">end</span>
+0184     parts = regexp(tline, <span class="string">','</span>, <span class="string">'split'</span>);
+0185     row = row + 1;
+0186     GSS.scores(row,:) = str2double(parts(4:end));
+0187     GSS.genes{row,1} = parts{1,1};
+0188 <span class="keyword">end</span>
+0189 fclose(fid);
+0190 <span class="keyword">end</span>
+0191 
+0192 <a name="_sub3" href="#_subfunctions" class="code">function GSS = i_parseWide(inputFile, idColumn)</a>
+0193 <span class="comment">% MULocDeep / generic wide table: gene id column + one numeric column per compartment.</span>
+0194 T = readtable(inputFile, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'VariableNamingRule'</span>, <span class="string">'preserve'</span>);
+0195 idx = <a href="#_sub6" class="code" title="subfunction idx = i_idColumnIndex(T, idColumn)">i_idColumnIndex</a>(T, idColumn);
+0196 GSS.genes = cellstr(string(T{:,idx}));
+0197 rest = setdiff(1:width(T), idx, <span class="string">'stable'</span>);
+0198 GSS.compartments = transpose(T.Properties.VariableNames(rest));
+0199 GSS.scores = <a href="#_sub7" class="code" title="subfunction M = i_numericMatrix(T, cols)">i_numericMatrix</a>(T, rest);
+0200 <span class="keyword">end</span>
+0201 
+0202 <a name="_sub4" href="#_subfunctions" class="code">function GSS = i_parseCompartments(inputFile, minConfidence)</a>
+0203 <span class="comment">% COMPARTMENTS channel TSV (no header): col1 gene, col4 GO term name, last numeric col</span>
+0204 <span class="comment">% confidence. The text-mining channel has a web address behind the confidence.</span>
+0205 T = readtable(inputFile, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'Delimiter'</span>, <span class="string">'\t'</span>, <span class="string">'ReadVariableNames'</span>, false);
+0206 <span class="keyword">if</span> width(T) &lt; 5
+0207     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'Expected a COMPARTMENTS full TSV (&gt;=5 columns)'</span>);
+0208 <span class="keyword">end</span>
+0209 genes = string(T{:,1});
+0210 comps = string(T{:,4});
+0211 score = NaN(height(T),1);
+0212 <span class="keyword">for</span> k = width(T):-1:5
+0213     score = T{:,k};
+0214     <span class="keyword">if</span> ~isnumeric(score); score = str2double(string(score)); <span class="keyword">end</span>
+0215     <span class="keyword">if</span> any(~isnan(score)); <span class="keyword">break</span>; <span class="keyword">end</span>
+0216 <span class="keyword">end</span>
+0217 keep = ~isnan(score) &amp; score &gt;= minConfidence;
+0218 genes = genes(keep); comps = comps(keep); score = score(keep);
+0219 
+0220 ug = unique(genes, <span class="string">'stable'</span>);
+0221 uc = unique(comps, <span class="string">'stable'</span>);
+0222 M = zeros(numel(ug), numel(uc));
+0223 [~, gi] = ismember(genes, ug);
+0224 [~, ci] = ismember(comps, uc);
+0225 <span class="keyword">for</span> k = 1:numel(genes)
+0226     <span class="keyword">if</span> M(gi(k), ci(k)) &lt; score(k); M(gi(k), ci(k)) = score(k); <span class="keyword">end</span>
+0227 <span class="keyword">end</span>
+0228 GSS.genes = cellstr(ug);
+0229 GSS.compartments = cellstr(uc);
+0230 GSS.scores = M;
+0231 <span class="keyword">end</span>
+0232 
+0233 <a name="_sub5" href="#_subfunctions" class="code">function GSS = i_parseUniProt(inputFile, idColumn, map)</a>
+0234 <span class="comment">% UniProtKB TSV export: scan the &quot;Subcellular location [CC]&quot; text for known terms.</span>
+0235 T = readtable(inputFile, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'Delimiter'</span>, <span class="string">'\t'</span>, <span class="string">'VariableNamingRule'</span>, <span class="string">'preserve'</span>);
+0236 vn = string(T.Properties.VariableNames);
+0237 locIdx = find(contains(lower(vn), <span class="string">'subcellular'</span>), 1);
+0238 <span class="keyword">if</span> isempty(locIdx)
+0239     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'No &quot;Subcellular location&quot; column in the UniProt file'</span>);
+0240 <span class="keyword">end</span>
+0241 idIdx = <a href="#_sub6" class="code" title="subfunction idx = i_idColumnIndex(T, idColumn)">i_idColumnIndex</a>(T, idColumn);
+0242 ids = string(T{:,idIdx});
+0243 ids(ismissing(ids)) = &quot;&quot;;
+0244 loc = string(T{:,locIdx});
 0245 
-0246 M = zeros(numel(ids), numel(codeList));
-0247 hasHit = false(numel(ids), 1);
-0248 <span class="keyword">for</span> i = 1:numel(ids)
-0249     txt = lower(loc(i));
-0250     txt = regexprep(txt, <span class="string">'\{[^}]*\}'</span>, <span class="string">' '</span>);         <span class="comment">% drop {ECO:...} evidence</span>
-0251     <span class="comment">% Split into per-isoform blocks and drop the Note=... free text WITHIN each block, so a</span>
-0252     <span class="comment">% later isoform's locations survive and Note prose is never read as a location.</span>
-0253     blocks = regexp(char(txt), <span class="string">'\[isoform[^\]]*\]:'</span>, <span class="string">'split'</span>);
-0254     <span class="keyword">for</span> b = 1:numel(blocks)
-0255         seg = regexprep(blocks{b}, <span class="string">'note=.*'</span>, <span class="string">' '</span>);
-0256         <span class="keyword">for</span> j = 1:numel(labels)
-0257             <span class="keyword">if</span> ~isempty(regexp(seg, patterns(j), <span class="string">'once'</span>))
-0258                 c = find(codeList == codesForLabels(j), 1);
-0259                 M(i, c) = 1; hasHit(i) = true;
-0260             <span class="keyword">end</span>
-0261         <span class="keyword">end</span>
-0262     <span class="keyword">end</span>
-0263 <span class="keyword">end</span>
-0264 keep = hasHit &amp; strlength(strtrim(ids)) &gt; 0;
-0265 GSS.genes = cellstr(ids(keep));
-0266 GSS.compartments = cellstr(codeList);
-0267 GSS.scores = M(keep, :);
-0268 <span class="keyword">end</span>
-0269 
-0270 <span class="comment">% ------------------------------------------------------------------------- helpers</span>
-0271 
-0272 <a name="_sub6" href="#_subfunctions" class="code">function idx = i_idColumnIndex(T, idColumn)</a>
-0273 <span class="keyword">if</span> isempty(idColumn)
-0274     idx = 1;
-0275 <span class="keyword">elseif</span> isnumeric(idColumn)
-0276     idx = idColumn;
-0277 <span class="keyword">else</span>
-0278     idx = find(strcmp(T.Properties.VariableNames, char(idColumn)), 1);
-0279     <span class="keyword">if</span> isempty(idx)
-0280         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'idColumn &quot;%s&quot; not found'</span>, char(idColumn));
-0281     <span class="keyword">end</span>
-0282 <span class="keyword">end</span>
-0283 <span class="keyword">end</span>
-0284 
-0285 <a name="_sub7" href="#_subfunctions" class="code">function M = i_numericMatrix(T, cols)</a>
-0286 M = zeros(height(T), numel(cols));
-0287 <span class="keyword">for</span> k = 1:numel(cols)
-0288     col = T{:, cols(k)};
-0289     <span class="keyword">if</span> ~isnumeric(col); col = str2double(string(col)); <span class="keyword">end</span>
-0290     M(:, k) = col;
-0291 <span class="keyword">end</span>
-0292 <span class="keyword">end</span>
-0293 
-0294 <a name="_sub8" href="#_subfunctions" class="code">function GSS = i_applyCompartmentMap(GSS, map)</a>
-0295 labels = lower(string(keys(map)));
-0296 codes = string(values(map));
-0297 old = lower(string(GSS.compartments));
-0298 mapped = strings(numel(old), 1);
-0299 keepCol = false(numel(old), 1);
-0300 <span class="keyword">for</span> i = 1:numel(old)
-0301     j = find(labels == old(i), 1);
-0302     <span class="keyword">if</span> ~isempty(j); mapped(i) = codes(j); keepCol(i) = true; <span class="keyword">end</span>
+0246 labels = lower(string(keys(map)));
+0247 codesForLabels = string(values(map));
+0248 codeList = unique(codesForLabels, <span class="string">'stable'</span>);
+0249 <span class="comment">% Whole-word patterns so a short label (e.g. 'cytoplasm') does not match inside a longer,</span>
+0250 <span class="comment">% distinct location term (e.g. 'Cytoplasmic vesicle'). Labels must be the UniProt noun forms.</span>
+0251 patterns = &quot;\&lt;&quot; + arrayfun(@(s) string(regexptranslate(<span class="string">'escape'</span>, char(s))), labels) + &quot;\&gt;&quot;;
+0252 
+0253 M = zeros(numel(ids), numel(codeList));
+0254 hasHit = false(numel(ids), 1);
+0255 <span class="keyword">for</span> i = 1:numel(ids)
+0256     txt = lower(loc(i));
+0257     txt = regexprep(txt, <span class="string">'\{[^}]*\}'</span>, <span class="string">' '</span>);         <span class="comment">% drop {ECO:...} evidence</span>
+0258     <span class="comment">% Split into per-isoform blocks and drop the Note=... free text WITHIN each block, so a</span>
+0259     <span class="comment">% later isoform's locations survive and Note prose is never read as a location.</span>
+0260     blocks = regexp(char(txt), <span class="string">'\[isoform[^\]]*\]:'</span>, <span class="string">'split'</span>);
+0261     <span class="keyword">for</span> b = 1:numel(blocks)
+0262         seg = regexprep(blocks{b}, <span class="string">'note=.*'</span>, <span class="string">' '</span>);
+0263         <span class="keyword">for</span> j = 1:numel(labels)
+0264             <span class="keyword">if</span> ~isempty(regexp(seg, patterns(j), <span class="string">'once'</span>))
+0265                 c = find(codeList == codesForLabels(j), 1);
+0266                 M(i, c) = 1; hasHit(i) = true;
+0267             <span class="keyword">end</span>
+0268         <span class="keyword">end</span>
+0269     <span class="keyword">end</span>
+0270 <span class="keyword">end</span>
+0271 <span class="comment">% A cell can hold several ordered locus names ('b0720 JW0710'); each is a gene id</span>
+0272 names = regexp(cellstr(ids(hasHit)), <span class="string">'[^\s;/]+'</span>, <span class="string">'match'</span>);
+0273 M = M(hasHit, :);
+0274 row = repelem((1:numel(names))', cellfun(@numel, names(:)));
+0275 names = [cell(1,0), names{:}];
+0276 GSS.genes = names(:);
+0277 GSS.compartments = cellstr(codeList);
+0278 GSS.scores = M(row, :);
+0279 <span class="keyword">end</span>
+0280 
+0281 <span class="comment">% ------------------------------------------------------------------------- helpers</span>
+0282 
+0283 <a name="_sub6" href="#_subfunctions" class="code">function idx = i_idColumnIndex(T, idColumn)</a>
+0284 <span class="keyword">if</span> isempty(idColumn)
+0285     idx = 1;
+0286 <span class="keyword">elseif</span> isnumeric(idColumn)
+0287     idx = idColumn;
+0288 <span class="keyword">else</span>
+0289     idx = find(strcmp(T.Properties.VariableNames, char(idColumn)), 1);
+0290     <span class="keyword">if</span> isempty(idx)
+0291         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'idColumn &quot;%s&quot; not found'</span>, char(idColumn));
+0292     <span class="keyword">end</span>
+0293 <span class="keyword">end</span>
+0294 <span class="keyword">end</span>
+0295 
+0296 <a name="_sub7" href="#_subfunctions" class="code">function M = i_numericMatrix(T, cols)</a>
+0297 M = zeros(height(T), numel(cols));
+0298 <span class="keyword">for</span> k = 1:numel(cols)
+0299     col = T{:, cols(k)};
+0300     <span class="keyword">if</span> ~isnumeric(col); col = str2double(string(col)); <span class="keyword">end</span>
+0301     M(:, k) = col;
+0302 <span class="keyword">end</span>
 0303 <span class="keyword">end</span>
-0304 usedCodes = unique(mapped(keepCol), <span class="string">'stable'</span>);
-0305 M = zeros(numel(GSS.genes), numel(usedCodes));
-0306 <span class="keyword">for</span> c = 1:numel(usedCodes)
-0307     cols = keepCol &amp; mapped == usedCodes(c);
-0308     M(:, c) = max(GSS.scores(:, cols), [], 2);
-0309 <span class="keyword">end</span>
-0310 GSS.compartments = cellstr(usedCodes);
-0311 GSS.scores = M;
-0312 <span class="keyword">end</span></pre></div>
+0304 
+0305 <a name="_sub8" href="#_subfunctions" class="code">function GSS = i_applyCompartmentMap(GSS, map)</a>
+0306 labels = lower(string(keys(map)));
+0307 codes = string(values(map));
+0308 old = lower(string(GSS.compartments));
+0309 mapped = strings(numel(old), 1);
+0310 keepCol = false(numel(old), 1);
+0311 <span class="keyword">for</span> i = 1:numel(old)
+0312     j = find(labels == old(i), 1);
+0313     <span class="keyword">if</span> ~isempty(j); mapped(i) = codes(j); keepCol(i) = true; <span class="keyword">end</span>
+0314 <span class="keyword">end</span>
+0315 usedCodes = unique(mapped(keepCol), <span class="string">'stable'</span>);
+0316 M = zeros(numel(GSS.genes), numel(usedCodes));
+0317 <span class="keyword">for</span> c = 1:numel(usedCodes)
+0318     cols = keepCol &amp; mapped == usedCodes(c);
+0319     M(:, c) = max(GSS.scores(:, cols), [], 2);
+0320 <span class="keyword">end</span>
+0321 GSS.compartments = cellstr(usedCodes);
+0322 GSS.scores = M;
+0323 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

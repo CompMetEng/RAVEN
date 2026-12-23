@@ -38,10 +38,11 @@
      glucose     0.40   0.40     -10.0              2.5                 1        study A
      ethanol     0.35   0.12     NaN                -8.0                1        study B
 
- An empty or non-numeric cell is NaN (not measured). A flux of -1000 or 1000 means unconstrained
- uptake or excretion. The optional columns weight and source may stand in any position. weight
- is the weight of the condition in the distance; 0 leaves the condition out of the simulation
- and the distance (see simulateConditions). source is free text.
+ An empty or non-numeric cell is NaN (not measured). Numbers have a decimal point; a number with a
+ comma is an error. A flux of -1000 or 1000 means unconstrained uptake or excretion. The optional
+ columns weight and source may stand in any position. weight is the weight of the condition in the
+ distance; 0 leaves the condition out of the simulation and the distance (see
+ simulateConditions). If the column is there, every condition needs a weight. source is free text.
 
  The header is split at the parenthesis matching the final closing one, so reaction ids may
  contain parentheses ('X (EX_a(e))' gives 'X' and 'EX_a(e)'). A header without that form is used
@@ -71,7 +72,7 @@
  -----
  Errors: loadFluxData:fileNotFound, loadFluxData:emptyFile, loadFluxData:noHeader (fewer than
  three columns), loadFluxData:raggedRow (a line with another number of cells than the header) and
- loadFluxData:noExchangeColumns.
+ loadFluxData:noExchangeColumns. RAVEN:badInput for a number with a comma or a missing weight.
 
  Examples
  --------
@@ -93,7 +94,7 @@ This function is called by:
 
 <h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="#_sub1" class="code">function [met, rxn, ok] = splitExchHeader(header)</a></li></ul>
+<li><a href="#_sub1" class="code">function numbers = toNumbers(cells, fluxDataFile)</a></li><li><a href="#_sub2" class="code">function [met, rxn, ok] = splitExchHeader(header)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function fluxData = loadFluxData(fluxDataFile)</a>
@@ -108,158 +109,173 @@ This function is called by:
 0010 <span class="comment">%     glucose     0.40   0.40     -10.0              2.5                 1        study A</span>
 0011 <span class="comment">%     ethanol     0.35   0.12     NaN                -8.0                1        study B</span>
 0012 <span class="comment">%</span>
-0013 <span class="comment">% An empty or non-numeric cell is NaN (not measured). A flux of -1000 or 1000 means unconstrained</span>
-0014 <span class="comment">% uptake or excretion. The optional columns weight and source may stand in any position. weight</span>
-0015 <span class="comment">% is the weight of the condition in the distance; 0 leaves the condition out of the simulation</span>
-0016 <span class="comment">% and the distance (see simulateConditions). source is free text.</span>
-0017 <span class="comment">%</span>
-0018 <span class="comment">% The header is split at the parenthesis matching the final closing one, so reaction ids may</span>
-0019 <span class="comment">% contain parentheses ('X (EX_a(e))' gives 'X' and 'EX_a(e)'). A header without that form is used</span>
-0020 <span class="comment">% as both metabolite name and reaction id, with a warning (loadFluxData:headerForm).</span>
-0021 <span class="comment">%</span>
-0022 <span class="comment">% Parameters</span>
-0023 <span class="comment">% ----------</span>
-0024 <span class="comment">% fluxDataFile : char</span>
-0025 <span class="comment">%     path to the tab-delimited file.</span>
-0026 <span class="comment">%</span>
-0027 <span class="comment">% Returns</span>
-0028 <span class="comment">% -------</span>
-0029 <span class="comment">% fluxData : struct</span>
-0030 <span class="comment">%     structure with one row per condition and the fields:</span>
-0031 <span class="comment">%</span>
-0032 <span class="comment">%     - conds : cell column with the condition names. The carbon source of a condition is the</span>
-0033 <span class="comment">%       exchange metabolite with that name.</span>
-0034 <span class="comment">%     - Ptot : total protein content (g/gDCW), NaN if not measured.</span>
-0035 <span class="comment">%     - grRate : growth rate (1/h).</span>
-0036 <span class="comment">%     - exchFluxes : fluxes (mmol/gDCW/h), conditions in rows and exchange reactions in columns.</span>
-0037 <span class="comment">%     - exchMets : metabolite names of the columns of exchFluxes.</span>
-0038 <span class="comment">%     - exchRxnIDs : reaction ids of the columns of exchFluxes.</span>
-0039 <span class="comment">%     - weight : weight per condition; only if the file has the column.</span>
-0040 <span class="comment">%     - source : origin of each condition; only if the file has the column.</span>
-0041 <span class="comment">%</span>
-0042 <span class="comment">% Notes</span>
-0043 <span class="comment">% -----</span>
-0044 <span class="comment">% Errors: loadFluxData:fileNotFound, loadFluxData:emptyFile, loadFluxData:noHeader (fewer than</span>
-0045 <span class="comment">% three columns), loadFluxData:raggedRow (a line with another number of cells than the header) and</span>
-0046 <span class="comment">% loadFluxData:noExchangeColumns.</span>
-0047 <span class="comment">%</span>
-0048 <span class="comment">% Examples</span>
-0049 <span class="comment">% --------</span>
-0050 <span class="comment">%     fluxData = loadFluxData('data/fluxData.tsv');</span>
-0051 <span class="comment">%</span>
-0052 <span class="comment">% See also</span>
-0053 <span class="comment">% --------</span>
-0054 <span class="comment">% loadExperimentData, simulateConditions, applyFluxDataConstraints</span>
-0055 
-0056 <span class="keyword">if</span> ~isfile(fluxDataFile)
-0057     error(<span class="string">'loadFluxData:fileNotFound'</span>, <span class="string">'The flux data file %s does not exist.'</span>, fluxDataFile);
-0058 <span class="keyword">end</span>
-0059 lines = splitlines(string(fileread(fluxDataFile)));
-0060 lines = erase(lines, char(13));
-0061 lines = lines(strlength(strtrim(lines)) &gt; 0);
-0062 <span class="keyword">if</span> isempty(lines)
-0063     error(<span class="string">'loadFluxData:emptyFile'</span>, <span class="string">'The flux data file %s is empty.'</span>, fluxDataFile);
-0064 <span class="keyword">end</span>
-0065 
-0066 raw = cell(numel(lines), 1);
-0067 <span class="keyword">for</span> i = 1:numel(lines)
-0068     raw{i} = cellstr(strsplit(lines(i), char(9), <span class="string">'CollapseDelimiters'</span>, false));
-0069 <span class="keyword">end</span>
-0070 header = raw{1};
-0071 <span class="keyword">if</span> numel(header) &lt; 3
-0072     error(<span class="string">'loadFluxData:noHeader'</span>, <span class="keyword">...</span>
-0073         <span class="string">'%s: the header has %d column(s); expected at least condition, Ptot and grRate.'</span>, <span class="keyword">...</span>
-0074         fluxDataFile, numel(header));
-0075 <span class="keyword">end</span>
-0076 <span class="keyword">for</span> i = 2:numel(raw)
-0077     <span class="keyword">if</span> numel(raw{i}) ~= numel(header)
-0078         error(<span class="string">'loadFluxData:raggedRow'</span>, <span class="keyword">...</span>
-0079             <span class="string">'Line %d of %s has %d cells, the header has %d.'</span>, <span class="keyword">...</span>
-0080             i, fluxDataFile, numel(raw{i}), numel(header));
-0081     <span class="keyword">end</span>
-0082 <span class="keyword">end</span>
-0083 cells = cell(numel(raw), numel(header));
-0084 <span class="keyword">for</span> i = 1:numel(raw)
-0085     cells(i, :) = raw{i};
-0086 <span class="keyword">end</span>
-0087 header = strtrim(header);
-0088 
-0089 fluxData = struct();
-0090 extra = false(1, numel(header));
-0091 weightIdx = find(strcmp(header, <span class="string">'weight'</span>), 1);
-0092 sourceIdx = find(strcmp(header, <span class="string">'source'</span>), 1);
-0093 <span class="keyword">if</span> ~isempty(weightIdx)
-0094     fluxData.weight = str2double(cells(2:<span class="keyword">end</span>, weightIdx));
-0095     extra(weightIdx) = true;
-0096 <span class="keyword">end</span>
-0097 <span class="keyword">if</span> ~isempty(sourceIdx)
-0098     fluxData.source = cells(2:<span class="keyword">end</span>, sourceIdx);
-0099     extra(sourceIdx) = true;
-0100 <span class="keyword">end</span>
-0101 
-0102 kept = find(~extra);
-0103 <span class="keyword">if</span> numel(kept) &lt; 4
-0104     error(<span class="string">'loadFluxData:noExchangeColumns'</span>, <span class="keyword">...</span>
-0105         <span class="string">'%s has no exchange flux columns after the columns condition, Ptot and grRate.'</span>, <span class="keyword">...</span>
-0106         fluxDataFile);
-0107 <span class="keyword">end</span>
-0108 exchHeaders = header(kept(4:end));
-0109 exchMets = exchHeaders;
-0110 exchRxns = exchHeaders;
-0111 noForm = {};
-0112 <span class="keyword">for</span> i = 1:numel(exchHeaders)
-0113     [exchMets{i}, exchRxns{i}, ok] = <a href="#_sub1" class="code" title="subfunction [met, rxn, ok] = splitExchHeader(header)">splitExchHeader</a>(exchHeaders{i});
-0114     <span class="keyword">if</span> ~ok
-0115         noForm{end+1} = exchHeaders{i}; <span class="comment">%#ok&lt;AGROW&gt;</span>
-0116     <span class="keyword">end</span>
-0117 <span class="keyword">end</span>
-0118 <span class="keyword">if</span> ~isempty(noForm)
-0119     warning(<span class="string">'loadFluxData:headerForm'</span>, <span class="keyword">...</span>
-0120         [<span class="string">'%d exchange column header(s) lack the ''&lt;met&gt; (&lt;rxn&gt;)'' form; their '</span> <span class="keyword">...</span>
-0121         <span class="string">'reaction id is the full header text: %s'</span>], <span class="keyword">...</span>
-0122         numel(noForm), strjoin(noForm(1:min(5, end)), <span class="string">', '</span>));
-0123 <span class="keyword">end</span>
-0124 
-0125 fluxData.conds      = cells(2:<span class="keyword">end</span>, kept(1));
-0126 fluxData.Ptot       = str2double(cells(2:<span class="keyword">end</span>, kept(2)));
-0127 fluxData.grRate     = str2double(cells(2:<span class="keyword">end</span>, kept(3)));
-0128 fluxData.exchFluxes = str2double(cells(2:<span class="keyword">end</span>, kept(4:end)));
-0129 fluxData.exchMets   = exchMets(:)';
-0130 fluxData.exchRxnIDs = exchRxns(:)';
-0131 <span class="comment">% Order the fields as documented.</span>
-0132 order = {<span class="string">'conds'</span>,<span class="string">'Ptot'</span>,<span class="string">'grRate'</span>,<span class="string">'exchFluxes'</span>,<span class="string">'exchMets'</span>,<span class="string">'exchRxnIDs'</span>,<span class="string">'weight'</span>,<span class="string">'source'</span>};
-0133 order = order(isfield(fluxData, order));
-0134 fluxData = orderfields(fluxData, order);
-0135 <span class="keyword">end</span>
-0136 
-0137 <a name="_sub1" href="#_subfunctions" class="code">function [met, rxn, ok] = splitExchHeader(header)</a>
-0138 <span class="comment">% Split '&lt;metabolite&gt; (&lt;reaction id&gt;)' at the parenthesis that matches the</span>
-0139 <span class="comment">% final closing one. A header of another form gives the whole header.</span>
-0140 header = strtrim(header);
-0141 met = header;
-0142 rxn = header;
-0143 ok = false;
-0144 <span class="keyword">if</span> isempty(header) || header(end) ~= <span class="string">')'</span>
-0145     <span class="keyword">return</span>
-0146 <span class="keyword">end</span>
-0147 depth = 0;
-0148 <span class="keyword">for</span> k = numel(header):-1:1
-0149     <span class="keyword">if</span> header(k) == <span class="string">')'</span>
-0150         depth = depth + 1;
-0151     <span class="keyword">elseif</span> header(k) == <span class="string">'('</span>
-0152         depth = depth - 1;
-0153         <span class="keyword">if</span> depth == 0
-0154             candidate = strtrim(header(k+1:end-1));
-0155             <span class="keyword">if</span> ~isempty(candidate)
-0156                 met = strtrim(header(1:k-1));
-0157                 rxn = candidate;
-0158                 ok = true;
-0159             <span class="keyword">end</span>
-0160             <span class="keyword">return</span>
-0161         <span class="keyword">end</span>
-0162     <span class="keyword">end</span>
-0163 <span class="keyword">end</span>
-0164 <span class="keyword">end</span></pre></div>
+0013 <span class="comment">% An empty or non-numeric cell is NaN (not measured). Numbers have a decimal point; a number with a</span>
+0014 <span class="comment">% comma is an error. A flux of -1000 or 1000 means unconstrained uptake or excretion. The optional</span>
+0015 <span class="comment">% columns weight and source may stand in any position. weight is the weight of the condition in the</span>
+0016 <span class="comment">% distance; 0 leaves the condition out of the simulation and the distance (see</span>
+0017 <span class="comment">% simulateConditions). If the column is there, every condition needs a weight. source is free text.</span>
+0018 <span class="comment">%</span>
+0019 <span class="comment">% The header is split at the parenthesis matching the final closing one, so reaction ids may</span>
+0020 <span class="comment">% contain parentheses ('X (EX_a(e))' gives 'X' and 'EX_a(e)'). A header without that form is used</span>
+0021 <span class="comment">% as both metabolite name and reaction id, with a warning (loadFluxData:headerForm).</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Parameters</span>
+0024 <span class="comment">% ----------</span>
+0025 <span class="comment">% fluxDataFile : char</span>
+0026 <span class="comment">%     path to the tab-delimited file.</span>
+0027 <span class="comment">%</span>
+0028 <span class="comment">% Returns</span>
+0029 <span class="comment">% -------</span>
+0030 <span class="comment">% fluxData : struct</span>
+0031 <span class="comment">%     structure with one row per condition and the fields:</span>
+0032 <span class="comment">%</span>
+0033 <span class="comment">%     - conds : cell column with the condition names. The carbon source of a condition is the</span>
+0034 <span class="comment">%       exchange metabolite with that name.</span>
+0035 <span class="comment">%     - Ptot : total protein content (g/gDCW), NaN if not measured.</span>
+0036 <span class="comment">%     - grRate : growth rate (1/h).</span>
+0037 <span class="comment">%     - exchFluxes : fluxes (mmol/gDCW/h), conditions in rows and exchange reactions in columns.</span>
+0038 <span class="comment">%     - exchMets : metabolite names of the columns of exchFluxes.</span>
+0039 <span class="comment">%     - exchRxnIDs : reaction ids of the columns of exchFluxes.</span>
+0040 <span class="comment">%     - weight : weight per condition; only if the file has the column.</span>
+0041 <span class="comment">%     - source : origin of each condition; only if the file has the column.</span>
+0042 <span class="comment">%</span>
+0043 <span class="comment">% Notes</span>
+0044 <span class="comment">% -----</span>
+0045 <span class="comment">% Errors: loadFluxData:fileNotFound, loadFluxData:emptyFile, loadFluxData:noHeader (fewer than</span>
+0046 <span class="comment">% three columns), loadFluxData:raggedRow (a line with another number of cells than the header) and</span>
+0047 <span class="comment">% loadFluxData:noExchangeColumns. RAVEN:badInput for a number with a comma or a missing weight.</span>
+0048 <span class="comment">%</span>
+0049 <span class="comment">% Examples</span>
+0050 <span class="comment">% --------</span>
+0051 <span class="comment">%     fluxData = loadFluxData('data/fluxData.tsv');</span>
+0052 <span class="comment">%</span>
+0053 <span class="comment">% See also</span>
+0054 <span class="comment">% --------</span>
+0055 <span class="comment">% loadExperimentData, simulateConditions, applyFluxDataConstraints</span>
+0056 
+0057 <span class="keyword">if</span> ~isfile(fluxDataFile)
+0058     error(<span class="string">'loadFluxData:fileNotFound'</span>, <span class="string">'The flux data file %s does not exist.'</span>, fluxDataFile);
+0059 <span class="keyword">end</span>
+0060 lines = splitlines(string(fileread(fluxDataFile)));
+0061 lines = erase(lines, char(13));
+0062 lines = lines(strlength(strtrim(lines)) &gt; 0);
+0063 <span class="keyword">if</span> isempty(lines)
+0064     error(<span class="string">'loadFluxData:emptyFile'</span>, <span class="string">'The flux data file %s is empty.'</span>, fluxDataFile);
+0065 <span class="keyword">end</span>
+0066 
+0067 raw = cell(numel(lines), 1);
+0068 <span class="keyword">for</span> i = 1:numel(lines)
+0069     raw{i} = cellstr(strsplit(lines(i), char(9), <span class="string">'CollapseDelimiters'</span>, false));
+0070 <span class="keyword">end</span>
+0071 header = raw{1};
+0072 <span class="keyword">if</span> numel(header) &lt; 3
+0073     error(<span class="string">'loadFluxData:noHeader'</span>, <span class="keyword">...</span>
+0074         <span class="string">'%s: the header has %d column(s); expected at least condition, Ptot and grRate.'</span>, <span class="keyword">...</span>
+0075         fluxDataFile, numel(header));
+0076 <span class="keyword">end</span>
+0077 <span class="keyword">for</span> i = 2:numel(raw)
+0078     <span class="keyword">if</span> numel(raw{i}) ~= numel(header)
+0079         error(<span class="string">'loadFluxData:raggedRow'</span>, <span class="keyword">...</span>
+0080             <span class="string">'Line %d of %s has %d cells, the header has %d.'</span>, <span class="keyword">...</span>
+0081             i, fluxDataFile, numel(raw{i}), numel(header));
+0082     <span class="keyword">end</span>
+0083 <span class="keyword">end</span>
+0084 cells = cell(numel(raw), numel(header));
+0085 <span class="keyword">for</span> i = 1:numel(raw)
+0086     cells(i, :) = raw{i};
+0087 <span class="keyword">end</span>
+0088 header = strtrim(header);
+0089 
+0090 fluxData = struct();
+0091 extra = false(1, numel(header));
+0092 weightIdx = find(strcmp(header, <span class="string">'weight'</span>), 1);
+0093 sourceIdx = find(strcmp(header, <span class="string">'source'</span>), 1);
+0094 <span class="keyword">if</span> ~isempty(weightIdx)
+0095     fluxData.weight = <a href="#_sub1" class="code" title="subfunction numbers = toNumbers(cells, fluxDataFile)">toNumbers</a>(cells(2:<span class="keyword">end</span>, weightIdx), fluxDataFile);
+0096     <span class="keyword">if</span> any(isnan(fluxData.weight))
+0097         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s: the column weight has no number in %d condition(s).'</span>, <span class="keyword">...</span>
+0098             fluxDataFile, nnz(isnan(fluxData.weight)));
+0099     <span class="keyword">end</span>
+0100     extra(weightIdx) = true;
+0101 <span class="keyword">end</span>
+0102 <span class="keyword">if</span> ~isempty(sourceIdx)
+0103     fluxData.source = cells(2:<span class="keyword">end</span>, sourceIdx);
+0104     extra(sourceIdx) = true;
+0105 <span class="keyword">end</span>
+0106 
+0107 kept = find(~extra);
+0108 <span class="keyword">if</span> numel(kept) &lt; 4
+0109     error(<span class="string">'loadFluxData:noExchangeColumns'</span>, <span class="keyword">...</span>
+0110         <span class="string">'%s has no exchange flux columns after the columns condition, Ptot and grRate.'</span>, <span class="keyword">...</span>
+0111         fluxDataFile);
+0112 <span class="keyword">end</span>
+0113 exchHeaders = header(kept(4:end));
+0114 exchMets = exchHeaders;
+0115 exchRxns = exchHeaders;
+0116 noForm = {};
+0117 <span class="keyword">for</span> i = 1:numel(exchHeaders)
+0118     [exchMets{i}, exchRxns{i}, ok] = <a href="#_sub2" class="code" title="subfunction [met, rxn, ok] = splitExchHeader(header)">splitExchHeader</a>(exchHeaders{i});
+0119     <span class="keyword">if</span> ~ok
+0120         noForm{end+1} = exchHeaders{i}; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0121     <span class="keyword">end</span>
+0122 <span class="keyword">end</span>
+0123 <span class="keyword">if</span> ~isempty(noForm)
+0124     warning(<span class="string">'loadFluxData:headerForm'</span>, <span class="keyword">...</span>
+0125         [<span class="string">'%d exchange column header(s) lack the ''&lt;met&gt; (&lt;rxn&gt;)'' form; their '</span> <span class="keyword">...</span>
+0126         <span class="string">'reaction id is the full header text: %s'</span>], <span class="keyword">...</span>
+0127         numel(noForm), strjoin(noForm(1:min(5, end)), <span class="string">', '</span>));
+0128 <span class="keyword">end</span>
+0129 
+0130 fluxData.conds      = cells(2:<span class="keyword">end</span>, kept(1));
+0131 fluxData.Ptot       = <a href="#_sub1" class="code" title="subfunction numbers = toNumbers(cells, fluxDataFile)">toNumbers</a>(cells(2:<span class="keyword">end</span>, kept(2)), fluxDataFile);
+0132 fluxData.grRate     = <a href="#_sub1" class="code" title="subfunction numbers = toNumbers(cells, fluxDataFile)">toNumbers</a>(cells(2:<span class="keyword">end</span>, kept(3)), fluxDataFile);
+0133 fluxData.exchFluxes = <a href="#_sub1" class="code" title="subfunction numbers = toNumbers(cells, fluxDataFile)">toNumbers</a>(cells(2:<span class="keyword">end</span>, kept(4:end)), fluxDataFile);
+0134 fluxData.exchMets   = exchMets(:)';
+0135 fluxData.exchRxnIDs = exchRxns(:)';
+0136 <span class="comment">% Order the fields as documented.</span>
+0137 order = {<span class="string">'conds'</span>,<span class="string">'Ptot'</span>,<span class="string">'grRate'</span>,<span class="string">'exchFluxes'</span>,<span class="string">'exchMets'</span>,<span class="string">'exchRxnIDs'</span>,<span class="string">'weight'</span>,<span class="string">'source'</span>};
+0138 order = order(isfield(fluxData, order));
+0139 fluxData = orderfields(fluxData, order);
+0140 <span class="keyword">end</span>
+0141 
+0142 <a name="_sub1" href="#_subfunctions" class="code">function numbers = toNumbers(cells, fluxDataFile)</a>
+0143 <span class="comment">% str2double drops commas, which would read 0,41 as 41.</span>
+0144 numbers = str2double(cells);
+0145 withComma = find(contains(cells, <span class="string">','</span>) &amp; ~isnan(numbers), 1);
+0146 <span class="keyword">if</span> ~isempty(withComma)
+0147     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s: the number %s has a comma; use a decimal point.'</span>, <span class="keyword">...</span>
+0148         fluxDataFile, cells{withComma});
+0149 <span class="keyword">end</span>
+0150 <span class="keyword">end</span>
+0151 
+0152 <a name="_sub2" href="#_subfunctions" class="code">function [met, rxn, ok] = splitExchHeader(header)</a>
+0153 <span class="comment">% Split '&lt;metabolite&gt; (&lt;reaction id&gt;)' at the parenthesis that matches the</span>
+0154 <span class="comment">% final closing one. A header of another form gives the whole header.</span>
+0155 header = strtrim(header);
+0156 met = header;
+0157 rxn = header;
+0158 ok = false;
+0159 <span class="keyword">if</span> isempty(header) || header(end) ~= <span class="string">')'</span>
+0160     <span class="keyword">return</span>
+0161 <span class="keyword">end</span>
+0162 depth = 0;
+0163 <span class="keyword">for</span> k = numel(header):-1:1
+0164     <span class="keyword">if</span> header(k) == <span class="string">')'</span>
+0165         depth = depth + 1;
+0166     <span class="keyword">elseif</span> header(k) == <span class="string">'('</span>
+0167         depth = depth - 1;
+0168         <span class="keyword">if</span> depth == 0
+0169             candidate = strtrim(header(k+1:end-1));
+0170             <span class="keyword">if</span> ~isempty(candidate)
+0171                 met = strtrim(header(1:k-1));
+0172                 rxn = candidate;
+0173                 ok = true;
+0174             <span class="keyword">end</span>
+0175             <span class="keyword">return</span>
+0176         <span class="keyword">end</span>
+0177     <span class="keyword">end</span>
+0178 <span class="keyword">end</span>
+0179 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

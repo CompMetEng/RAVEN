@@ -1,0 +1,385 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of downloadPolytopeSolver</title>
+  <meta name="keywords" content="downloadPolytopeSolver">
+  <meta name="description" content="downloadPolytopeSolver  Provide the compiled solver of the PolytopeSampler.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">installation</a> &gt; downloadPolytopeSolver.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for installation&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>downloadPolytopeSolver
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>downloadPolytopeSolver  Provide the compiled solver of the PolytopeSampler.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function [binDir, reason] = downloadPolytopeSolver(build, quiet) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> downloadPolytopeSolver  Provide the compiled solver of the PolytopeSampler.
+
+ The sampler of sampleCRHMC needs a compiled mex solver (a sparse Cholesky
+ factorisation in double and double-double precision). The files are not part
+ of the RAVEN repository. This function downloads the bundle for the current
+ platform from the toolbox-assets repository
+ (https://github.com/CompMetEng/toolbox-assets) into
+ src/external/PolytopeSampler/resources/bin/&lt;build&gt; when it is missing, and
+ returns that folder. If that folder cannot be written (a read-only
+ installation), the files go to a folder of the MATLAB preferences, or to the
+ temporary folder if that is not writable either. A folder that holds no solver
+ files, or a bundle that cannot be unpacked, is replaced by a new download.
+
+ Two builds exist. 'serial' runs the lanes of the solver one after the other
+ and is available for Linux, macOS and Windows. 'openmp' runs the lanes that
+ need double-double precision in parallel threads and is available for Linux
+ (x86_64); it gives the same numbers as 'serial', bit by bit, and is up to
+ four times faster per chain on large models. All bundles are built from the
+ source in this repository on their own platform. There is no bundle for
+ Linux on ARM.
+
+ Parameters
+ ----------
+ build : char
+     'serial' or 'openmp'.
+ quiet : logical
+     do not warn if the bundle cannot be downloaded (default false). A bundle
+     that cannot be downloaded is not tried again in the same MATLAB session.
+
+ Returns
+ -------
+ binDir : char
+     the folder with the mex files, or '' if there is no bundle of this build
+     for the platform or it cannot be downloaded or unpacked (then no error is
+     raised, so that the caller can choose another build).
+ reason : char
+     why binDir is empty ('' if it is not).
+
+ Notes
+ -----
+ The environment variable RAVEN_POLYTOPE_SOLVER_DIR points to a local folder
+ that replaces the download. The folder holds the bundles under their asset
+ names (for example polytopesampler-v1-linux-x86_64.zip), or the
+ unpacked files in a subfolder named after the build ('serial', 'openmp').
+ The bundles are unpacked into a temporary folder in that case, with a name
+ that is unique to the process. A variable that is set but empty counts as not
+ set. A folder or bundle without solver files, or a bundle that cannot be
+ unpacked, gives a warning and the empty result (nothing is downloaded then).
+
+ Examples
+ --------
+     binDir = downloadPolytopeSolver('openmp');
+
+ See also
+ --------
+ sampleCRHMC, <a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>, <a href="downloadRavenBinaries.html" class="code" title="function result = downloadRavenBinaries(items, varargin)">downloadRavenBinaries</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>	fetchToolboxAsset  Download (if needed) a toolbox-assets release asset.</li><li><a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>	findRAVENroot</li></ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="downloadRavenBinaries.html" class="code" title="function result = downloadRavenBinaries(items, varargin)">downloadRavenBinaries</a>	downloadRavenBinaries  Download the compiled files that RAVEN uses.</li></ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function failed = giveUp(failed, build, reason, quiet, remember)</a></li><li><a href="#_sub2" class="code">function install(root, binDir, tag, asset, version)</a></li><li><a href="#_sub3" class="code">function ok = hasSolverFiles(folder, version)</a></li><li><a href="#_sub4" class="code">function roots = cacheRoots()</a></li><li><a href="#_sub5" class="code">function ok = isWritable(folder)</a></li><li><a href="#_sub6" class="code">function [plat, description] = solverPlatform()</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [binDir, reason] = downloadPolytopeSolver(build, quiet)</a>
+0002 <span class="comment">% downloadPolytopeSolver  Provide the compiled solver of the PolytopeSampler.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% The sampler of sampleCRHMC needs a compiled mex solver (a sparse Cholesky</span>
+0005 <span class="comment">% factorisation in double and double-double precision). The files are not part</span>
+0006 <span class="comment">% of the RAVEN repository. This function downloads the bundle for the current</span>
+0007 <span class="comment">% platform from the toolbox-assets repository</span>
+0008 <span class="comment">% (https://github.com/CompMetEng/toolbox-assets) into</span>
+0009 <span class="comment">% src/external/PolytopeSampler/resources/bin/&lt;build&gt; when it is missing, and</span>
+0010 <span class="comment">% returns that folder. If that folder cannot be written (a read-only</span>
+0011 <span class="comment">% installation), the files go to a folder of the MATLAB preferences, or to the</span>
+0012 <span class="comment">% temporary folder if that is not writable either. A folder that holds no solver</span>
+0013 <span class="comment">% files, or a bundle that cannot be unpacked, is replaced by a new download.</span>
+0014 <span class="comment">%</span>
+0015 <span class="comment">% Two builds exist. 'serial' runs the lanes of the solver one after the other</span>
+0016 <span class="comment">% and is available for Linux, macOS and Windows. 'openmp' runs the lanes that</span>
+0017 <span class="comment">% need double-double precision in parallel threads and is available for Linux</span>
+0018 <span class="comment">% (x86_64); it gives the same numbers as 'serial', bit by bit, and is up to</span>
+0019 <span class="comment">% four times faster per chain on large models. All bundles are built from the</span>
+0020 <span class="comment">% source in this repository on their own platform. There is no bundle for</span>
+0021 <span class="comment">% Linux on ARM.</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Parameters</span>
+0024 <span class="comment">% ----------</span>
+0025 <span class="comment">% build : char</span>
+0026 <span class="comment">%     'serial' or 'openmp'.</span>
+0027 <span class="comment">% quiet : logical</span>
+0028 <span class="comment">%     do not warn if the bundle cannot be downloaded (default false). A bundle</span>
+0029 <span class="comment">%     that cannot be downloaded is not tried again in the same MATLAB session.</span>
+0030 <span class="comment">%</span>
+0031 <span class="comment">% Returns</span>
+0032 <span class="comment">% -------</span>
+0033 <span class="comment">% binDir : char</span>
+0034 <span class="comment">%     the folder with the mex files, or '' if there is no bundle of this build</span>
+0035 <span class="comment">%     for the platform or it cannot be downloaded or unpacked (then no error is</span>
+0036 <span class="comment">%     raised, so that the caller can choose another build).</span>
+0037 <span class="comment">% reason : char</span>
+0038 <span class="comment">%     why binDir is empty ('' if it is not).</span>
+0039 <span class="comment">%</span>
+0040 <span class="comment">% Notes</span>
+0041 <span class="comment">% -----</span>
+0042 <span class="comment">% The environment variable RAVEN_POLYTOPE_SOLVER_DIR points to a local folder</span>
+0043 <span class="comment">% that replaces the download. The folder holds the bundles under their asset</span>
+0044 <span class="comment">% names (for example polytopesampler-v1-linux-x86_64.zip), or the</span>
+0045 <span class="comment">% unpacked files in a subfolder named after the build ('serial', 'openmp').</span>
+0046 <span class="comment">% The bundles are unpacked into a temporary folder in that case, with a name</span>
+0047 <span class="comment">% that is unique to the process. A variable that is set but empty counts as not</span>
+0048 <span class="comment">% set. A folder or bundle without solver files, or a bundle that cannot be</span>
+0049 <span class="comment">% unpacked, gives a warning and the empty result (nothing is downloaded then).</span>
+0050 <span class="comment">%</span>
+0051 <span class="comment">% Examples</span>
+0052 <span class="comment">% --------</span>
+0053 <span class="comment">%     binDir = downloadPolytopeSolver('openmp');</span>
+0054 <span class="comment">%</span>
+0055 <span class="comment">% See also</span>
+0056 <span class="comment">% --------</span>
+0057 <span class="comment">% sampleCRHMC, fetchToolboxAsset, downloadRavenBinaries</span>
+0058 
+0059 <span class="keyword">if</span> nargin &lt; 2
+0060     quiet = false;
+0061 <span class="keyword">end</span>
+0062 <span class="keyword">persistent</span> failed unpacked ready
+0063 <span class="keyword">if</span> isempty(ready)
+0064     failed = struct(<span class="string">'build'</span>, {}, <span class="string">'reason'</span>, {});
+0065     unpacked = containers.Map();
+0066     ready = true;
+0067 <span class="keyword">end</span>
+0068 tag = <span class="string">'polytopesampler-v1'</span>;
+0069 version = <span class="string">'v1'</span>;
+0070 binDir = <span class="string">''</span>;
+0071 reason = <span class="string">''</span>;
+0072 <span class="keyword">if</span> ~ismember(build, {<span class="string">'serial'</span>, <span class="string">'openmp'</span>})
+0073     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'downloadPolytopeSolver: the build must be ''serial'' or ''openmp''.'</span>);
+0074 <span class="keyword">end</span>
+0075 [plat, platDescription] = <a href="#_sub6" class="code" title="subfunction [plat, description] = solverPlatform()">solverPlatform</a>();
+0076 <span class="keyword">if</span> isempty(plat)
+0077     reason = sprintf(<span class="string">'there is no compiled solver for this platform (%s)'</span>, platDescription);
+0078     failed = <a href="#_sub1" class="code" title="subfunction failed = giveUp(failed, build, reason, quiet, remember)">giveUp</a>(failed, build, reason, quiet, true);
+0079     <span class="keyword">return</span>
+0080 <span class="keyword">end</span>
+0081 <span class="keyword">if</span> strcmp(build, <span class="string">'openmp'</span>) &amp;&amp; ~strcmp(plat, <span class="string">'linux-x86_64'</span>)
+0082     reason = <span class="string">'the OpenMP build exists only for Linux on x86_64'</span>;
+0083     <span class="keyword">return</span>
+0084 <span class="keyword">end</span>
+0085 <span class="keyword">if</span> strcmp(build, <span class="string">'serial'</span>)
+0086     asset = [<span class="string">'polytopesampler-'</span> version <span class="string">'-'</span> plat <span class="string">'.zip'</span>];
+0087 <span class="keyword">else</span>
+0088     asset = [<span class="string">'polytopesampler-openmp-'</span> version <span class="string">'-'</span> plat <span class="string">'.zip'</span>];
+0089 <span class="keyword">end</span>
+0090 
+0091 <span class="comment">% a local folder replaces the download</span>
+0092 localDir = strtrim(getenv(<span class="string">'RAVEN_POLYTOPE_SOLVER_DIR'</span>));
+0093 <span class="keyword">if</span> ~isempty(localDir)
+0094     <span class="keyword">if</span> ~isfolder(localDir)
+0095         reason = sprintf(<span class="string">'RAVEN_POLYTOPE_SOLVER_DIR (%s) is not a folder'</span>, localDir);
+0096     <span class="keyword">elseif</span> isfolder(fullfile(localDir, build))
+0097         <span class="keyword">if</span> <a href="#_sub3" class="code" title="subfunction ok = hasSolverFiles(folder, version)">hasSolverFiles</a>(fullfile(localDir, build), <span class="string">''</span>)
+0098             binDir = fullfile(localDir, build);
+0099             <span class="keyword">return</span>
+0100         <span class="keyword">end</span>
+0101         reason = sprintf(<span class="string">'the folder %s has no solver files'</span>, fullfile(localDir, build));
+0102     <span class="keyword">elseif</span> ~isfile(fullfile(localDir, asset))
+0103         reason = sprintf(<span class="string">'RAVEN_POLYTOPE_SOLVER_DIR (%s) has no folder ''%s'' and no file %s'</span>, localDir, build, asset);
+0104     <span class="keyword">else</span>
+0105         zipFile = fullfile(localDir, asset);
+0106         d = dir(zipFile);
+0107         key = sprintf(<span class="string">'%s|%d|%.5f'</span>, zipFile, d.bytes, d.datenum);
+0108         <span class="keyword">if</span> isKey(unpacked, key) &amp;&amp; <a href="#_sub3" class="code" title="subfunction ok = hasSolverFiles(folder, version)">hasSolverFiles</a>(unpacked(key), <span class="string">''</span>)
+0109             binDir = unpacked(key);
+0110             <span class="keyword">return</span>
+0111         <span class="keyword">end</span>
+0112         <span class="comment">% a new folder for every process, so that sessions do not unpack into each other's files</span>
+0113         target = tempname;
+0114         <span class="keyword">try</span>
+0115             unzip(zipFile, target);
+0116             <span class="keyword">if</span> ~<a href="#_sub3" class="code" title="subfunction ok = hasSolverFiles(folder, version)">hasSolverFiles</a>(target, <span class="string">''</span>)
+0117                 error(<span class="string">'the file holds no solver files'</span>);
+0118             <span class="keyword">end</span>
+0119             unpacked(key) = target;
+0120             binDir = target;
+0121             <span class="keyword">return</span>
+0122         <span class="keyword">catch</span> ME
+0123             <span class="keyword">if</span> isfolder(target)
+0124                 rmdir(target, <span class="string">'s'</span>);
+0125             <span class="keyword">end</span>
+0126             reason = sprintf(<span class="string">'cannot unpack %s: %s'</span>, zipFile, strrep(ME.message, newline, <span class="string">' '</span>));
+0127         <span class="keyword">end</span>
+0128     <span class="keyword">end</span>
+0129     failed = <a href="#_sub1" class="code" title="subfunction failed = giveUp(failed, build, reason, quiet, remember)">giveUp</a>(failed, build, reason, quiet, false);
+0130     <span class="keyword">return</span>
+0131 <span class="keyword">end</span>
+0132 
+0133 repoBin = fullfile(<a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>(), <span class="string">'src'</span>, <span class="string">'external'</span>, <span class="string">'PolytopeSampler'</span>, <span class="string">'resources'</span>, <span class="string">'bin'</span>);
+0134 roots = [{repoBin}, <a href="#_sub4" class="code" title="subfunction roots = cacheRoots()">cacheRoots</a>()];
+0135 <span class="keyword">for</span> k = 1:numel(roots)
+0136     <span class="keyword">if</span> <a href="#_sub3" class="code" title="subfunction ok = hasSolverFiles(folder, version)">hasSolverFiles</a>(fullfile(roots{k}, build), version)
+0137         binDir = fullfile(roots{k}, build);
+0138         <span class="keyword">return</span>
+0139     <span class="keyword">end</span>
+0140 <span class="keyword">end</span>
+0141 known = find(strcmp({failed.build}, build), 1);
+0142 <span class="keyword">if</span> ~isempty(known)
+0143     reason = failed(known).reason;
+0144     <span class="keyword">return</span>
+0145 <span class="keyword">end</span>
+0146 installRoot = <span class="string">''</span>;
+0147 <span class="keyword">for</span> k = 1:numel(roots)
+0148     <span class="keyword">if</span> <a href="#_sub5" class="code" title="subfunction ok = isWritable(folder)">isWritable</a>(roots{k})
+0149         installRoot = roots{k};
+0150         <span class="keyword">break</span>
+0151     <span class="keyword">end</span>
+0152 <span class="keyword">end</span>
+0153 <span class="keyword">if</span> isempty(installRoot)
+0154     reason = <span class="string">'no folder is writable for the solver files (the RAVEN folder, the MATLAB preferences folder and the temporary folder)'</span>;
+0155     failed = <a href="#_sub1" class="code" title="subfunction failed = giveUp(failed, build, reason, quiet, remember)">giveUp</a>(failed, build, reason, quiet, true);
+0156     <span class="keyword">return</span>
+0157 <span class="keyword">end</span>
+0158 <span class="keyword">if</span> k &gt; 1 &amp;&amp; ~quiet
+0159     fprintf(<span class="string">'The RAVEN folder is not writable; the PolytopeSampler solver goes to %s.\n'</span>, installRoot);
+0160 <span class="keyword">end</span>
+0161 <span class="keyword">try</span>
+0162     binDir = fullfile(installRoot, build);
+0163     <a href="#_sub2" class="code" title="subfunction install(root, binDir, tag, asset, version)">install</a>(installRoot, binDir, tag, asset, version);
+0164 <span class="keyword">catch</span> ME
+0165     binDir = <span class="string">''</span>;
+0166     reason = strrep(ME.message, newline, <span class="string">' '</span>);
+0167     failed = <a href="#_sub1" class="code" title="subfunction failed = giveUp(failed, build, reason, quiet, remember)">giveUp</a>(failed, build, reason, quiet, true);
+0168 <span class="keyword">end</span>
+0169 <span class="keyword">end</span>
+0170 
+0171 <a name="_sub1" href="#_subfunctions" class="code">function failed = giveUp(failed, build, reason, quiet, remember)</a>
+0172 <span class="comment">% report that there is no solver; a failure of the download is remembered</span>
+0173 <span class="keyword">if</span> remember
+0174     failed(end+1) = struct(<span class="string">'build'</span>, build, <span class="string">'reason'</span>, reason);
+0175 <span class="keyword">end</span>
+0176 <span class="keyword">if</span> ~quiet
+0177     warning(<span class="string">'RAVEN:sampling'</span>, <span class="string">'Cannot get the %s solver of the PolytopeSampler: %s'</span>, build, reason);
+0178 <span class="keyword">end</span>
+0179 <span class="keyword">end</span>
+0180 
+0181 <a name="_sub2" href="#_subfunctions" class="code">function install(root, binDir, tag, asset, version)</a>
+0182 <span class="comment">% Download the bundle into root and unpack it to binDir. A file that cannot be</span>
+0183 <span class="comment">% unpacked (a corrupt or truncated download) is deleted and fetched once more.</span>
+0184 [~, suffix] = fileparts(tempname);
+0185 part = [binDir <span class="string">'.part_'</span> suffix];
+0186 <span class="keyword">for</span> attempt = 1:2
+0187     zipFile = <a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>(root, tag, asset);
+0188     <span class="keyword">try</span>
+0189         <span class="keyword">if</span> isfolder(part)
+0190             rmdir(part, <span class="string">'s'</span>);
+0191         <span class="keyword">end</span>
+0192         unzip(zipFile, part);
+0193         <span class="keyword">if</span> ~<a href="#_sub3" class="code" title="subfunction ok = hasSolverFiles(folder, version)">hasSolverFiles</a>(part, version)
+0194             error(<span class="string">'the bundle holds no solver files of version %s'</span>, version);
+0195         <span class="keyword">end</span>
+0196         <span class="keyword">break</span>
+0197     <span class="keyword">catch</span> ME
+0198         <span class="keyword">if</span> isfolder(part)
+0199             rmdir(part, <span class="string">'s'</span>);
+0200         <span class="keyword">end</span>
+0201         delete(zipFile);
+0202         <span class="keyword">if</span> attempt == 2
+0203             error(<span class="string">'the downloaded file %s cannot be used (%s); it was deleted'</span>, asset, strrep(ME.message, newline, <span class="string">' '</span>));
+0204         <span class="keyword">end</span>
+0205     <span class="keyword">end</span>
+0206 <span class="keyword">end</span>
+0207 <span class="keyword">if</span> isfolder(binDir)
+0208     rmdir(binDir, <span class="string">'s'</span>);
+0209 <span class="keyword">end</span>
+0210 movefile(part, binDir);
+0211 delete(zipFile);
+0212 <span class="keyword">end</span>
+0213 
+0214 <a name="_sub3" href="#_subfunctions" class="code">function ok = hasSolverFiles(folder, version)</a>
+0215 <span class="comment">% true if the folder has the compiled solver (and, if version is given, the</span>
+0216 <span class="comment">% VERSION file with that content)</span>
+0217 ok = false;
+0218 <span class="keyword">if</span> ~isfolder(folder) || isempty(dir(fullfile(folder, [<span class="string">'PackedChol0*.'</span> mexext])))
+0219     <span class="keyword">return</span>
+0220 <span class="keyword">end</span>
+0221 <span class="keyword">if</span> ~isempty(version)
+0222     versionFile = fullfile(folder, <span class="string">'VERSION'</span>);
+0223     ok = isfile(versionFile) &amp;&amp; strcmp(strtrim(fileread(versionFile)), version);
+0224 <span class="keyword">else</span>
+0225     ok = true;
+0226 <span class="keyword">end</span>
+0227 <span class="keyword">end</span>
+0228 
+0229 <a name="_sub4" href="#_subfunctions" class="code">function roots = cacheRoots()</a>
+0230 <span class="comment">% folders for the solver files if the RAVEN folder cannot be written</span>
+0231 roots = {};
+0232 <span class="keyword">try</span>
+0233     roots{end+1} = fullfile(prefdir, <span class="string">'RAVEN'</span>, <span class="string">'polytopesolver'</span>);
+0234 <span class="keyword">catch</span>
+0235 <span class="keyword">end</span>
+0236 user = getenv(<span class="string">'USER'</span>);
+0237 <span class="keyword">if</span> isempty(user)
+0238     user = getenv(<span class="string">'USERNAME'</span>);
+0239 <span class="keyword">end</span>
+0240 roots{end+1} = fullfile(tempdir, [<span class="string">'RAVEN_polytopesolver_'</span> regexprep(user, <span class="string">'[^\w]'</span>, <span class="string">'_'</span>)]);
+0241 <span class="keyword">end</span>
+0242 
+0243 <a name="_sub5" href="#_subfunctions" class="code">function ok = isWritable(folder)</a>
+0244 <span class="comment">% true if a file can be created in the folder (which is created if needed)</span>
+0245 ok = false;
+0246 <span class="keyword">if</span> ~isfolder(folder) &amp;&amp; ~mkdir(folder)
+0247     <span class="keyword">return</span>
+0248 <span class="keyword">end</span>
+0249 [~, name] = fileparts(tempname);
+0250 probe = fullfile(folder, [<span class="string">'.write_'</span> name]);
+0251 fid = fopen(probe, <span class="string">'w'</span>);
+0252 <span class="keyword">if</span> fid &lt; 0
+0253     <span class="keyword">return</span>
+0254 <span class="keyword">end</span>
+0255 fclose(fid);
+0256 delete(probe);
+0257 ok = true;
+0258 <span class="keyword">end</span>
+0259 
+0260 <a name="_sub6" href="#_subfunctions" class="code">function [plat, description] = solverPlatform()</a>
+0261 <span class="comment">% the platform of the bundles ('' if there is none) and a description for messages</span>
+0262 arch = computer(<span class="string">'arch'</span>);
+0263 description = arch;
+0264 <span class="keyword">switch</span> arch
+0265     <span class="keyword">case</span> <span class="string">'win64'</span>
+0266         plat = <span class="string">'windows-x86_64'</span>;
+0267     <span class="keyword">case</span> <span class="string">'maca64'</span>
+0268         plat = <span class="string">'macos-arm64'</span>;
+0269     <span class="keyword">case</span> <span class="string">'maci64'</span>
+0270         plat = <span class="string">'macos-x86_64'</span>;
+0271     <span class="keyword">case</span> <span class="string">'glnxa64'</span>
+0272         plat = <span class="string">'linux-x86_64'</span>;
+0273         [status, machine] = system(<span class="string">'uname -m'</span>);
+0274         <span class="keyword">if</span> status == 0 &amp;&amp; ~isempty(regexp(strtrim(machine), <span class="string">'^(aarch64|arm)'</span>, <span class="string">'once'</span>))
+0275             plat = <span class="string">''</span>;
+0276             description = [<span class="string">'Linux on '</span> strtrim(machine)];
+0277         <span class="keyword">end</span>
+0278     <span class="keyword">otherwise</span>
+0279         plat = <span class="string">''</span>;
+0280 <span class="keyword">end</span>
+0281 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

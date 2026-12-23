@@ -1,0 +1,378 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of readLipidConfig</title>
+  <meta name="keywords" content="readLipidConfig">
+  <meta name="description" content="readLipidConfig  Read the lipids: section of a config.yml and the tables it references.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">lipids</a> &gt; readLipidConfig.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for lipids&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>readLipidConfig
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>readLipidConfig  Read the lipids: section of a config.yml and the tables it references.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function config = readLipidConfig(configYml) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> readLipidConfig  Read the lipids: section of a config.yml and the tables it references.
+
+ The config describes how a pooled lipid model (one metabolite per lipid class) maps to
+ the SLIME model (one metabolite per chain combination): the chains, the lipid classes and
+ their species, the chain-specific reactions, the pools of acyl-CoA and fatty acid
+ metabolites and the measured class and chain abundances per condition. The Python
+ counterpart is raven_toolbox.lipids.read_config.
+
+ Parameters
+ ----------
+ configYml : char
+     path to config.yml. The tables are read from the folder that its tables: entry names,
+     relative to the folder of config.yml.
+
+ Returns
+ -------
+ config : struct
+     struct with the fields
+
+     - tables, defaultCondition, pooledBiomassRxn : char.
+     - slimeLayer : struct with the ids of the backbone_rxn, chain_rxn, merge_rxn,
+       backbone_exchange, chain_exchange, backbone_met, chain_met and lipid_met.
+     - chains : struct array with label, formula, chainMet, acylCoa (cell), fattyAcid (cell)
+       and code.
+     - excludedClasses : cell of class names.
+     - pools : struct array with kind, comp, met and rxn.
+     - classes : struct array with name, positions (double), nameStyle, formula, splitComp,
+       backboneMet, backboneFormula, transportRxn and biomassMet.
+     - species : struct array with lipidClass, comp, chains (cell, '' for an unoccupied
+       position), parentMet, metId, name, formula and splitRxnId.
+     - reactions : struct array with parentRxn, chains (char, as in the table), rxnId,
+       name, gpr, note and participants (the met=chains items of every class and pool
+       participant, separated by commas; '' when the table has no such column).
+     - exceptions : struct array with parentRxn, action and mapping.
+     - unexpanded : struct array with lipidClass, comp and met.
+     - classAbundance, chainAbundance : struct array with key (class or chain label),
+       condition (char) and value (double), one element per value in the table.
+
+ Examples
+ --------
+     config = readLipidConfig('data/yeastgem/config.yml');
+
+ See also
+ --------
+ <a href="readLipidProfile.html" class="code" title="function profile = readLipidProfile(configYml)">readLipidProfile</a>, parseYAML</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function value = optionalChar(s, field, default)</a></li><li><a href="#_sub2" class="code">function out = asCell(value)</a></li><li><a href="#_sub3" class="code">function out = asCellStr(s, field)</a></li><li><a href="#_sub4" class="code">function out = readRows(filename, oldNames, newNames)</a></li><li><a href="#_sub5" class="code">function out = readAbundance(filename, keyColumn)</a></li><li><a href="#_sub6" class="code">function [header, cells] = readTsv(filename)</a></li><li><a href="#_sub7" class="code">function records = splitRecords(text)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function config = readLipidConfig(configYml)</a>
+0002 <span class="comment">% readLipidConfig  Read the lipids: section of a config.yml and the tables it references.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% The config describes how a pooled lipid model (one metabolite per lipid class) maps to</span>
+0005 <span class="comment">% the SLIME model (one metabolite per chain combination): the chains, the lipid classes and</span>
+0006 <span class="comment">% their species, the chain-specific reactions, the pools of acyl-CoA and fatty acid</span>
+0007 <span class="comment">% metabolites and the measured class and chain abundances per condition. The Python</span>
+0008 <span class="comment">% counterpart is raven_toolbox.lipids.read_config.</span>
+0009 <span class="comment">%</span>
+0010 <span class="comment">% Parameters</span>
+0011 <span class="comment">% ----------</span>
+0012 <span class="comment">% configYml : char</span>
+0013 <span class="comment">%     path to config.yml. The tables are read from the folder that its tables: entry names,</span>
+0014 <span class="comment">%     relative to the folder of config.yml.</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">% Returns</span>
+0017 <span class="comment">% -------</span>
+0018 <span class="comment">% config : struct</span>
+0019 <span class="comment">%     struct with the fields</span>
+0020 <span class="comment">%</span>
+0021 <span class="comment">%     - tables, defaultCondition, pooledBiomassRxn : char.</span>
+0022 <span class="comment">%     - slimeLayer : struct with the ids of the backbone_rxn, chain_rxn, merge_rxn,</span>
+0023 <span class="comment">%       backbone_exchange, chain_exchange, backbone_met, chain_met and lipid_met.</span>
+0024 <span class="comment">%     - chains : struct array with label, formula, chainMet, acylCoa (cell), fattyAcid (cell)</span>
+0025 <span class="comment">%       and code.</span>
+0026 <span class="comment">%     - excludedClasses : cell of class names.</span>
+0027 <span class="comment">%     - pools : struct array with kind, comp, met and rxn.</span>
+0028 <span class="comment">%     - classes : struct array with name, positions (double), nameStyle, formula, splitComp,</span>
+0029 <span class="comment">%       backboneMet, backboneFormula, transportRxn and biomassMet.</span>
+0030 <span class="comment">%     - species : struct array with lipidClass, comp, chains (cell, '' for an unoccupied</span>
+0031 <span class="comment">%       position), parentMet, metId, name, formula and splitRxnId.</span>
+0032 <span class="comment">%     - reactions : struct array with parentRxn, chains (char, as in the table), rxnId,</span>
+0033 <span class="comment">%       name, gpr, note and participants (the met=chains items of every class and pool</span>
+0034 <span class="comment">%       participant, separated by commas; '' when the table has no such column).</span>
+0035 <span class="comment">%     - exceptions : struct array with parentRxn, action and mapping.</span>
+0036 <span class="comment">%     - unexpanded : struct array with lipidClass, comp and met.</span>
+0037 <span class="comment">%     - classAbundance, chainAbundance : struct array with key (class or chain label),</span>
+0038 <span class="comment">%       condition (char) and value (double), one element per value in the table.</span>
+0039 <span class="comment">%</span>
+0040 <span class="comment">% Examples</span>
+0041 <span class="comment">% --------</span>
+0042 <span class="comment">%     config = readLipidConfig('data/yeastgem/config.yml');</span>
+0043 <span class="comment">%</span>
+0044 <span class="comment">% See also</span>
+0045 <span class="comment">% --------</span>
+0046 <span class="comment">% readLipidProfile, parseYAML</span>
+0047 
+0048 doc = parseYAML(configYml);
+0049 <span class="keyword">if</span> ~isfield(doc, <span class="string">'lipids'</span>)
+0050     error(<span class="string">'readLipidConfig:noSection'</span>, <span class="string">'%s has no lipids: section'</span>, configYml);
+0051 <span class="keyword">end</span>
+0052 section = doc.lipids;
+0053 config.tables = <a href="#_sub1" class="code" title="subfunction value = optionalChar(s, field, default)">optionalChar</a>(section, <span class="string">'tables'</span>, <span class="string">'lipids/'</span>);
+0054 config.defaultCondition = <a href="#_sub1" class="code" title="subfunction value = optionalChar(s, field, default)">optionalChar</a>(section, <span class="string">'default_condition'</span>, <span class="string">'REF'</span>);
+0055 config.pooledBiomassRxn = <a href="#_sub1" class="code" title="subfunction value = optionalChar(s, field, default)">optionalChar</a>(section, <span class="string">'pooled_biomass_rxn'</span>, <span class="string">''</span>);
+0056 config.slimeLayer = struct();
+0057 <span class="keyword">if</span> isfield(section, <span class="string">'slime_layer'</span>) &amp;&amp; isstruct(section.slime_layer)
+0058     config.slimeLayer = section.slime_layer;
+0059 <span class="keyword">end</span>
+0060 
+0061 config.chains = struct(<span class="string">'label'</span>, {}, <span class="string">'formula'</span>, {}, <span class="string">'chainMet'</span>, {}, <span class="string">'acylCoa'</span>, {}, <span class="keyword">...</span>
+0062     <span class="string">'fattyAcid'</span>, {}, <span class="string">'code'</span>, {});
+0063 <span class="keyword">if</span> isfield(section, <span class="string">'chains'</span>)
+0064     entries = <a href="#_sub2" class="code" title="subfunction out = asCell(value)">asCell</a>(section.chains);
+0065     <span class="keyword">for</span> i = 1:numel(entries)
+0066         c = entries{i};
+0067         config.chains(i).label = <a href="#_sub1" class="code" title="subfunction value = optionalChar(s, field, default)">optionalChar</a>(c, <span class="string">'label'</span>, <span class="string">''</span>);
+0068         config.chains(i).formula = <a href="#_sub1" class="code" title="subfunction value = optionalChar(s, field, default)">optionalChar</a>(c, <span class="string">'formula'</span>, <span class="string">''</span>);
+0069         config.chains(i).chainMet = <a href="#_sub1" class="code" title="subfunction value = optionalChar(s, field, default)">optionalChar</a>(c, <span class="string">'chain_met'</span>, <span class="string">''</span>);
+0070         config.chains(i).acylCoa = <a href="#_sub3" class="code" title="subfunction out = asCellStr(s, field)">asCellStr</a>(c, <span class="string">'acyl_coa'</span>);
+0071         config.chains(i).fattyAcid = <a href="#_sub3" class="code" title="subfunction out = asCellStr(s, field)">asCellStr</a>(c, <span class="string">'fatty_acid'</span>);
+0072         config.chains(i).code = <a href="#_sub1" class="code" title="subfunction value = optionalChar(s, field, default)">optionalChar</a>(c, <span class="string">'code'</span>, <span class="string">''</span>);
+0073     <span class="keyword">end</span>
+0074 <span class="keyword">end</span>
+0075 config.excludedClasses = <a href="#_sub3" class="code" title="subfunction out = asCellStr(s, field)">asCellStr</a>(section, <span class="string">'excluded_classes'</span>);
+0076 
+0077 config.pools = struct(<span class="string">'kind'</span>, {}, <span class="string">'comp'</span>, {}, <span class="string">'met'</span>, {}, <span class="string">'rxn'</span>, {});
+0078 <span class="keyword">if</span> isfield(section, <span class="string">'pools'</span>) &amp;&amp; isstruct(section.pools)
+0079     kinds = fieldnames(section.pools);
+0080     <span class="keyword">for</span> k = 1:numel(kinds)
+0081         byComp = section.pools.(kinds{k});
+0082         comps = fieldnames(byComp);
+0083         <span class="keyword">for</span> j = 1:numel(comps)
+0084             config.pools(end+1) = struct(<span class="string">'kind'</span>, kinds{k}, <span class="string">'comp'</span>, comps{j}, <span class="keyword">...</span>
+0085                 <span class="string">'met'</span>, byComp.(comps{j}).met, <span class="string">'rxn'</span>, byComp.(comps{j}).rxn); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0086         <span class="keyword">end</span>
+0087     <span class="keyword">end</span>
+0088 <span class="keyword">end</span>
+0089 
+0090 tables = fullfile(fileparts(configYml), config.tables);
+0091 config.classes = <a href="#_sub4" class="code" title="subfunction out = readRows(filename, oldNames, newNames)">readRows</a>(fullfile(tables, <span class="string">'classes.tsv'</span>), <span class="keyword">...</span>
+0092     {<span class="string">'class'</span>, <span class="string">'positions'</span>, <span class="string">'name_style'</span>, <span class="string">'formula'</span>, <span class="string">'split_comp'</span>, <span class="string">'backbone_met'</span>, <span class="keyword">...</span>
+0093      <span class="string">'backbone_formula'</span>, <span class="string">'transport_rxn'</span>, <span class="string">'biomass_met'</span>}, <span class="keyword">...</span>
+0094     {<span class="string">'name'</span>, <span class="string">'positions'</span>, <span class="string">'nameStyle'</span>, <span class="string">'formula'</span>, <span class="string">'splitComp'</span>, <span class="string">'backboneMet'</span>, <span class="keyword">...</span>
+0095      <span class="string">'backboneFormula'</span>, <span class="string">'transportRxn'</span>, <span class="string">'biomassMet'</span>});
+0096 <span class="keyword">for</span> i = 1:numel(config.classes)
+0097     config.classes(i).positions = str2double(config.classes(i).positions);
+0098     <span class="keyword">if</span> isnan(config.classes(i).positions)
+0099         config.classes(i).positions = 0;
+0100     <span class="keyword">end</span>
+0101 <span class="keyword">end</span>
+0102 config.species = <a href="#_sub4" class="code" title="subfunction out = readRows(filename, oldNames, newNames)">readRows</a>(fullfile(tables, <span class="string">'species.tsv'</span>), <span class="keyword">...</span>
+0103     {<span class="string">'class'</span>, <span class="string">'comp'</span>, <span class="string">'chains'</span>, <span class="string">'parent_met'</span>, <span class="string">'met_id'</span>, <span class="string">'name'</span>, <span class="string">'formula'</span>, <span class="string">'split_rxn_id'</span>}, <span class="keyword">...</span>
+0104     {<span class="string">'lipidClass'</span>, <span class="string">'comp'</span>, <span class="string">'chains'</span>, <span class="string">'parentMet'</span>, <span class="string">'metId'</span>, <span class="string">'name'</span>, <span class="string">'formula'</span>, <span class="string">'splitRxnId'</span>});
+0105 <span class="keyword">for</span> i = 1:numel(config.species)
+0106     config.species(i).chains = chainsFromText(config.species(i).chains);
+0107 <span class="keyword">end</span>
+0108 config.reactions = <a href="#_sub4" class="code" title="subfunction out = readRows(filename, oldNames, newNames)">readRows</a>(fullfile(tables, <span class="string">'reactions.tsv'</span>), <span class="keyword">...</span>
+0109     {<span class="string">'parent_rxn'</span>, <span class="string">'chains'</span>, <span class="string">'rxn_id'</span>, <span class="string">'name'</span>, <span class="string">'gpr'</span>, <span class="string">'note'</span>, <span class="string">'participants'</span>}, <span class="keyword">...</span>
+0110     {<span class="string">'parentRxn'</span>, <span class="string">'chains'</span>, <span class="string">'rxnId'</span>, <span class="string">'name'</span>, <span class="string">'gpr'</span>, <span class="string">'note'</span>, <span class="string">'participants'</span>});
+0111 config.exceptions = <a href="#_sub4" class="code" title="subfunction out = readRows(filename, oldNames, newNames)">readRows</a>(fullfile(tables, <span class="string">'exceptions.tsv'</span>), <span class="keyword">...</span>
+0112     {<span class="string">'parent_rxn'</span>, <span class="string">'action'</span>, <span class="string">'mapping'</span>}, {<span class="string">'parentRxn'</span>, <span class="string">'action'</span>, <span class="string">'mapping'</span>});
+0113 config.unexpanded = <a href="#_sub4" class="code" title="subfunction out = readRows(filename, oldNames, newNames)">readRows</a>(fullfile(tables, <span class="string">'unexpanded.tsv'</span>), <span class="keyword">...</span>
+0114     {<span class="string">'class'</span>, <span class="string">'comp'</span>, <span class="string">'met'</span>}, {<span class="string">'lipidClass'</span>, <span class="string">'comp'</span>, <span class="string">'met'</span>});
+0115 config.classAbundance = <a href="#_sub5" class="code" title="subfunction out = readAbundance(filename, keyColumn)">readAbundance</a>(fullfile(tables, <span class="string">'class_abundance.tsv'</span>), <span class="string">'class'</span>);
+0116 config.chainAbundance = <a href="#_sub5" class="code" title="subfunction out = readAbundance(filename, keyColumn)">readAbundance</a>(fullfile(tables, <span class="string">'chain_abundance.tsv'</span>), <span class="string">'chain'</span>);
+0117 <span class="keyword">end</span>
+0118 
+0119 <a name="_sub1" href="#_subfunctions" class="code">function value = optionalChar(s, field, default)</a>
+0120 <span class="keyword">if</span> isstruct(s) &amp;&amp; isfield(s, field) &amp;&amp; ~isempty(s.(field))
+0121     value = char(string(s.(field)));
+0122 <span class="keyword">else</span>
+0123     value = default;
+0124 <span class="keyword">end</span>
+0125 <span class="keyword">end</span>
+0126 
+0127 <a name="_sub2" href="#_subfunctions" class="code">function out = asCell(value)</a>
+0128 <span class="keyword">if</span> iscell(value)
+0129     out = value(:)';
+0130 <span class="keyword">elseif</span> isempty(value)
+0131     out = {};
+0132 <span class="keyword">else</span>
+0133     out = {value};
+0134 <span class="keyword">end</span>
+0135 <span class="keyword">end</span>
+0136 
+0137 <a name="_sub3" href="#_subfunctions" class="code">function out = asCellStr(s, field)</a>
+0138 <span class="comment">% A list in the YAML as a cell row of char; absent or empty gives {}.</span>
+0139 out = {};
+0140 <span class="keyword">if</span> isstruct(s) &amp;&amp; isfield(s, field) &amp;&amp; ~isempty(s.(field))
+0141     out = cellfun(@(x) char(string(x)), <a href="#_sub2" class="code" title="subfunction out = asCell(value)">asCell</a>(s.(field)), <span class="string">'UniformOutput'</span>, false);
+0142 <span class="keyword">end</span>
+0143 <span class="keyword">end</span>
+0144 
+0145 <a name="_sub4" href="#_subfunctions" class="code">function out = readRows(filename, oldNames, newNames)</a>
+0146 <span class="comment">% Struct array with the columns oldNames of the table under the names newNames.</span>
+0147 <span class="comment">% A column that the table lacks is ''; an empty table gives an empty struct array.</span>
+0148 args = [newNames; repmat({{}}, 1, numel(newNames))];
+0149 out = struct(args{:});
+0150 [header, cells] = <a href="#_sub6" class="code" title="subfunction [header, cells] = readTsv(filename)">readTsv</a>(filename);
+0151 [found, col] = ismember(oldNames, header);
+0152 <span class="keyword">for</span> i = 1:size(cells, 1)
+0153     <span class="keyword">for</span> j = 1:numel(oldNames)
+0154         <span class="keyword">if</span> found(j)
+0155             out(i).(newNames{j}) = cells{i, col(j)};
+0156         <span class="keyword">else</span>
+0157             out(i).(newNames{j}) = <span class="string">''</span>;
+0158         <span class="keyword">end</span>
+0159     <span class="keyword">end</span>
+0160 <span class="keyword">end</span>
+0161 <span class="keyword">end</span>
+0162 
+0163 <a name="_sub5" href="#_subfunctions" class="code">function out = readAbundance(filename, keyColumn)</a>
+0164 out = struct(<span class="string">'key'</span>, {}, <span class="string">'condition'</span>, {}, <span class="string">'value'</span>, {});
+0165 [header, cells] = <a href="#_sub6" class="code" title="subfunction [header, cells] = readTsv(filename)">readTsv</a>(filename);
+0166 <span class="keyword">if</span> isempty(cells)
+0167     <span class="keyword">return</span>;
+0168 <span class="keyword">end</span>
+0169 isKeyColumn = strcmp(header, keyColumn);
+0170 <span class="keyword">if</span> nnz(isKeyColumn) ~= 1
+0171     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s needs one column %s'</span>, filename, keyColumn);
+0172 <span class="keyword">end</span>
+0173 <span class="keyword">for</span> i = 1:size(cells, 1)
+0174     <span class="keyword">for</span> j = find(~isKeyColumn)
+0175         text = cells{i, j};
+0176         <span class="keyword">if</span> contains(text, <span class="string">','</span>)
+0177             <span class="comment">% str2double drops commas</span>
+0178             error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s: the number %s has a comma; use a decimal point'</span>, filename, text);
+0179         <span class="keyword">end</span>
+0180         <span class="keyword">if</span> ~isempty(text)
+0181             out(end+1) = struct(<span class="string">'key'</span>, cells{i, isKeyColumn}, <span class="keyword">...</span>
+0182                 <span class="string">'condition'</span>, header{j}, <span class="string">'value'</span>, str2double(text)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0183         <span class="keyword">end</span>
+0184     <span class="keyword">end</span>
+0185 <span class="keyword">end</span>
+0186 <span class="keyword">end</span>
+0187 
+0188 <a name="_sub6" href="#_subfunctions" class="code">function [header, cells] = readTsv(filename)</a>
+0189 <span class="comment">% readTsv  Read a tab-delimited file with a header line.</span>
+0190 <span class="comment">%</span>
+0191 <span class="comment">% Every field is a char row vector, empty fields give ''. A field can be quoted with double</span>
+0192 <span class="comment">% quotes, as the csv module of Python writes a field that holds a quote, a tab or a line</span>
+0193 <span class="comment">% break; a quote inside a quoted field is doubled. A missing file gives empty outputs. Rows keep</span>
+0194 <span class="comment">% the order of the file.</span>
+0195 <span class="comment">%</span>
+0196 <span class="comment">% Parameters</span>
+0197 <span class="comment">% ----------</span>
+0198 <span class="comment">% filename : char</span>
+0199 <span class="comment">%     path to the file.</span>
+0200 <span class="comment">%</span>
+0201 <span class="comment">% Returns</span>
+0202 <span class="comment">% -------</span>
+0203 <span class="comment">% header : cell</span>
+0204 <span class="comment">%     the names of the columns, as a cell row.</span>
+0205 <span class="comment">% cells : cell</span>
+0206 <span class="comment">%     the fields, data lines in rows and columns as in the header.</span>
+0207 
+0208 header = {};
+0209 cells = {};
+0210 <span class="keyword">if</span> ~isfile(filename)
+0211     <span class="keyword">return</span>;
+0212 <span class="keyword">end</span>
+0213 text = fileread(filename);
+0214 <span class="keyword">if</span> contains(text, <span class="string">'&quot;'</span>)
+0215     table = <a href="#_sub7" class="code" title="subfunction records = splitRecords(text)">splitRecords</a>(text);
+0216 <span class="keyword">else</span>
+0217     <span class="comment">% no quoted field: split at the line breaks and the tabs, which is much faster</span>
+0218     lines = strsplit(strrep(strrep(text, sprintf(<span class="string">'\r\n'</span>), newline), sprintf(<span class="string">'\r'</span>), newline), <span class="keyword">...</span>
+0219         newline, <span class="string">'CollapseDelimiters'</span>, false);
+0220     lines = lines(~cellfun(@isempty, lines));
+0221     table = cellfun(@(l) strsplit(l, sprintf(<span class="string">'\t'</span>), <span class="string">'CollapseDelimiters'</span>, false), lines, <span class="keyword">...</span>
+0222         <span class="string">'UniformOutput'</span>, false);
+0223 <span class="keyword">end</span>
+0224 <span class="keyword">if</span> isempty(table)
+0225     <span class="keyword">return</span>;
+0226 <span class="keyword">end</span>
+0227 header = table{1};
+0228 cells = repmat({<span class="string">''</span>}, numel(table) - 1, numel(header));
+0229 <span class="keyword">for</span> i = 2:numel(table)
+0230     n = min(numel(table{i}), numel(header));
+0231     cells(i-1, 1:n) = table{i}(1:n);
+0232 <span class="keyword">end</span>
+0233 <span class="keyword">end</span>
+0234 
+0235 <a name="_sub7" href="#_subfunctions" class="code">function records = splitRecords(text)</a>
+0236 <span class="comment">% Split the text into records of fields; handles quoted fields and CRLF or LF line ends.</span>
+0237 records = {};
+0238 fields = {};
+0239 field = <span class="string">''</span>;
+0240 inQuotes = false;
+0241 i = 1;
+0242 n = numel(text);
+0243 pending = false;        <span class="comment">% a record has started (a field, a tab or a quote has been read)</span>
+0244 <span class="keyword">while</span> i &lt;= n
+0245     c = text(i);
+0246     <span class="keyword">if</span> inQuotes
+0247         <span class="keyword">if</span> c == <span class="string">'&quot;'</span>
+0248             <span class="keyword">if</span> i &lt; n &amp;&amp; text(i+1) == <span class="string">'&quot;'</span>
+0249                 field(end+1) = <span class="string">'&quot;'</span>; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0250                 i = i + 1;
+0251             <span class="keyword">else</span>
+0252                 inQuotes = false;
+0253             <span class="keyword">end</span>
+0254         <span class="keyword">else</span>
+0255             field(end+1) = c; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0256         <span class="keyword">end</span>
+0257     <span class="keyword">elseif</span> c == <span class="string">'&quot;'</span> &amp;&amp; isempty(field)
+0258         inQuotes = true;
+0259         pending = true;
+0260     <span class="keyword">elseif</span> c == sprintf(<span class="string">'\t'</span>)
+0261         fields{end+1} = field; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0262         field = <span class="string">''</span>;
+0263         pending = true;
+0264     <span class="keyword">elseif</span> c == sprintf(<span class="string">'\n'</span>) || c == sprintf(<span class="string">'\r'</span>)
+0265         <span class="keyword">if</span> c == sprintf(<span class="string">'\r'</span>) &amp;&amp; i &lt; n &amp;&amp; text(i+1) == sprintf(<span class="string">'\n'</span>)
+0266             i = i + 1;
+0267         <span class="keyword">end</span>
+0268         <span class="keyword">if</span> pending || ~isempty(field)
+0269             fields{end+1} = field; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0270             records{end+1} = fields; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0271         <span class="keyword">end</span>
+0272         fields = {};
+0273         field = <span class="string">''</span>;
+0274         pending = false;
+0275     <span class="keyword">else</span>
+0276         field(end+1) = c; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0277         pending = true;
+0278     <span class="keyword">end</span>
+0279     i = i + 1;
+0280 <span class="keyword">end</span>
+0281 <span class="keyword">if</span> pending || ~isempty(field)
+0282     fields{end+1} = field;
+0283     records{end+1} = fields;
+0284 <span class="keyword">end</span>
+0285 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

@@ -53,7 +53,7 @@
      cell array with the IDs of reactions that will be fitted to.
  valuesToFit : double
      matrix with the corresponding values for each rxnsToFit (columns are
-     reactions).
+     reactions). NaN is a value that is not measured and is left out.
  parameterPositions : struct
      structure that determines where the parameters are in the
      stoichiometric matrix, with fields:
@@ -69,9 +69,12 @@
  fitToRatio : logical
      true to fit the ratio of simulated to measured values, false to fit
      the absolute difference. The ratio limits the influence of large
-     fluxes on the residual sum of squares (default true).
+     fluxes on the residual sum of squares. A measured value of 0 has no
+     ratio and contributes its absolute difference (default true).
  initialGuess : double
-     initial guess of the parameters (default ones).
+     initial guess of the parameters (default ones). An error is raised if
+     the model is infeasible with it. During the search, parameter values
+     for which the model is infeasible are rejected.
  plotFitting : logical
      true to plot the measured values and the fitted fluxes against
      xValues (default false).
@@ -137,7 +140,7 @@ This function is called by:
 0025 <span class="comment">%     cell array with the IDs of reactions that will be fitted to.</span>
 0026 <span class="comment">% valuesToFit : double</span>
 0027 <span class="comment">%     matrix with the corresponding values for each rxnsToFit (columns are</span>
-0028 <span class="comment">%     reactions).</span>
+0028 <span class="comment">%     reactions). NaN is a value that is not measured and is left out.</span>
 0029 <span class="comment">% parameterPositions : struct</span>
 0030 <span class="comment">%     structure that determines where the parameters are in the</span>
 0031 <span class="comment">%     stoichiometric matrix, with fields:</span>
@@ -153,105 +156,118 @@ This function is called by:
 0041 <span class="comment">% fitToRatio : logical</span>
 0042 <span class="comment">%     true to fit the ratio of simulated to measured values, false to fit</span>
 0043 <span class="comment">%     the absolute difference. The ratio limits the influence of large</span>
-0044 <span class="comment">%     fluxes on the residual sum of squares (default true).</span>
-0045 <span class="comment">% initialGuess : double</span>
-0046 <span class="comment">%     initial guess of the parameters (default ones).</span>
-0047 <span class="comment">% plotFitting : logical</span>
-0048 <span class="comment">%     true to plot the measured values and the fitted fluxes against</span>
-0049 <span class="comment">%     xValues (default false).</span>
-0050 <span class="comment">%</span>
-0051 <span class="comment">% Returns</span>
-0052 <span class="comment">% -------</span>
-0053 <span class="comment">% parameters : double</span>
-0054 <span class="comment">%     fitted parameters (absolute values) in the same order as in</span>
-0055 <span class="comment">%     parameterPositions.</span>
-0056 <span class="comment">% fitnessScore : double</span>
-0057 <span class="comment">%     the corresponding residual sum of squares.</span>
-0058 <span class="comment">% exitFlag : double</span>
-0059 <span class="comment">%     exit status returned by fminsearch.</span>
-0060 <span class="comment">% newModel : struct</span>
-0061 <span class="comment">%     updated model structure with the fitted parameters. It is assigned</span>
-0062 <span class="comment">%     only when plotFitting is true.</span>
-0063 <span class="comment">%</span>
-0064 <span class="comment">% Examples</span>
-0065 <span class="comment">% --------</span>
-0066 <span class="comment">%     [parameters, fitnessScore, exitFlag, newModel]=fitParameters(model,...</span>
-0067 <span class="comment">%         xRxns,xValues,rxnsToFit,valuesToFit,parameterPositions,fitToRatio,...</span>
-0068 <span class="comment">%         initialGuess,plotFitting);</span>
-0069 
-0070 p=parseRAVENargs(varargin, {<span class="string">'fitToRatio'</span>,true; <span class="string">'initialGuess'</span>,[]; <span class="string">'plotFitting'</span>,false});
-0071 fitToRatio=p.fitToRatio;
-0072 initialGuess=p.initialGuess;
-0073 <span class="keyword">if</span> isempty(initialGuess)
-0074     initialGuess=ones(numel(parameterPositions.position),1);
-0075 <span class="keyword">end</span>
-0076 plotFitting=p.plotFitting;
-0077 
-0078 xRxns=convertCharArray(xRxns);
-0079 rxnsToFit=convertCharArray(rxnsToFit);
+0044 <span class="comment">%     fluxes on the residual sum of squares. A measured value of 0 has no</span>
+0045 <span class="comment">%     ratio and contributes its absolute difference (default true).</span>
+0046 <span class="comment">% initialGuess : double</span>
+0047 <span class="comment">%     initial guess of the parameters (default ones). An error is raised if</span>
+0048 <span class="comment">%     the model is infeasible with it. During the search, parameter values</span>
+0049 <span class="comment">%     for which the model is infeasible are rejected.</span>
+0050 <span class="comment">% plotFitting : logical</span>
+0051 <span class="comment">%     true to plot the measured values and the fitted fluxes against</span>
+0052 <span class="comment">%     xValues (default false).</span>
+0053 <span class="comment">%</span>
+0054 <span class="comment">% Returns</span>
+0055 <span class="comment">% -------</span>
+0056 <span class="comment">% parameters : double</span>
+0057 <span class="comment">%     fitted parameters (absolute values) in the same order as in</span>
+0058 <span class="comment">%     parameterPositions.</span>
+0059 <span class="comment">% fitnessScore : double</span>
+0060 <span class="comment">%     the corresponding residual sum of squares.</span>
+0061 <span class="comment">% exitFlag : double</span>
+0062 <span class="comment">%     exit status returned by fminsearch.</span>
+0063 <span class="comment">% newModel : struct</span>
+0064 <span class="comment">%     updated model structure with the fitted parameters. It is assigned</span>
+0065 <span class="comment">%     only when plotFitting is true.</span>
+0066 <span class="comment">%</span>
+0067 <span class="comment">% Examples</span>
+0068 <span class="comment">% --------</span>
+0069 <span class="comment">%     [parameters, fitnessScore, exitFlag, newModel]=fitParameters(model,...</span>
+0070 <span class="comment">%         xRxns,xValues,rxnsToFit,valuesToFit,parameterPositions,fitToRatio,...</span>
+0071 <span class="comment">%         initialGuess,plotFitting);</span>
+0072 
+0073 p=parseRAVENargs(varargin, {<span class="string">'fitToRatio'</span>,true; <span class="string">'initialGuess'</span>,[]; <span class="string">'plotFitting'</span>,false});
+0074 fitToRatio=p.fitToRatio;
+0075 initialGuess=p.initialGuess;
+0076 <span class="keyword">if</span> isempty(initialGuess)
+0077     initialGuess=ones(numel(parameterPositions.position),1);
+0078 <span class="keyword">end</span>
+0079 plotFitting=p.plotFitting;
 0080 
-0081 <span class="comment">%Find the indexes of reactions that will be fitted</span>
-0082 [I, rxnsToFitIndexes]=ismember(rxnsToFit,model.rxns);
+0081 xRxns=convertCharArray(xRxns);
+0082 rxnsToFit=convertCharArray(rxnsToFit);
 0083 
-0084 <span class="keyword">if</span> ~all(I)
-0085     EM=<span class="string">'Could not find all reactions in rxnsToFit'</span>;
-0086     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0087 <span class="keyword">end</span>
-0088 
-0089 <span class="comment">%Find the indexes of reactions that will be used for constraints.</span>
-0090 [I, xRxnsIndexes]=ismember(xRxns,model.rxns);
+0084 <span class="comment">%Find the indexes of reactions that will be fitted</span>
+0085 [I, rxnsToFitIndexes]=ismember(rxnsToFit,model.rxns);
+0086 
+0087 <span class="keyword">if</span> ~all(I)
+0088     EM=<span class="string">'Could not find all reactions in rxnsToFit'</span>;
+0089     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0090 <span class="keyword">end</span>
 0091 
-0092 <span class="keyword">if</span> ~all(I)
-0093     EM=<span class="string">'Could not find all reactions in xRxns'</span>;
-0094     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0095 <span class="keyword">end</span>
-0096 
-0097 [parameters, fitnessScore, exitFlag]=fminsearch(@(parameters) <a href="#_sub1" class="code" title="subfunction [rss, resultingFluxes, newModel]=getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio)">getRSS</a>(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio),initialGuess);
-0098 
-0099 parameters=abs(parameters);
-0100 
-0101 <span class="keyword">if</span> plotFitting==true
-0102     <span class="comment">%Set the resulting parameters</span>
-0103     [~, resultingFluxes, newModel]=<a href="#_sub1" class="code" title="subfunction [rss, resultingFluxes, newModel]=getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio)">getRSS</a>(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,true);
-0104     plot(xValues,valuesToFit,<span class="string">'o'</span>,xValues,resultingFluxes,<span class="string">'-*'</span>);
-0105 <span class="keyword">end</span>
-0106 <span class="keyword">end</span>
-0107 
-0108 <a name="_sub1" href="#_subfunctions" class="code">function [rss, resultingFluxes, newModel]=getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio)</a>
-0109 parameters=abs(parameters);
-0110 
-0111 <span class="comment">%Set the parameters at the positions specified in parameterPositions</span>
-0112 <span class="keyword">for</span> i=1:numel(parameterPositions.position)
-0113     <span class="comment">%Set positive</span>
-0114     model.S(parameterPositions.position{i}(parameterPositions.isNegative{i}==false))=parameters(i);
-0115     
-0116     <span class="comment">%Set negative</span>
-0117     model.S(parameterPositions.position{i}(parameterPositions.isNegative{i}==true))=parameters(i)*-1;
-0118 <span class="keyword">end</span>
-0119 
-0120 <span class="comment">%Also return an updated model</span>
-0121 newModel=model;
-0122 
-0123 <span class="comment">%Loop through each data point, set xRxns to xValues and calculate the sum</span>
-0124 <span class="comment">%of squares for the rxnsToFit</span>
-0125 rss=0;
-0126 resultingFluxes=[];
-0127 <span class="keyword">for</span> i=1:size(xValues,1)
-0128     model.lb(xRxnsIndexes)=xValues(i,:);
-0129     model.ub(xRxnsIndexes)=xValues(i,:);
-0130     
-0131     sol=solveLP(model);
-0132     
-0133     <span class="comment">%Calculate the rss</span>
-0134     <span class="keyword">if</span> fitToRatio==false
-0135         rs=sol.x(rxnsToFitIndexes)'-valuesToFit(i,:);
-0136     <span class="keyword">else</span>
-0137         rs=sol.x(rxnsToFitIndexes)'./valuesToFit(i,:)-ones(1,size(valuesToFit,2));
-0138     <span class="keyword">end</span>
-0139     rss=rss+rs*rs';
-0140     resultingFluxes=[resultingFluxes sol.x(rxnsToFitIndexes)];
-0141 <span class="keyword">end</span>
-0142 <span class="keyword">end</span></pre></div>
+0092 <span class="comment">%Find the indexes of reactions that will be used for constraints.</span>
+0093 [I, xRxnsIndexes]=ismember(xRxns,model.rxns);
+0094 
+0095 <span class="keyword">if</span> ~all(I)
+0096     EM=<span class="string">'Could not find all reactions in xRxns'</span>;
+0097     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0098 <span class="keyword">end</span>
+0099 
+0100 <span class="keyword">if</span> isinf(<a href="#_sub1" class="code" title="subfunction [rss, resultingFluxes, newModel]=getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio)">getRSS</a>(initialGuess,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio))
+0101     EM=<span class="string">'The model is infeasible with the initial guess of the parameters. Give other values in initialGuess'</span>;
+0102     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0103 <span class="keyword">end</span>
+0104 
+0105 [parameters, fitnessScore, exitFlag]=fminsearch(@(parameters) <a href="#_sub1" class="code" title="subfunction [rss, resultingFluxes, newModel]=getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio)">getRSS</a>(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio),initialGuess);
+0106 
+0107 parameters=abs(parameters);
+0108 
+0109 <span class="keyword">if</span> plotFitting==true
+0110     <span class="comment">%Set the resulting parameters</span>
+0111     [~, resultingFluxes, newModel]=<a href="#_sub1" class="code" title="subfunction [rss, resultingFluxes, newModel]=getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio)">getRSS</a>(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,true);
+0112     plot(xValues,valuesToFit,<span class="string">'o'</span>,xValues,resultingFluxes,<span class="string">'-*'</span>);
+0113 <span class="keyword">end</span>
+0114 <span class="keyword">end</span>
+0115 
+0116 <a name="_sub1" href="#_subfunctions" class="code">function [rss, resultingFluxes, newModel]=getRSS(parameters,model,xRxnsIndexes,xValues,rxnsToFitIndexes,valuesToFit,parameterPositions,fitToRatio)</a>
+0117 parameters=abs(parameters);
+0118 
+0119 <span class="comment">%Set the parameters at the positions specified in parameterPositions</span>
+0120 <span class="keyword">for</span> i=1:numel(parameterPositions.position)
+0121     <span class="comment">%Set positive</span>
+0122     model.S(parameterPositions.position{i}(parameterPositions.isNegative{i}==false))=parameters(i);
+0123     
+0124     <span class="comment">%Set negative</span>
+0125     model.S(parameterPositions.position{i}(parameterPositions.isNegative{i}==true))=parameters(i)*-1;
+0126 <span class="keyword">end</span>
+0127 
+0128 <span class="comment">%Also return an updated model</span>
+0129 newModel=model;
+0130 
+0131 <span class="comment">%Loop through each data point, set xRxns to xValues and calculate the sum</span>
+0132 <span class="comment">%of squares for the rxnsToFit</span>
+0133 rss=0;
+0134 resultingFluxes=[];
+0135 <span class="keyword">for</span> i=1:size(xValues,1)
+0136     model.lb(xRxnsIndexes)=xValues(i,:);
+0137     model.ub(xRxnsIndexes)=xValues(i,:);
+0138     
+0139     sol=solveLP(model);
+0140     <span class="keyword">if</span> isempty(sol.x)
+0141         rss=Inf;
+0142         <span class="keyword">return</span>
+0143     <span class="keyword">end</span>
+0144     
+0145     <span class="comment">%Calculate the rss</span>
+0146     measured=valuesToFit(i,:);
+0147     rs=sol.x(rxnsToFitIndexes)'-measured;
+0148     <span class="keyword">if</span> fitToRatio
+0149         rs(measured~=0)=rs(measured~=0)./measured(measured~=0);
+0150     <span class="keyword">end</span>
+0151     rs(isnan(measured))=0;
+0152     rss=rss+rs*rs';
+0153     resultingFluxes=[resultingFluxes sol.x(rxnsToFitIndexes)];
+0154 <span class="keyword">end</span>
+0155 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

@@ -128,135 +128,142 @@ This function is called by:
 0054 <span class="keyword">end</span>
 0055 
 0056 <span class="keyword">if</span> isfield(model,<span class="string">'eccodes'</span>)
-0057     fprintf([<span class="string">'EC-numbers\t\t\t'</span> num2str(numel(unique(model.eccodes))) <span class="string">'\n'</span>]);
-0058 <span class="keyword">end</span>
-0059 
-0060 <span class="comment">%Print information about genes</span>
-0061 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
-0062     fprintf([<span class="string">'Genes*\t\t\t\t'</span> num2str(numel(model.genes)) <span class="string">'\n'</span>]);
-0063     <span class="comment">%Find the genes in each compartment</span>
-0064     <span class="keyword">for</span> i=1:numel(model.comps)
-0065         [~, I]=find(model.rxnGeneMat(rxnComps(:,i)==1,:));
-0066         fprintf([<span class="string">'\t'</span> esc(model.compNames{i}) <span class="string">'\t'</span> num2str(numel(unique(I))) <span class="string">'\n'</span>]);
-0067     <span class="keyword">end</span>
-0068 <span class="keyword">end</span>
-0069 
-0070 <span class="comment">%Print information about reactions</span>
-0071 fprintf([<span class="string">'\nReactions*\t\t\t'</span> num2str(numel(model.rxns)) <span class="string">'\n'</span>]);
-0072 <span class="keyword">for</span> i=1:numel(model.comps)
-0073     fprintf([<span class="string">'\t'</span> esc(model.compNames{i}) <span class="string">'\t'</span> num2str(sum(rxnComps(:,i))) <span class="string">'\n'</span>]);
-0074 <span class="keyword">end</span>
-0075 
-0076 <span class="comment">%Removes the effect of compartments and removes duplicate reactions</span>
-0077 temp=model;
-0078 temp.comps(:)={<span class="string">'s'</span>}; <span class="comment">%Set all compartments to be the same</span>
-0079 equ=<a href="constructEquations.html" class="code" title="function equationStrings=constructEquations(model,varargin)">constructEquations</a>(sortModel(temp,true,true),temp.rxns,false);
-0080 
-0081 fprintf([<span class="string">'Unique reactions**\t'</span> num2str(numel(unique(equ))) <span class="string">'\n'</span>]);
+0057     ecCodes=strtrim(strsplit(strjoin(model.eccodes(:)',<span class="string">';'</span>),<span class="string">';'</span>));
+0058     ecCodes=unique(ecCodes(~cellfun(@isempty,ecCodes)));
+0059     fprintf([<span class="string">'EC-numbers\t\t\t'</span> num2str(numel(ecCodes)) <span class="string">'\n'</span>]);
+0060 <span class="keyword">end</span>
+0061 
+0062 <span class="comment">%Print information about genes</span>
+0063 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
+0064     fprintf([<span class="string">'Genes*\t\t\t\t'</span> num2str(numel(model.genes)) <span class="string">'\n'</span>]);
+0065     <span class="comment">%Find the genes in each compartment</span>
+0066     <span class="keyword">for</span> i=1:numel(model.comps)
+0067         [~, I]=find(model.rxnGeneMat(rxnComps(:,i)==1,:));
+0068         fprintf([<span class="string">'\t'</span> esc(model.compNames{i}) <span class="string">'\t'</span> num2str(numel(unique(I))) <span class="string">'\n'</span>]);
+0069     <span class="keyword">end</span>
+0070 <span class="keyword">end</span>
+0071 
+0072 <span class="comment">%Print information about reactions</span>
+0073 fprintf([<span class="string">'\nReactions*\t\t\t'</span> num2str(numel(model.rxns)) <span class="string">'\n'</span>]);
+0074 <span class="keyword">for</span> i=1:numel(model.comps)
+0075     fprintf([<span class="string">'\t'</span> esc(model.compNames{i}) <span class="string">'\t'</span> num2str(sum(rxnComps(:,i))) <span class="string">'\n'</span>]);
+0076 <span class="keyword">end</span>
+0077 
+0078 <span class="comment">%Removes the effect of compartments and removes duplicate reactions</span>
+0079 temp=model;
+0080 temp.comps(:)={<span class="string">'s'</span>}; <span class="comment">%Set all compartments to be the same</span>
+0081 equ=<a href="constructEquations.html" class="code" title="function equationStrings=constructEquations(model,varargin)">constructEquations</a>(sortModel(temp,true,true),temp.rxns,false);
 0082 
-0083 <span class="comment">%Print information about metabolites</span>
-0084 fprintf([<span class="string">'\nMetabolites\t\t\t'</span> num2str(numel(model.mets)) <span class="string">'\n'</span>]);
-0085 <span class="keyword">for</span> i=1:numel(model.comps)
-0086     fprintf([<span class="string">'\t'</span> esc(model.compNames{i}) <span class="string">'\t'</span> num2str(sum(model.metComps==i)) <span class="string">'\n'</span>]);
-0087 <span class="keyword">end</span>
-0088 
-0089 fprintf([<span class="string">'Unique metabolites\t'</span> num2str(numel(unique(model.metNames))) <span class="string">'\n'</span>]);
+0083 fprintf([<span class="string">'Unique reactions**\t'</span> num2str(numel(unique(equ))) <span class="string">'\n'</span>]);
+0084 
+0085 <span class="comment">%Print information about metabolites</span>
+0086 fprintf([<span class="string">'\nMetabolites\t\t\t'</span> num2str(numel(model.mets)) <span class="string">'\n'</span>]);
+0087 <span class="keyword">for</span> i=1:numel(model.comps)
+0088     fprintf([<span class="string">'\t'</span> esc(model.compNames{i}) <span class="string">'\t'</span> num2str(sum(model.metComps==i)) <span class="string">'\n'</span>]);
+0089 <span class="keyword">end</span>
 0090 
-0091 fprintf(<span class="string">'\n* Genes and reactions are counted for each compartment if any of the corresponding metabolites are in that compartment. The sum may therefore not add up to the total number.\n'</span>);
-0092 fprintf(<span class="string">'** Unique reactions are defined as being biochemically unique (no compartmentalization)\n'</span>);
-0093 
-0094 <span class="comment">%Also print some potential problems if there are any</span>
-0095 <span class="keyword">if</span> printModelIssues==true
-0096     fprintf([<span class="string">'\nShort model quality summary for '</span> esc(model.id) <span class="string">': '</span> esc(model.name) <span class="string">'\n'</span>]);
-0097     
-0098     <span class="comment">%Check that all the metabolites are being used</span>
-0099     involvedMat=model.S;
-0100     involvedMat(involvedMat~=0)=1;
-0101     usedMets=sum(involvedMat,2);
-0102     notPresent=find(usedMets==0);
-0103     <span class="keyword">if</span> ~isempty(notPresent)
-0104         errorText=[<span class="string">'Non-used metabolites\t'</span> num2str(numel(notPresent)) <span class="string">'\n'</span>];
-0105         <span class="keyword">if</span> printDetails==true
-0106             <span class="keyword">for</span> i=1:numel(notPresent)
-0107                 errorText=[errorText <span class="string">'\t('</span> esc(model.mets{notPresent(i)}) <span class="string">') '</span> esc(model.metNames{notPresent(i)}) <span class="string">'\n'</span>];
-0108             <span class="keyword">end</span>
-0109             errorText=[errorText <span class="string">'\n'</span>];
-0110         <span class="keyword">end</span>
-0111         fprintf(errorText);
-0112     <span class="keyword">end</span>
-0113     
-0114     <span class="comment">%Check if there are empty reactions</span>
-0115     usedRxns=sum(involvedMat,1);
-0116     notUsed=find(usedRxns==0);
-0117     <span class="keyword">if</span> ~isempty(notUsed)
-0118         errorText=[<span class="string">'Empty reactions\t'</span> num2str(numel(notUsed)) <span class="string">'\n'</span>];
-0119         <span class="keyword">if</span> printDetails==true
-0120             <span class="keyword">for</span> i=1:numel(notUsed)
-0121                 errorText=[errorText <span class="string">'\t'</span> esc(model.rxns{notUsed(i)}) <span class="string">'\n'</span>];
-0122             <span class="keyword">end</span>
-0123             errorText=[errorText <span class="string">'\n'</span>];
-0124         <span class="keyword">end</span>
-0125         fprintf(errorText);
-0126     <span class="keyword">end</span>
-0127     
-0128     <span class="comment">%Check if there are dead-end reactions/metabolites</span>
-0129     [~, deletedReactions, deletedMetabolites]=simplifyModel(model,true,false,false,true);
-0130     
-0131     <span class="keyword">if</span> ~isempty(deletedReactions)
-0132         errorText=[<span class="string">'Dead-end reactions\t'</span> num2str(numel(deletedReactions)) <span class="string">'\n'</span>];
-0133         <span class="keyword">if</span> printDetails==true
-0134             <span class="keyword">for</span> i=1:numel(deletedReactions)
-0135                 errorText=[errorText <span class="string">'\t'</span> esc(deletedReactions{i}) <span class="string">'\n'</span>];
-0136             <span class="keyword">end</span>
-0137             errorText=[errorText <span class="string">'\n'</span>];
-0138         <span class="keyword">end</span>
-0139         fprintf(errorText);
-0140     <span class="keyword">end</span>
-0141     
-0142     <span class="comment">%Ignore non-used metabolites</span>
-0143     deletedMetabolites=setdiff(deletedMetabolites,model.mets(notPresent));
-0144     <span class="comment">%Must map to indexes in order to print names</span>
-0145     deletedMetabolites=find(ismember(model.mets,deletedMetabolites));
-0146     <span class="keyword">if</span> ~isempty(deletedMetabolites)
-0147         errorText=[<span class="string">'Dead-end metabolites\t'</span> num2str(numel(deletedMetabolites)) <span class="string">'\n'</span>];
-0148         <span class="keyword">if</span> printDetails==true
-0149             <span class="keyword">for</span> i=1:numel(deletedMetabolites)
-0150                 errorText=[errorText <span class="string">'\t('</span> esc(model.mets{deletedMetabolites(i)}) <span class="string">') '</span> esc(model.metNames{deletedMetabolites(i)}) <span class="string">'\n'</span>];
-0151             <span class="keyword">end</span>
-0152             errorText=[errorText <span class="string">'\n'</span>];
-0153         <span class="keyword">end</span>
-0154         fprintf(errorText);
-0155     <span class="keyword">end</span>
-0156     
-0157     balanceStructure=<a href="getElementalBalance.html" class="code" title="function balanceStructure=getElementalBalance(model,varargin)">getElementalBalance</a>(model);
-0158     
-0159     notParsed=find(balanceStructure.balanceStatus&lt;0);
-0160     notBalanced=find(balanceStructure.balanceStatus==0);
-0161     
-0162     <span class="keyword">if</span> ~isempty(notParsed)
-0163         errorText=[<span class="string">'Reactions which could not be elementally balanced\t'</span> num2str(numel(notParsed)) <span class="string">'\n'</span>];
-0164         <span class="keyword">if</span> printDetails==true
-0165             <span class="keyword">for</span> i=1:numel(notParsed)
-0166                 errorText=[errorText <span class="string">'\t'</span> esc(model.rxns{notParsed(i)}) <span class="string">'\n'</span>];
-0167             <span class="keyword">end</span>
-0168             errorText=[errorText <span class="string">'\n'</span>];
-0169         <span class="keyword">end</span>
-0170         fprintf(errorText);
-0171     <span class="keyword">end</span>
-0172     <span class="keyword">if</span> ~isempty(notBalanced)
-0173         errorText=[<span class="string">'Reactions which are elementally unbalanced\t'</span> num2str(numel(notBalanced)) <span class="string">'\n'</span>];
-0174         <span class="keyword">if</span> printDetails==true
-0175             names=strcat(balanceStructure.elements.names,{<span class="string">', '</span>});
-0176             <span class="keyword">for</span> i=1:numel(notBalanced)
-0177                 badOnes=sprintf(<span class="string">'%s'</span>, names{abs(balanceStructure.leftComp(notBalanced(i),:)-balanceStructure.rightComp(notBalanced(i),:))&gt;10^-7});
-0178                 errorText=[errorText <span class="string">'\t'</span> esc(model.rxns{notBalanced(i)}) <span class="string">'\t'</span> esc(badOnes(1:end-2)) <span class="string">'\n'</span>];
-0179             <span class="keyword">end</span>
-0180             errorText=[errorText <span class="string">'\n'</span>];
-0181         <span class="keyword">end</span>
-0182         fprintf(errorText);
-0183     <span class="keyword">end</span>
-0184 <span class="keyword">end</span>
-0185 <span class="keyword">end</span></pre></div>
+0091 fprintf([<span class="string">'Unique metabolites\t'</span> num2str(numel(unique(model.metNames))) <span class="string">'\n'</span>]);
+0092 
+0093 fprintf(<span class="string">'\n* Genes and reactions are counted for each compartment if any of the corresponding metabolites are in that compartment. The sum may therefore not add up to the total number.\n'</span>);
+0094 fprintf(<span class="string">'** Unique reactions are defined as being biochemically unique (no compartmentalization)\n'</span>);
+0095 
+0096 <span class="comment">%Also print some potential problems if there are any</span>
+0097 <span class="keyword">if</span> printModelIssues==true
+0098     fprintf([<span class="string">'\nShort model quality summary for '</span> esc(model.id) <span class="string">': '</span> esc(model.name) <span class="string">'\n'</span>]);
+0099     
+0100     <span class="comment">%Check that all the metabolites are being used</span>
+0101     involvedMat=model.S;
+0102     involvedMat(involvedMat~=0)=1;
+0103     usedMets=sum(involvedMat,2);
+0104     notPresent=find(usedMets==0);
+0105     <span class="keyword">if</span> ~isempty(notPresent)
+0106         errorText=[<span class="string">'Non-used metabolites\t'</span> num2str(numel(notPresent)) <span class="string">'\n'</span>];
+0107         <span class="keyword">if</span> printDetails==true
+0108             <span class="keyword">for</span> i=1:numel(notPresent)
+0109                 errorText=[errorText <span class="string">'\t('</span> esc(model.mets{notPresent(i)}) <span class="string">') '</span> esc(model.metNames{notPresent(i)}) <span class="string">'\n'</span>];
+0110             <span class="keyword">end</span>
+0111             errorText=[errorText <span class="string">'\n'</span>];
+0112         <span class="keyword">end</span>
+0113         fprintf(errorText);
+0114     <span class="keyword">end</span>
+0115     
+0116     <span class="comment">%Check if there are empty reactions</span>
+0117     usedRxns=sum(involvedMat,1);
+0118     notUsed=find(usedRxns==0);
+0119     <span class="keyword">if</span> ~isempty(notUsed)
+0120         errorText=[<span class="string">'Empty reactions\t'</span> num2str(numel(notUsed)) <span class="string">'\n'</span>];
+0121         <span class="keyword">if</span> printDetails==true
+0122             <span class="keyword">for</span> i=1:numel(notUsed)
+0123                 errorText=[errorText <span class="string">'\t'</span> esc(model.rxns{notUsed(i)}) <span class="string">'\n'</span>];
+0124             <span class="keyword">end</span>
+0125             errorText=[errorText <span class="string">'\n'</span>];
+0126         <span class="keyword">end</span>
+0127         fprintf(errorText);
+0128     <span class="keyword">end</span>
+0129     
+0130     <span class="comment">%Check if there are dead-end reactions/metabolites</span>
+0131     [~, deletedReactions, deletedMetabolites]=simplifyModel(model,true,false,false,true);
+0132     
+0133     <span class="keyword">if</span> ~isempty(deletedReactions)
+0134         errorText=[<span class="string">'Dead-end reactions\t'</span> num2str(numel(deletedReactions)) <span class="string">'\n'</span>];
+0135         <span class="keyword">if</span> printDetails==true
+0136             <span class="keyword">for</span> i=1:numel(deletedReactions)
+0137                 errorText=[errorText <span class="string">'\t'</span> esc(deletedReactions{i}) <span class="string">'\n'</span>];
+0138             <span class="keyword">end</span>
+0139             errorText=[errorText <span class="string">'\n'</span>];
+0140         <span class="keyword">end</span>
+0141         fprintf(errorText);
+0142     <span class="keyword">end</span>
+0143     
+0144     <span class="comment">%Ignore non-used metabolites and boundary metabolites, which simplifyModel</span>
+0145     <span class="comment">%deletes as well</span>
+0146     ignoredMets=notPresent;
+0147     <span class="keyword">if</span> isfield(model,<span class="string">'unconstrained'</span>)
+0148         ignoredMets=[ignoredMets;find(model.unconstrained~=0)];
+0149     <span class="keyword">end</span>
+0150     deletedMetabolites=setdiff(deletedMetabolites,model.mets(ignoredMets));
+0151     <span class="comment">%Must map to indexes in order to print names</span>
+0152     deletedMetabolites=find(ismember(model.mets,deletedMetabolites));
+0153     <span class="keyword">if</span> ~isempty(deletedMetabolites)
+0154         errorText=[<span class="string">'Dead-end metabolites\t'</span> num2str(numel(deletedMetabolites)) <span class="string">'\n'</span>];
+0155         <span class="keyword">if</span> printDetails==true
+0156             <span class="keyword">for</span> i=1:numel(deletedMetabolites)
+0157                 errorText=[errorText <span class="string">'\t('</span> esc(model.mets{deletedMetabolites(i)}) <span class="string">') '</span> esc(model.metNames{deletedMetabolites(i)}) <span class="string">'\n'</span>];
+0158             <span class="keyword">end</span>
+0159             errorText=[errorText <span class="string">'\n'</span>];
+0160         <span class="keyword">end</span>
+0161         fprintf(errorText);
+0162     <span class="keyword">end</span>
+0163     
+0164     balanceStructure=<a href="getElementalBalance.html" class="code" title="function balanceStructure=getElementalBalance(model,varargin)">getElementalBalance</a>(model);
+0165     
+0166     notParsed=find(balanceStructure.balanceStatus&lt;0);
+0167     notBalanced=find(balanceStructure.balanceStatus==0);
+0168     
+0169     <span class="keyword">if</span> ~isempty(notParsed)
+0170         errorText=[<span class="string">'Reactions which could not be elementally balanced\t'</span> num2str(numel(notParsed)) <span class="string">'\n'</span>];
+0171         <span class="keyword">if</span> printDetails==true
+0172             <span class="keyword">for</span> i=1:numel(notParsed)
+0173                 errorText=[errorText <span class="string">'\t'</span> esc(model.rxns{notParsed(i)}) <span class="string">'\n'</span>];
+0174             <span class="keyword">end</span>
+0175             errorText=[errorText <span class="string">'\n'</span>];
+0176         <span class="keyword">end</span>
+0177         fprintf(errorText);
+0178     <span class="keyword">end</span>
+0179     <span class="keyword">if</span> ~isempty(notBalanced)
+0180         errorText=[<span class="string">'Reactions which are elementally unbalanced\t'</span> num2str(numel(notBalanced)) <span class="string">'\n'</span>];
+0181         <span class="keyword">if</span> printDetails==true
+0182             names=strcat(balanceStructure.elements.names,{<span class="string">', '</span>});
+0183             <span class="keyword">for</span> i=1:numel(notBalanced)
+0184                 badOnes=sprintf(<span class="string">'%s'</span>, names{abs(balanceStructure.leftComp(notBalanced(i),:)-balanceStructure.rightComp(notBalanced(i),:))&gt;10^-7});
+0185                 errorText=[errorText <span class="string">'\t'</span> esc(model.rxns{notBalanced(i)}) <span class="string">'\t'</span> esc(badOnes(1:end-2)) <span class="string">'\n'</span>];
+0186             <span class="keyword">end</span>
+0187             errorText=[errorText <span class="string">'\n'</span>];
+0188         <span class="keyword">end</span>
+0189         fprintf(errorText);
+0190     <span class="keyword">end</span>
+0191 <span class="keyword">end</span>
+0192 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

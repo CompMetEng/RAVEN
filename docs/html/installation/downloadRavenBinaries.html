@@ -4,7 +4,7 @@
 <head>
   <title>Description of downloadRavenBinaries</title>
   <meta name="keywords" content="downloadRavenBinaries">
-  <meta name="description" content="downloadRavenBinaries">
+  <meta name="description" content="downloadRavenBinaries  Download the compiled files that RAVEN uses.">
   <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
   <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
   <meta name="robots" content="index, follow">
@@ -21,160 +21,514 @@
 </h1>
 
 <h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
-<div class="box"><strong>downloadRavenBinaries</strong></div>
+<div class="box"><strong>downloadRavenBinaries  Download the compiled files that RAVEN uses.</strong></div>
 
 <h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
-<div class="box"><strong>function downloadRavenBinaries(tools) </strong></div>
+<div class="box"><strong>function result = downloadRavenBinaries(items, varargin) </strong></div>
 
 <h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
-<div class="fragment"><pre class="comment"> downloadRavenBinaries
-   Download RAVEN's external command-line binaries on demand from the
-   toolbox-assets repository into the src/external directory of RAVEN. Only
-   the binary matching the current platform is fetched, and only when it is
-   missing.
+<div class="fragment"><pre class="comment"> downloadRavenBinaries  Download the compiled files that RAVEN uses.
 
-   Input:
-   tools   cell array, subset of {'blast+','diamond','hmmer'} to
-           download. Defaults to all of them. Tools whose target executable is
-           already present are skipped.
+ Downloads binaries from the toolbox-assets repository
+ (https://github.com/CompMetEng/toolbox-assets) for the platform of the
+ current MATLAB. Files that are present are not downloaded again, and the
+ checksum of a download is verified as described in fetchToolboxAsset. The
+ function does not raise an error when an item cannot be provided (offline,
+ no bundle for the platform, folder not writable); it reports the reason in
+ the output and with the warning RAVEN:downloadRavenBinaries:item.
 
-   The download requires an internet connection. An offline installation
-   uses the offline bundle (RAVEN-&lt;tag&gt;-full.zip) attached to each RAVEN
-   release, which contains the binaries of all platforms in src/external.
+ RAVEN functions that need an item, such as importModel, call this function
+ with errorOnFailure, so a missing item is downloaded on first use. An item
+ is unpacked in a temporary folder and then moved to its place, so several
+ MATLAB processes can request it at the same time.
 
-   The binaries are hosted as release assets in
-   https://github.com/CompMetEng/toolbox-assets.
+ Where the files go: into src/external of RAVEN, each item in its own
+ folder. If that folder cannot be written (for example a read-only
+ installation), the files go to a folder of the MATLAB preferences that
+ belongs to this RAVEN version, or to the temporary folder if that is not
+ writable either, and the folder is added to the MATLAB path. The MATLAB
+ preference RAVEN/binaryDir, if set, names a folder that replaces
+ src/external.
 
-   Usage: downloadRavenBinaries({'blast+','diamond'})
+ Parameters
+ ----------
+ items : char or cell array of char
+     'default' (also when omitted or empty): the files that RAVEN needs to
+     run, 'highs', 'libsbml' and 'polytope'. 'full': every item below for which
+     a build exists for this platform. Or one
+     or more of
 
- getBlast, getDiamond and getKEGGModelForOrganism call this function
- when a binary is missing. checkRaven calls it for all three tools when its
- checkBinaries input is true.</pre></div>
+     - 'highs', 'glpk', 'scip' : MEX interfaces of the solvers (folders
+       highs, GLPKmex and scip). HiGHS is the default solver of RAVEN.
+     - 'libsbml' : the MEX interface of libSBML for model import and export,
+       the package raven_sbml (folder libSBML).
+     - 'polytope' : the compiled solver of the polytope sampler, serial
+       build (see downloadPolytopeSolver).
+     - 'polytope-openmp' : the OpenMP build of the polytope solver, which
+       runs faster on large models (Linux x86_64 only).
+     - 'kegg' : the KEGG data for getKEGGModelForOrganism and
+       buildGlobalKEGGModel (about 350 MB): the core tables and the two HMM
+       libraries, in src/reconstruction/kegg. Use dataDir =
+       fullfile(findRAVENroot(),'src','reconstruction','kegg','kegg120_eukaryotes')
+       (or _prokaryotes; the version is in KEGG_VERSION.md) for the HMM library.
+     - 'blast+', 'diamond', 'hmmer' : the command-line tools for homology
+       searches (folders blast+, diamond and hmmer). The BLAST+ build for
+       macOS on Intel requires macOS 14 or later.
+
+ Name-Value Arguments
+ --------------------
+ errorOnFailure : logical
+     raise an error if an item cannot be provided (default false)
+
+ Returns
+ -------
+ result : struct array
+     one element per item, with the fields item (char), ok (logical, true if
+     the item is present after the call), folder (char, where its files are),
+     and message (char, why an item is not ok).
+
+ Examples
+ --------
+     downloadRavenBinaries                    % highs, libsbml and polytope
+     downloadRavenBinaries('full')            % everything for this platform
+     downloadRavenBinaries({'blast+','diamond'})
+
+ See also <a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>, <a href="downloadPolytopeSolver.html" class="code" title="function [binDir, reason] = downloadPolytopeSolver(build, quiet)">downloadPolytopeSolver</a>, setRavenSolver, checkRaven.</pre></div>
 
 <!-- crossreference -->
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>	fetchToolboxAsset  Download (if needed) a toolbox-assets release asset.</li><li><a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>	findRAVENroot</li></ul>
+<li><a href="downloadPolytopeSolver.html" class="code" title="function [binDir, reason] = downloadPolytopeSolver(build, quiet)">downloadPolytopeSolver</a>	downloadPolytopeSolver  Provide the compiled solver of the PolytopeSampler.</li><li><a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>	fetchToolboxAsset  Download (if needed) a toolbox-assets release asset.</li><li><a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>	findRAVENroot</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
 </ul>
 <!-- crossreference -->
 
-
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function list = allItems()</a></li><li><a href="#_sub2" class="code">function tf = isPlatformItem(item, plat)</a></li><li><a href="#_sub3" class="code">function r = provideKegg(r)</a></li><li><a href="#_sub4" class="code">function r = provide(r, spec, plat, roots)</a></li><li><a href="#_sub5" class="code">function moveFiles(source, dest, sentinel)</a></li><li><a href="#_sub6" class="code">function postProcess(dest, spec)</a></li><li><a href="#_sub7" class="code">function r = providePolytope(r, plat, build)</a></li><li><a href="#_sub8" class="code">function spec = assetSpec(item, plat)</a></li><li><a href="#_sub9" class="code">function spec = mexSpec(bundle, version, sub, sentinel, plat, platforms)</a></li><li><a href="#_sub10" class="code">function spec = cliSpec(bundle, version, sub, sentinelName, execs, plat, platforms)</a></li><li><a href="#_sub11" class="code">function plat = platformKey()</a></li><li><a href="#_sub12" class="code">function d = describePlatform()</a></li><li><a href="#_sub13" class="code">function roots = destinationRoots()</a></li><li><a href="#_sub14" class="code">function ok = isWritable(folder)</a></li><li><a href="#_sub15" class="code">function onPath(folder)</a></li><li><a href="#_sub16" class="code">function deleteIfFile(f)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
-<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function downloadRavenBinaries(tools)</a>
-0002 <span class="comment">% downloadRavenBinaries</span>
-0003 <span class="comment">%   Download RAVEN's external command-line binaries on demand from the</span>
-0004 <span class="comment">%   toolbox-assets repository into the src/external directory of RAVEN. Only</span>
-0005 <span class="comment">%   the binary matching the current platform is fetched, and only when it is</span>
-0006 <span class="comment">%   missing.</span>
-0007 <span class="comment">%</span>
-0008 <span class="comment">%   Input:</span>
-0009 <span class="comment">%   tools   cell array, subset of {'blast+','diamond','hmmer'} to</span>
-0010 <span class="comment">%           download. Defaults to all of them. Tools whose target executable is</span>
-0011 <span class="comment">%           already present are skipped.</span>
-0012 <span class="comment">%</span>
-0013 <span class="comment">%   The download requires an internet connection. An offline installation</span>
-0014 <span class="comment">%   uses the offline bundle (RAVEN-&lt;tag&gt;-full.zip) attached to each RAVEN</span>
-0015 <span class="comment">%   release, which contains the binaries of all platforms in src/external.</span>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function result = downloadRavenBinaries(items, varargin)</a>
+0002 <span class="comment">% downloadRavenBinaries  Download the compiled files that RAVEN uses.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% Downloads binaries from the toolbox-assets repository</span>
+0005 <span class="comment">% (https://github.com/CompMetEng/toolbox-assets) for the platform of the</span>
+0006 <span class="comment">% current MATLAB. Files that are present are not downloaded again, and the</span>
+0007 <span class="comment">% checksum of a download is verified as described in fetchToolboxAsset. The</span>
+0008 <span class="comment">% function does not raise an error when an item cannot be provided (offline,</span>
+0009 <span class="comment">% no bundle for the platform, folder not writable); it reports the reason in</span>
+0010 <span class="comment">% the output and with the warning RAVEN:downloadRavenBinaries:item.</span>
+0011 <span class="comment">%</span>
+0012 <span class="comment">% RAVEN functions that need an item, such as importModel, call this function</span>
+0013 <span class="comment">% with errorOnFailure, so a missing item is downloaded on first use. An item</span>
+0014 <span class="comment">% is unpacked in a temporary folder and then moved to its place, so several</span>
+0015 <span class="comment">% MATLAB processes can request it at the same time.</span>
 0016 <span class="comment">%</span>
-0017 <span class="comment">%   The binaries are hosted as release assets in</span>
-0018 <span class="comment">%   https://github.com/CompMetEng/toolbox-assets.</span>
-0019 <span class="comment">%</span>
-0020 <span class="comment">%   Usage: downloadRavenBinaries({'blast+','diamond'})</span>
-0021 <span class="comment">%</span>
-0022 <span class="comment">% getBlast, getDiamond and getKEGGModelForOrganism call this function</span>
-0023 <span class="comment">% when a binary is missing. checkRaven calls it for all three tools when its</span>
-0024 <span class="comment">% checkBinaries input is true.</span>
-0025 
-0026 <span class="keyword">if</span> nargin &lt; 1 || isempty(tools)
-0027     tools = {<span class="string">'blast+'</span>,<span class="string">'diamond'</span>,<span class="string">'hmmer'</span>};
-0028 <span class="keyword">elseif</span> ischar(tools)
-0029     tools = {tools};
-0030 <span class="keyword">end</span>
-0031 
-0032 ravenDir = <a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>();
-0033 
-0034 <span class="comment">% toolbox-assets platform key for the per-platform binary ZIPs.</span>
-0035 <span class="keyword">if</span> ispc
-0036     plat = <span class="string">'windows-x86_64'</span>;
-0037 <span class="keyword">elseif</span> ismac
-0038     plat = <span class="string">'macos-arm64'</span>;
-0039 <span class="keyword">else</span>
-0040     plat = <span class="string">'linux-x86_64'</span>;
-0041 <span class="keyword">end</span>
-0042 
-0043 <span class="keyword">for</span> i = 1:numel(tools)
-0044     tool = tools{i};
-0045     <span class="keyword">switch</span> tool
-0046         <span class="keyword">case</span> <span class="string">'blast+'</span>
-0047             tag = <span class="string">'blast-2.17.0'</span>;
-0048             asset = [<span class="string">'blast-2.17.0-'</span> plat <span class="string">'.zip'</span>];
-0049             destDir = fullfile(ravenDir,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'blast+'</span>);
-0050             sentinel = fullfile(destDir,<span class="string">'blastp'</span>);           <span class="comment">% bare name on every OS (.exe on Windows)</span>
-0051             execs = {<span class="string">'blastp'</span>,<span class="string">'makeblastdb'</span>};
-0052         <span class="keyword">case</span> <span class="string">'diamond'</span>
-0053             tag = <span class="string">'diamond-2.1.17'</span>;
-0054             asset = [<span class="string">'diamond-2.1.17-'</span> plat <span class="string">'.zip'</span>];
-0055             destDir = fullfile(ravenDir,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'diamond'</span>);
-0056             sentinel = fullfile(destDir,<span class="string">'diamond'</span>);
-0057             execs = {<span class="string">'diamond'</span>};
-0058         <span class="keyword">case</span> <span class="string">'hmmer'</span>
-0059             <span class="keyword">if</span> ispc
-0060                 tag = <span class="string">'hmmer-3.3.2'</span>;                          <span class="comment">% native Windows build (Cygwin); reads HMMER3/f</span>
-0061                 asset = [<span class="string">'hmmer-3.3.2-'</span> plat <span class="string">'.zip'</span>];
-0062             <span class="keyword">else</span>
-0063                 tag = <span class="string">'hmmer-3.4.0'</span>;
-0064                 asset = [<span class="string">'hmmer-3.4.0-'</span> plat <span class="string">'.zip'</span>];
-0065             <span class="keyword">end</span>
-0066             destDir = fullfile(ravenDir,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'hmmer'</span>);
-0067             sentinel = fullfile(destDir,<span class="string">'hmmsearch'</span>);
-0068             execs = {<span class="string">'hmmsearch'</span>};
-0069         <span class="keyword">otherwise</span>
-0070             error(<span class="string">'downloadRavenBinaries: unknown tool ''%s''.'</span>,tool);
-0071     <span class="keyword">end</span>
-0072 
-0073     <span class="comment">% macOS uses a .mac suffix and Windows a .exe suffix (Linux: bare name).</span>
-0074     <span class="keyword">if</span> ispc
-0075         sentinel = [sentinel <span class="string">'.exe'</span>]; <span class="comment">%#ok&lt;AGROW&gt;</span>
-0076     <span class="keyword">elseif</span> ismac
-0077         sentinel = [sentinel <span class="string">'.mac'</span>]; <span class="comment">%#ok&lt;AGROW&gt;</span>
-0078     <span class="keyword">end</span>
-0079     <span class="keyword">if</span> exist(sentinel,<span class="string">'file'</span>)
-0080         <span class="keyword">continue</span>;   <span class="comment">% already provisioned</span>
-0081     <span class="keyword">end</span>
-0082 
-0083     zipPath = <a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>(fullfile(ravenDir,<span class="string">'src'</span>,<span class="string">'external'</span>),tag,asset);
-0084     unzip(zipPath,destDir);
-0085     delete(zipPath);
-0086 
-0087     <span class="comment">% macOS uses the .mac suffix throughout RAVEN, but the toolbox-assets macOS ZIP</span>
-0088     <span class="comment">% ships bare names, so rename the extracted executables to match.</span>
-0089     <span class="keyword">if</span> ismac
-0090         <span class="keyword">for</span> k = 1:numel(execs)
-0091             bare = fullfile(destDir,execs{k});
-0092             <span class="keyword">if</span> isfile(bare)
-0093                 movefile(bare, fullfile(destDir,[execs{k} <span class="string">'.mac'</span>]));
-0094             <span class="keyword">end</span>
-0095         <span class="keyword">end</span>
-0096     <span class="keyword">end</span>
-0097 
-0098     <span class="comment">% MATLAB's unzip does not preserve Unix execute permissions; restore them.</span>
-0099     <span class="keyword">if</span> isunix
-0100         <span class="keyword">if</span> ismac; sfx = <span class="string">'.mac'</span>; <span class="keyword">else</span>; sfx = <span class="string">''</span>; <span class="keyword">end</span>
-0101         <span class="keyword">for</span> k = 1:numel(execs)
-0102             system([<span class="string">'chmod +x &quot;'</span> fullfile(destDir,[execs{k} sfx]) <span class="string">'&quot;'</span>]);
-0103         <span class="keyword">end</span>
-0104         <span class="comment">% Downloaded binaries are quarantined by macOS Gatekeeper and will not</span>
-0105         <span class="comment">% execute until the com.apple.quarantine attribute is cleared.</span>
-0106         <span class="keyword">if</span> ismac
-0107             system([<span class="string">'xattr -dr com.apple.quarantine &quot;'</span> destDir <span class="string">'&quot;'</span>]);
-0108         <span class="keyword">end</span>
-0109     <span class="keyword">end</span>
-0110 <span class="keyword">end</span>
-0111 <span class="keyword">end</span></pre></div>
+0017 <span class="comment">% Where the files go: into src/external of RAVEN, each item in its own</span>
+0018 <span class="comment">% folder. If that folder cannot be written (for example a read-only</span>
+0019 <span class="comment">% installation), the files go to a folder of the MATLAB preferences that</span>
+0020 <span class="comment">% belongs to this RAVEN version, or to the temporary folder if that is not</span>
+0021 <span class="comment">% writable either, and the folder is added to the MATLAB path. The MATLAB</span>
+0022 <span class="comment">% preference RAVEN/binaryDir, if set, names a folder that replaces</span>
+0023 <span class="comment">% src/external.</span>
+0024 <span class="comment">%</span>
+0025 <span class="comment">% Parameters</span>
+0026 <span class="comment">% ----------</span>
+0027 <span class="comment">% items : char or cell array of char</span>
+0028 <span class="comment">%     'default' (also when omitted or empty): the files that RAVEN needs to</span>
+0029 <span class="comment">%     run, 'highs', 'libsbml' and 'polytope'. 'full': every item below for which</span>
+0030 <span class="comment">%     a build exists for this platform. Or one</span>
+0031 <span class="comment">%     or more of</span>
+0032 <span class="comment">%</span>
+0033 <span class="comment">%     - 'highs', 'glpk', 'scip' : MEX interfaces of the solvers (folders</span>
+0034 <span class="comment">%       highs, GLPKmex and scip). HiGHS is the default solver of RAVEN.</span>
+0035 <span class="comment">%     - 'libsbml' : the MEX interface of libSBML for model import and export,</span>
+0036 <span class="comment">%       the package raven_sbml (folder libSBML).</span>
+0037 <span class="comment">%     - 'polytope' : the compiled solver of the polytope sampler, serial</span>
+0038 <span class="comment">%       build (see downloadPolytopeSolver).</span>
+0039 <span class="comment">%     - 'polytope-openmp' : the OpenMP build of the polytope solver, which</span>
+0040 <span class="comment">%       runs faster on large models (Linux x86_64 only).</span>
+0041 <span class="comment">%     - 'kegg' : the KEGG data for getKEGGModelForOrganism and</span>
+0042 <span class="comment">%       buildGlobalKEGGModel (about 350 MB): the core tables and the two HMM</span>
+0043 <span class="comment">%       libraries, in src/reconstruction/kegg. Use dataDir =</span>
+0044 <span class="comment">%       fullfile(findRAVENroot(),'src','reconstruction','kegg','kegg120_eukaryotes')</span>
+0045 <span class="comment">%       (or _prokaryotes; the version is in KEGG_VERSION.md) for the HMM library.</span>
+0046 <span class="comment">%     - 'blast+', 'diamond', 'hmmer' : the command-line tools for homology</span>
+0047 <span class="comment">%       searches (folders blast+, diamond and hmmer). The BLAST+ build for</span>
+0048 <span class="comment">%       macOS on Intel requires macOS 14 or later.</span>
+0049 <span class="comment">%</span>
+0050 <span class="comment">% Name-Value Arguments</span>
+0051 <span class="comment">% --------------------</span>
+0052 <span class="comment">% errorOnFailure : logical</span>
+0053 <span class="comment">%     raise an error if an item cannot be provided (default false)</span>
+0054 <span class="comment">%</span>
+0055 <span class="comment">% Returns</span>
+0056 <span class="comment">% -------</span>
+0057 <span class="comment">% result : struct array</span>
+0058 <span class="comment">%     one element per item, with the fields item (char), ok (logical, true if</span>
+0059 <span class="comment">%     the item is present after the call), folder (char, where its files are),</span>
+0060 <span class="comment">%     and message (char, why an item is not ok).</span>
+0061 <span class="comment">%</span>
+0062 <span class="comment">% Examples</span>
+0063 <span class="comment">% --------</span>
+0064 <span class="comment">%     downloadRavenBinaries                    % highs, libsbml and polytope</span>
+0065 <span class="comment">%     downloadRavenBinaries('full')            % everything for this platform</span>
+0066 <span class="comment">%     downloadRavenBinaries({'blast+','diamond'})</span>
+0067 <span class="comment">%</span>
+0068 <span class="comment">% See also fetchToolboxAsset, downloadPolytopeSolver, setRavenSolver, checkRaven.</span>
+0069 
+0070 <span class="keyword">if</span> nargin &lt; 1 || isempty(items)
+0071     items = <span class="string">'default'</span>;
+0072 <span class="keyword">end</span>
+0073 errorOnFailure = false;
+0074 <span class="keyword">if</span> ~isempty(varargin)
+0075     <span class="keyword">if</span> numel(varargin) == 2 &amp;&amp; strcmpi(varargin{1}, <span class="string">'errorOnFailure'</span>)
+0076         errorOnFailure = logical(varargin{2});
+0077     <span class="keyword">else</span>
+0078         error(<span class="string">'RAVEN:downloadRavenBinaries:input'</span>, <span class="string">'The only name-value argument is ''errorOnFailure''.'</span>);
+0079     <span class="keyword">end</span>
+0080 <span class="keyword">end</span>
+0081 items = cellstr(items);
+0082 <span class="keyword">if</span> numel(items) == 1 &amp;&amp; strcmp(items{1}, <span class="string">'default'</span>)
+0083     items = {<span class="string">'highs'</span>,<span class="string">'libsbml'</span>,<span class="string">'polytope'</span>};
+0084 <span class="keyword">elseif</span> numel(items) == 1 &amp;&amp; strcmp(items{1}, <span class="string">'full'</span>)
+0085     items = <a href="#_sub1" class="code" title="subfunction list = allItems()">allItems</a>();
+0086     <span class="comment">% items without a build for this platform are left out</span>
+0087     plat0 = <a href="#_sub11" class="code" title="subfunction plat = platformKey()">platformKey</a>();
+0088     keep = true(size(items));
+0089     <span class="keyword">for</span> k = 1:numel(items)
+0090         <span class="keyword">if</span> ~<a href="#_sub2" class="code" title="subfunction tf = isPlatformItem(item, plat)">isPlatformItem</a>(items{k}, plat0)
+0091             keep(k) = false;
+0092         <span class="keyword">end</span>
+0093     <span class="keyword">end</span>
+0094     items = items(keep);
+0095 <span class="keyword">end</span>
+0096 items(strcmp(items, <span class="string">'blast'</span>)) = {<span class="string">'blast+'</span>};
+0097 unknown = setdiff(items, <a href="#_sub1" class="code" title="subfunction list = allItems()">allItems</a>());
+0098 <span class="keyword">if</span> ~isempty(unknown)
+0099     error(<span class="string">'RAVEN:downloadRavenBinaries:unknown'</span>, <span class="string">'Unknown item ''%s''. Use ''default'', ''full'' or any of: %s.'</span>, <span class="keyword">...</span>
+0100         unknown{1}, strjoin(<a href="#_sub1" class="code" title="subfunction list = allItems()">allItems</a>(), <span class="string">', '</span>));
+0101 <span class="keyword">end</span>
+0102 
+0103 plat = <a href="#_sub11" class="code" title="subfunction plat = platformKey()">platformKey</a>();
+0104 roots = <a href="#_sub13" class="code" title="subfunction roots = destinationRoots()">destinationRoots</a>();
+0105 result = struct(<span class="string">'item'</span>, {}, <span class="string">'ok'</span>, {}, <span class="string">'folder'</span>, {}, <span class="string">'message'</span>, {});
+0106 <span class="keyword">for</span> i = 1:numel(items)
+0107     r = struct(<span class="string">'item'</span>, items{i}, <span class="string">'ok'</span>, false, <span class="string">'folder'</span>, <span class="string">''</span>, <span class="string">'message'</span>, <span class="string">''</span>);
+0108     <span class="keyword">try</span>
+0109         <span class="keyword">if</span> strcmp(items{i}, <span class="string">'polytope'</span>)
+0110             r = <a href="#_sub7" class="code" title="subfunction r = providePolytope(r, plat, build)">providePolytope</a>(r, plat, <span class="string">'serial'</span>);
+0111         <span class="keyword">elseif</span> strcmp(items{i}, <span class="string">'polytope-openmp'</span>)
+0112             r = <a href="#_sub7" class="code" title="subfunction r = providePolytope(r, plat, build)">providePolytope</a>(r, plat, <span class="string">'openmp'</span>);
+0113         <span class="keyword">elseif</span> strcmp(items{i}, <span class="string">'kegg'</span>)
+0114             r = <a href="#_sub3" class="code" title="subfunction r = provideKegg(r)">provideKegg</a>(r);
+0115         <span class="keyword">else</span>
+0116             r = <a href="#_sub4" class="code" title="subfunction r = provide(r, spec, plat, roots)">provide</a>(r, <a href="#_sub8" class="code" title="subfunction spec = assetSpec(item, plat)">assetSpec</a>(items{i}, plat), plat, roots);
+0117         <span class="keyword">end</span>
+0118     <span class="keyword">catch</span> ME
+0119         r.ok = false;
+0120         r.message = strrep(ME.message, newline, <span class="string">' '</span>);
+0121     <span class="keyword">end</span>
+0122     <span class="keyword">if</span> ~r.ok &amp;&amp; ~errorOnFailure
+0123         warning(<span class="string">'RAVEN:downloadRavenBinaries:item'</span>, <span class="string">'RAVEN could not provide %s: %s'</span>, items{i}, r.message);
+0124     <span class="keyword">end</span>
+0125     result(end+1) = r; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0126 <span class="keyword">end</span>
+0127 <span class="keyword">if</span> errorOnFailure &amp;&amp; any(~[result.ok])
+0128     bad = result(~[result.ok]);
+0129     error(<span class="string">'RAVEN:downloadRavenBinaries:failed'</span>, [<span class="string">'Could not provide %s: %s. Try again with downloadRavenBinaries(''%s''), or install '</span> <span class="keyword">...</span>
+0130         <span class="string">'RAVEN from the full package (RAVEN-&lt;version&gt;-full.zip) of the release, which holds all binaries.'</span>], <span class="keyword">...</span>
+0131         bad(1).item, bad(1).message, bad(1).item);
+0132 <span class="keyword">end</span>
+0133 <span class="keyword">end</span>
+0134 
+0135 <a name="_sub1" href="#_subfunctions" class="code">function list = allItems()</a>
+0136 list = {<span class="string">'highs'</span>,<span class="string">'libsbml'</span>,<span class="string">'polytope'</span>,<span class="string">'glpk'</span>,<span class="string">'scip'</span>,<span class="string">'blast+'</span>,<span class="string">'diamond'</span>,<span class="string">'hmmer'</span>,<span class="string">'polytope-openmp'</span>,<span class="string">'kegg'</span>};
+0137 <span class="keyword">end</span>
+0138 
+0139 <a name="_sub2" href="#_subfunctions" class="code">function tf = isPlatformItem(item, plat)</a>
+0140 <span class="comment">% True if there is a build of the item for the platform.</span>
+0141 <span class="keyword">switch</span> item
+0142     <span class="keyword">case</span> {<span class="string">'polytope-openmp'</span>}
+0143         tf = strcmp(plat, <span class="string">'linux-x86_64'</span>);
+0144     <span class="keyword">case</span> {<span class="string">'kegg'</span>}
+0145         tf = true;
+0146     <span class="keyword">case</span> <span class="string">'polytope'</span>
+0147         tf = ~isempty(plat);
+0148     <span class="keyword">otherwise</span>
+0149         tf = ismember(plat, <a href="#_sub8" class="code" title="subfunction spec = assetSpec(item, plat)">assetSpec</a>(item, plat).platforms);
+0150 <span class="keyword">end</span>
+0151 <span class="keyword">end</span>
+0152 
+0153 <a name="_sub3" href="#_subfunctions" class="code">function r = provideKegg(r)</a>
+0154 <span class="comment">% The KEGG core tables and the HMM libraries go to src/reconstruction/kegg,</span>
+0155 <span class="comment">% where buildGlobalKEGGModel and getKEGGModelForOrganism look for them.</span>
+0156 kver = keggDataVersion();
+0157 keggDir = fullfile(<a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>(), <span class="string">'src'</span>, <span class="string">'reconstruction'</span>, <span class="string">'kegg'</span>);
+0158 <span class="keyword">if</span> ~<a href="#_sub14" class="code" title="subfunction ok = isWritable(folder)">isWritable</a>(keggDir)
+0159     r.message = <span class="string">'the RAVEN folder src/reconstruction/kegg is not writable'</span>;
+0160     <span class="keyword">return</span>
+0161 <span class="keyword">end</span>
+0162 <span class="comment">% an extracted copy counts as present</span>
+0163 <span class="keyword">if</span> ~isfolder(fullfile(keggDir, [kver <span class="string">'_core'</span>]))
+0164     <a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>(keggDir, kver, [kver <span class="string">'_core.tar.gz'</span>]);
+0165 <span class="keyword">end</span>
+0166 <span class="keyword">for</span> name = {[kver <span class="string">'_eukaryotes'</span>], [kver <span class="string">'_prokaryotes'</span>]}
+0167     <span class="keyword">if</span> ~isfile(fullfile(keggDir, [name{1} <span class="string">'.hmm'</span>])) &amp;&amp; ~isfile(fullfile(keggDir, [name{1} <span class="string">'.hmm.gz'</span>]))
+0168         <a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>(keggDir, kver, [name{1} <span class="string">'.hmm.gz'</span>]);
+0169     <span class="keyword">end</span>
+0170 <span class="keyword">end</span>
+0171 r.ok = true;
+0172 r.folder = keggDir;
+0173 <span class="keyword">end</span>
+0174 
+0175 <a name="_sub4" href="#_subfunctions" class="code">function r = provide(r, spec, plat, roots)</a>
+0176 <span class="comment">% Make one item present: use it where it is, or download it into the first</span>
+0177 <span class="comment">% writable root.</span>
+0178 <span class="keyword">for</span> k = 1:numel(roots)
+0179     <span class="keyword">if</span> isfile(fullfile(roots{k}, spec.sub, spec.sentinel))
+0180         r.ok = true;
+0181         r.folder = fullfile(roots{k}, spec.sub);
+0182         <a href="#_sub15" class="code" title="subfunction onPath(folder)">onPath</a>(r.folder);
+0183         <span class="keyword">return</span>
+0184     <span class="keyword">end</span>
+0185 <span class="keyword">end</span>
+0186 <span class="keyword">if</span> ~ismember(plat, spec.platforms)
+0187     r.message = sprintf(<span class="string">'there is no %s build for this platform (%s)'</span>, r.item, <a href="#_sub12" class="code" title="subfunction d = describePlatform()">describePlatform</a>());
+0188     <span class="keyword">return</span>
+0189 <span class="keyword">end</span>
+0190 root = <span class="string">''</span>;
+0191 <span class="keyword">for</span> k = 1:numel(roots)
+0192     <span class="keyword">if</span> <a href="#_sub14" class="code" title="subfunction ok = isWritable(folder)">isWritable</a>(roots{k})
+0193         root = roots{k};
+0194         <span class="keyword">break</span>
+0195     <span class="keyword">end</span>
+0196 <span class="keyword">end</span>
+0197 <span class="keyword">if</span> isempty(root)
+0198     r.message = <span class="string">'no folder is writable (the RAVEN folder, the MATLAB preferences folder and the temporary folder)'</span>;
+0199     <span class="keyword">return</span>
+0200 <span class="keyword">end</span>
+0201 <span class="keyword">if</span> k &gt; 1
+0202     fprintf(<span class="string">'The RAVEN folder is not writable; %s goes to %s.\n'</span>, r.item, root);
+0203 <span class="keyword">end</span>
+0204 dest = fullfile(root, spec.sub);
+0205 stage = tempname(root);
+0206 mkdir(stage);
+0207 cleanStage = onCleanup(@() rmdir(stage, <span class="string">'s'</span>)); <span class="comment">%#ok&lt;NASGU&gt;</span>
+0208 zipPath = fullfile(root, spec.asset);
+0209 <span class="keyword">if</span> ~isfile(zipPath) <span class="comment">% a ZIP that is already in the folder is used and deleted</span>
+0210     zipPath = <a href="fetchToolboxAsset.html" class="code" title="function localPath=fetchToolboxAsset(destDir,releaseTag,assetName)">fetchToolboxAsset</a>(stage, spec.tag, spec.asset);
+0211 <span class="keyword">end</span>
+0212 cleanZip = onCleanup(@() <a href="#_sub16" class="code" title="subfunction deleteIfFile(f)">deleteIfFile</a>(zipPath)); <span class="comment">%#ok&lt;NASGU&gt;</span>
+0213 unpacked = fullfile(stage, <span class="string">'files'</span>);
+0214 unzip(zipPath, unpacked);
+0215 <a href="#_sub6" class="code" title="subfunction postProcess(dest, spec)">postProcess</a>(unpacked, spec);
+0216 <span class="keyword">if</span> ~isfile(fullfile(unpacked, spec.sentinel))
+0217     error(<span class="string">'the bundle %s does not contain %s'</span>, spec.asset, spec.sentinel);
+0218 <span class="keyword">end</span>
+0219 <a href="#_sub5" class="code" title="subfunction moveFiles(source, dest, sentinel)">moveFiles</a>(unpacked, dest, spec.sentinel);
+0220 r.ok = true;
+0221 r.folder = dest;
+0222 <a href="#_sub15" class="code" title="subfunction onPath(folder)">onPath</a>(dest);
+0223 rehash
+0224 <span class="keyword">end</span>
+0225 
+0226 <a name="_sub5" href="#_subfunctions" class="code">function moveFiles(source, dest, sentinel)</a>
+0227 <span class="comment">% Move all files to dest, with the sentinel as the last one: another MATLAB</span>
+0228 <span class="comment">% process that finds the sentinel also finds the other files.</span>
+0229 files = dir(fullfile(source, <span class="string">'**'</span>));
+0230 files = files(~[files.isdir]);
+0231 files = fullfile({files.folder}, {files.name});
+0232 isSentinel = strcmp(files, fullfile(source, sentinel));
+0233 files = [files(~isSentinel) files(isSentinel)];
+0234 <span class="keyword">for</span> k = 1:numel(files)
+0235     target = fullfile(dest, extractAfter(files{k}, strlength(source) + 1));
+0236     <span class="keyword">if</span> ~isfolder(fileparts(target))
+0237         mkdir(fileparts(target));
+0238     <span class="keyword">end</span>
+0239     movefile(files{k}, target, <span class="string">'f'</span>);
+0240 <span class="keyword">end</span>
+0241 <span class="keyword">end</span>
+0242 
+0243 <a name="_sub6" href="#_subfunctions" class="code">function postProcess(dest, spec)</a>
+0244 <span class="comment">% The macOS command-line tools ship with bare names, but RAVEN calls them with</span>
+0245 <span class="comment">% the suffix .mac; MATLAB's unzip does not keep the Unix execute permission;</span>
+0246 <span class="comment">% downloaded files are quarantined by macOS.</span>
+0247 <span class="keyword">if</span> ismac &amp;&amp; ~isempty(spec.execs)
+0248     <span class="keyword">for</span> k = 1:numel(spec.execs)
+0249         bare = fullfile(dest, spec.execs{k});
+0250         <span class="keyword">if</span> isfile(bare)
+0251             movefile(bare, [bare <span class="string">'.mac'</span>]);
+0252         <span class="keyword">end</span>
+0253     <span class="keyword">end</span>
+0254 <span class="keyword">end</span>
+0255 <span class="keyword">if</span> isunix
+0256     sfx = <span class="string">''</span>;
+0257     <span class="keyword">if</span> ismac
+0258         sfx = <span class="string">'.mac'</span>;
+0259     <span class="keyword">end</span>
+0260     <span class="keyword">for</span> k = 1:numel(spec.execs)
+0261         system([<span class="string">'chmod +x &quot;'</span> fullfile(dest, [spec.execs{k} sfx]) <span class="string">'&quot;'</span>]);
+0262     <span class="keyword">end</span>
+0263     mexFiles = dir(fullfile(dest, <span class="string">'**'</span>, [<span class="string">'*.'</span> mexext]));
+0264     <span class="keyword">for</span> k = 1:numel(mexFiles)
+0265         system([<span class="string">'chmod +x &quot;'</span> fullfile(mexFiles(k).folder, mexFiles(k).name) <span class="string">'&quot;'</span>]);
+0266     <span class="keyword">end</span>
+0267     <span class="keyword">if</span> ismac
+0268         system([<span class="string">'xattr -dr com.apple.quarantine &quot;'</span> dest <span class="string">'&quot;'</span>]);
+0269     <span class="keyword">end</span>
+0270 <span class="keyword">end</span>
+0271 <span class="keyword">end</span>
+0272 
+0273 <a name="_sub7" href="#_subfunctions" class="code">function r = providePolytope(r, plat, build)</a>
+0274 <span class="comment">% The polytope solver has its own download function (sampleCRHMC and</span>
+0275 <span class="comment">% randomSampling use it); the serial build is the default item.</span>
+0276 <span class="keyword">if</span> isempty(plat)
+0277     r.message = sprintf(<span class="string">'there is no polytope solver for this platform (%s)'</span>, <a href="#_sub12" class="code" title="subfunction d = describePlatform()">describePlatform</a>());
+0278     <span class="keyword">return</span>
+0279 <span class="keyword">end</span>
+0280 [binDir, reason] = <a href="downloadPolytopeSolver.html" class="code" title="function [binDir, reason] = downloadPolytopeSolver(build, quiet)">downloadPolytopeSolver</a>(build, true);
+0281 <span class="keyword">if</span> isempty(binDir)
+0282     r.message = reason;
+0283     <span class="keyword">return</span>
+0284 <span class="keyword">end</span>
+0285 r.ok = true;
+0286 r.folder = binDir;
+0287 <span class="keyword">end</span>
+0288 
+0289 <a name="_sub8" href="#_subfunctions" class="code">function spec = assetSpec(item, plat)</a>
+0290 <span class="comment">% Release tag, asset name, target folder and the file that shows that the item</span>
+0291 <span class="comment">% is present. The versions of the bundles are set here and nowhere else.</span>
+0292 all4 = {<span class="string">'linux-x86_64'</span>,<span class="string">'macos-arm64'</span>,<span class="string">'macos-x86_64'</span>,<span class="string">'windows-x86_64'</span>};
+0293 <span class="keyword">switch</span> item
+0294     <span class="keyword">case</span> <span class="string">'highs'</span>
+0295         spec = <a href="#_sub9" class="code" title="subfunction spec = mexSpec(bundle, version, sub, sentinel, plat, platforms)">mexSpec</a>(<span class="string">'highsmex'</span>, <span class="string">'1.15.1'</span>, <span class="string">'highs'</span>, [<span class="string">'highsmex.'</span> mexext], plat, all4);
+0296     <span class="keyword">case</span> <span class="string">'glpk'</span>
+0297         spec = <a href="#_sub9" class="code" title="subfunction spec = mexSpec(bundle, version, sub, sentinel, plat, platforms)">mexSpec</a>(<span class="string">'glpkmex'</span>, <span class="string">'5.0'</span>, <span class="string">'GLPKmex'</span>, [<span class="string">'glpkcc.'</span> mexext], plat, all4);
+0298     <span class="keyword">case</span> <span class="string">'scip'</span>
+0299         spec = <a href="#_sub9" class="code" title="subfunction spec = mexSpec(bundle, version, sub, sentinel, plat, platforms)">mexSpec</a>(<span class="string">'scipmex'</span>, <span class="string">'9.2.4'</span>, <span class="string">'scip'</span>, [<span class="string">'scip.'</span> mexext], plat, all4);
+0300     <span class="keyword">case</span> <span class="string">'libsbml'</span>
+0301         spec = <a href="#_sub9" class="code" title="subfunction spec = mexSpec(bundle, version, sub, sentinel, plat, platforms)">mexSpec</a>(<span class="string">'libsbmlmex'</span>, <span class="string">'5.22.0'</span>, <span class="string">'libSBML'</span>, fullfile(<span class="string">'+raven_sbml'</span>, [<span class="string">'TranslateSBML.'</span> mexext]), plat, all4);
+0302     <span class="keyword">case</span> <span class="string">'blast+'</span>
+0303         spec = <a href="#_sub10" class="code" title="subfunction spec = cliSpec(bundle, version, sub, sentinelName, execs, plat, platforms)">cliSpec</a>(<span class="string">'blast'</span>, <span class="string">'2.17.0'</span>, <span class="string">'blast+'</span>, <span class="string">'blastp'</span>, {<span class="string">'blastp'</span>,<span class="string">'makeblastdb'</span>}, plat, all4);
+0304     <span class="keyword">case</span> <span class="string">'diamond'</span>
+0305         spec = <a href="#_sub10" class="code" title="subfunction spec = cliSpec(bundle, version, sub, sentinelName, execs, plat, platforms)">cliSpec</a>(<span class="string">'diamond'</span>, <span class="string">'2.1.17'</span>, <span class="string">'diamond'</span>, <span class="string">'diamond'</span>, {<span class="string">'diamond'</span>}, plat, all4);
+0306     <span class="keyword">case</span> <span class="string">'hmmer'</span>
+0307         version = <span class="string">'3.4.0'</span>;
+0308         <span class="keyword">if</span> strcmp(plat, <span class="string">'windows-x86_64'</span>)
+0309             version = <span class="string">'3.3.2'</span>;   <span class="comment">% native Windows build (Cygwin); reads HMMER3/f</span>
+0310         <span class="keyword">end</span>
+0311         spec = <a href="#_sub10" class="code" title="subfunction spec = cliSpec(bundle, version, sub, sentinelName, execs, plat, platforms)">cliSpec</a>(<span class="string">'hmmer'</span>, version, <span class="string">'hmmer'</span>, <span class="string">'hmmsearch'</span>, {<span class="string">'hmmsearch'</span>}, plat, all4);
+0312 <span class="keyword">end</span>
+0313 <span class="keyword">end</span>
+0314 
+0315 <a name="_sub9" href="#_subfunctions" class="code">function spec = mexSpec(bundle, version, sub, sentinel, plat, platforms)</a>
+0316 spec = struct(<span class="string">'tag'</span>, [bundle <span class="string">'-'</span> version], <span class="string">'asset'</span>, [bundle <span class="string">'-'</span> version <span class="string">'-'</span> plat <span class="string">'.zip'</span>], <span class="keyword">...</span>
+0317     <span class="string">'sub'</span>, sub, <span class="string">'sentinel'</span>, sentinel, <span class="string">'execs'</span>, {{}}, <span class="string">'platforms'</span>, {platforms});
+0318 <span class="keyword">end</span>
+0319 
+0320 <a name="_sub10" href="#_subfunctions" class="code">function spec = cliSpec(bundle, version, sub, sentinelName, execs, plat, platforms)</a>
+0321 <span class="comment">% macOS uses a .mac suffix and Windows a .exe suffix (Linux: bare name).</span>
+0322 sentinel = sentinelName;
+0323 <span class="keyword">if</span> ispc
+0324     sentinel = [sentinel <span class="string">'.exe'</span>];
+0325 <span class="keyword">elseif</span> ismac
+0326     sentinel = [sentinel <span class="string">'.mac'</span>];
+0327 <span class="keyword">end</span>
+0328 spec = struct(<span class="string">'tag'</span>, [bundle <span class="string">'-'</span> version], <span class="string">'asset'</span>, [bundle <span class="string">'-'</span> version <span class="string">'-'</span> plat <span class="string">'.zip'</span>], <span class="keyword">...</span>
+0329     <span class="string">'sub'</span>, sub, <span class="string">'sentinel'</span>, sentinel, <span class="string">'execs'</span>, {execs}, <span class="string">'platforms'</span>, {platforms});
+0330 <span class="keyword">end</span>
+0331 
+0332 <a name="_sub11" href="#_subfunctions" class="code">function plat = platformKey()</a>
+0333 <span class="comment">% The platform label of the toolbox-assets files ('' if there is none).</span>
+0334 <span class="keyword">switch</span> computer(<span class="string">'arch'</span>)
+0335     <span class="keyword">case</span> <span class="string">'glnxa64'</span>
+0336         plat = <span class="string">'linux-x86_64'</span>;
+0337         [status, machine] = system(<span class="string">'uname -m'</span>);
+0338         <span class="keyword">if</span> status == 0 &amp;&amp; ~isempty(regexp(strtrim(machine), <span class="string">'^(aarch64|arm)'</span>, <span class="string">'once'</span>))
+0339             plat = <span class="string">''</span>;
+0340         <span class="keyword">end</span>
+0341     <span class="keyword">case</span> <span class="string">'maca64'</span>
+0342         plat = <span class="string">'macos-arm64'</span>;
+0343     <span class="keyword">case</span> <span class="string">'maci64'</span>
+0344         plat = <span class="string">'macos-x86_64'</span>;
+0345     <span class="keyword">case</span> <span class="string">'win64'</span>
+0346         plat = <span class="string">'windows-x86_64'</span>;
+0347     <span class="keyword">otherwise</span>
+0348         plat = <span class="string">''</span>;
+0349 <span class="keyword">end</span>
+0350 <span class="keyword">end</span>
+0351 
+0352 <a name="_sub12" href="#_subfunctions" class="code">function d = describePlatform()</a>
+0353 d = computer(<span class="string">'arch'</span>);
+0354 <span class="keyword">if</span> strcmp(d, <span class="string">'glnxa64'</span>)
+0355     [status, machine] = system(<span class="string">'uname -m'</span>);
+0356     <span class="keyword">if</span> status == 0
+0357         d = [<span class="string">'Linux on '</span> strtrim(machine)];
+0358     <span class="keyword">end</span>
+0359 <span class="keyword">end</span>
+0360 <span class="keyword">end</span>
+0361 
+0362 <a name="_sub13" href="#_subfunctions" class="code">function roots = destinationRoots()</a>
+0363 <span class="comment">% Folders for the downloaded files, in the order of preference.</span>
+0364 roots = {};
+0365 override = <span class="string">''</span>;
+0366 <span class="keyword">try</span>
+0367     override = getpref(<span class="string">'RAVEN'</span>, <span class="string">'binaryDir'</span>);
+0368 <span class="keyword">catch</span>
+0369 <span class="keyword">end</span>
+0370 <span class="keyword">if</span> ~isempty(override)
+0371     roots{end+1} = override;
+0372 <span class="keyword">else</span>
+0373     roots{end+1} = fullfile(<a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>(), <span class="string">'src'</span>, <span class="string">'external'</span>);
+0374 <span class="keyword">end</span>
+0375 version = <span class="string">'unknown'</span>;
+0376 versionFile = fullfile(<a href="findRAVENroot.html" class="code" title="function [ravenPath, prevDir] = findRAVENroot()">findRAVENroot</a>(), <span class="string">'version.txt'</span>);
+0377 <span class="keyword">if</span> isfile(versionFile)
+0378     version = strtrim(fileread(versionFile));
+0379 <span class="keyword">end</span>
+0380 <span class="keyword">try</span>
+0381     roots{end+1} = fullfile(prefdir, <span class="string">'RAVEN'</span>, <span class="string">'external'</span>, version);
+0382 <span class="keyword">catch</span>
+0383 <span class="keyword">end</span>
+0384 user = getenv(<span class="string">'USER'</span>);
+0385 <span class="keyword">if</span> isempty(user)
+0386     user = getenv(<span class="string">'USERNAME'</span>);
+0387 <span class="keyword">end</span>
+0388 roots{end+1} = fullfile(tempdir, [<span class="string">'RAVEN_external_'</span> regexprep(user, <span class="string">'[^\w]'</span>, <span class="string">'_'</span>) <span class="string">'_'</span> regexprep(version, <span class="string">'[^\w]'</span>, <span class="string">'_'</span>)]);
+0389 <span class="keyword">end</span>
+0390 
+0391 <a name="_sub14" href="#_subfunctions" class="code">function ok = isWritable(folder)</a>
+0392 <span class="comment">% true if a file can be created in the folder (which is created if needed)</span>
+0393 ok = false;
+0394 <span class="keyword">if</span> ~isfolder(folder) &amp;&amp; ~mkdir(folder)
+0395     <span class="keyword">return</span>
+0396 <span class="keyword">end</span>
+0397 [~, name] = fileparts(tempname);
+0398 probe = fullfile(folder, [<span class="string">'.write_'</span> name]);
+0399 fid = fopen(probe, <span class="string">'w'</span>);
+0400 <span class="keyword">if</span> fid &lt; 0
+0401     <span class="keyword">return</span>
+0402 <span class="keyword">end</span>
+0403 fclose(fid);
+0404 delete(probe);
+0405 ok = true;
+0406 <span class="keyword">end</span>
+0407 
+0408 <a name="_sub15" href="#_subfunctions" class="code">function onPath(folder)</a>
+0409 <span class="comment">% Make the MEX files of a folder that is not under the RAVEN folder findable.</span>
+0410 <span class="keyword">if</span> ~contains([pathsep path pathsep], [pathsep folder pathsep])
+0411     addpath(folder);
+0412 <span class="keyword">end</span>
+0413 <span class="keyword">end</span>
+0414 
+0415 <a name="_sub16" href="#_subfunctions" class="code">function deleteIfFile(f)</a>
+0416 <span class="keyword">if</span> isfile(f)
+0417     delete(f);
+0418 <span class="keyword">end</span>
+0419 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

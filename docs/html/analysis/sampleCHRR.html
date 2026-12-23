@@ -24,7 +24,7 @@
 <div class="box"><strong>sampleCHRR  Coordinate Hit-and-Run with Rounding flux sampling.</strong></div>
 
 <h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
-<div class="box"><strong>function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed, fixedWidthTol) </strong></div>
+<div class="box"><strong>function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed, fixedWidthTol, runParallel) </strong></div>
 
 <h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre class="comment"> sampleCHRR  Coordinate Hit-and-Run with Rounding flux sampling.
@@ -56,6 +56,8 @@
      stoichiometrically fixed and added to the equality system at the middle
      of its range, which keeps the reduced polytope full-dimensional
      (default 1e-7).
+ runParallel : logical
+     run the flux variability analysis in parallel (default true).
 
  Returns
  -------
@@ -74,7 +76,7 @@
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags]=getAllowedBounds(model,varargin)">getAllowedBounds</a>	getAllowedBounds  Return the minimal and maximal fluxes through reactions.</li><li><a href="sampleChebyshevCenter.html" class="code" title="function x0 = sampleChebyshevCenter(A, b)">sampleChebyshevCenter</a>	sampleChebyshevCenter  Centre of the largest ball inscribed in a polytope.</li><li><a href="sampleMaxVolEllipse.html" class="code" title="function [x, E, converged] = sampleMaxVolEllipse(A, b, x0, maxiter, tol, reg)">sampleMaxVolEllipse</a>	sampleMaxVolEllipse  Maximum-volume inscribed ellipsoid of a polytope.</li></ul>
+<li><a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varargin)">getAllowedBounds</a>	getAllowedBounds  Return the minimal and maximal fluxes through reactions.</li><li><a href="sampleChebyshevCenter.html" class="code" title="function x0 = sampleChebyshevCenter(A, b)">sampleChebyshevCenter</a>	sampleChebyshevCenter  Centre of the largest ball inscribed in a polytope.</li><li><a href="sampleMaxVolEllipse.html" class="code" title="function [x, E, converged] = sampleMaxVolEllipse(A, b, x0, maxiter, tol, reg)">sampleMaxVolEllipse</a>	sampleMaxVolEllipse  Maximum-volume inscribed ellipsoid of a polytope.</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
 <li><a href="randomSampling.html" class="code" title="function [solutions, goodRxns, info]=randomSampling(model,varargin)">randomSampling</a>	randomSampling  Sample the flux solution space (entry point for all samplers).</li></ul>
@@ -83,7 +85,7 @@ This function is called by:
 
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
-<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed, fixedWidthTol)</a>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed, fixedWidthTol, runParallel)</a>
 0002 <span class="comment">% sampleCHRR  Coordinate Hit-and-Run with Rounding flux sampling.</span>
 0003 <span class="comment">%</span>
 0004 <span class="comment">% Draws nSamples flux vectors approximately uniformly from the flux polytope</span>
@@ -113,142 +115,145 @@ This function is called by:
 0028 <span class="comment">%     stoichiometrically fixed and added to the equality system at the middle</span>
 0029 <span class="comment">%     of its range, which keeps the reduced polytope full-dimensional</span>
 0030 <span class="comment">%     (default 1e-7).</span>
-0031 <span class="comment">%</span>
-0032 <span class="comment">% Returns</span>
-0033 <span class="comment">% -------</span>
-0034 <span class="comment">% solutions : double</span>
-0035 <span class="comment">%     nRxns-by-nSamples matrix of sampled flux distributions.</span>
-0036 <span class="comment">% info : struct</span>
-0037 <span class="comment">%     .nDimensions  : dimension of the sampled flux polytope</span>
-0038 <span class="comment">%     .mveConverged : whether MVE rounding reached tolerance</span>
-0039 <span class="comment">%     .fixedRxns    : IDs of reactions added to the equality system as fixed</span>
-0040 <span class="comment">%</span>
-0041 <span class="comment">% See also</span>
-0042 <span class="comment">% --------</span>
-0043 <span class="comment">% randomSampling, sampleACHR, sampleMaxVolEllipse</span>
-0044 
-0045 <span class="keyword">if</span> nargin &lt; 2 || isempty(nSamples);      nSamples = 1000;     <span class="keyword">end</span>
-0046 <span class="keyword">if</span> nargin &lt; 3 || isempty(thinning);      thinning = 100;      <span class="keyword">end</span>
-0047 <span class="keyword">if</span> nargin &lt; 4 || isempty(nBurnin);       nBurnin = 1000;      <span class="keyword">end</span>
-0048 <span class="keyword">if</span> nargin &lt; 5;                           seed = [];           <span class="keyword">end</span>
-0049 <span class="keyword">if</span> nargin &lt; 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-7; <span class="keyword">end</span>
-0050 <span class="keyword">if</span> ~isempty(seed)
-0051     rng(seed);
-0052 <span class="keyword">end</span>
-0053 
-0054 nRxns = numel(model.rxns);
-0055 S  = full(model.S);
-0056 lb = model.lb(:);
-0057 ub = model.ub(:);
-0058 
-0059 <span class="comment">% ---- Fold implicitly-fixed reactions into equalities ----</span>
-0060 <span class="comment">% A reaction with ~zero flux range is determined by stoichiometry; keeping it as</span>
-0061 <span class="comment">% a box constraint would make the reduced polytope lower-dimensional and the MVE</span>
-0062 <span class="comment">% solve singular. Fix it at its (unique) value instead.</span>
-0063 [minF, maxF] = <a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags]=getAllowedBounds(model,varargin)">getAllowedBounds</a>(model);
-0064 minF = minF(:); maxF = maxF(:);
-0065 width = maxF - minF;
-0066 fixed = width &lt; fixedWidthTol;
-0067 fixedVals = (maxF + minF) / 2;
-0068 fixedIdx = find(fixed);
-0069 
-0070 Aeq = S;
-0071 beq = zeros(size(S, 1), 1);
-0072 <span class="keyword">if</span> ~isempty(fixedIdx)
-0073     blk = zeros(numel(fixedIdx), nRxns);
-0074     <span class="keyword">for</span> k = 1:numel(fixedIdx)
-0075         blk(k, fixedIdx(k)) = 1;
-0076     <span class="keyword">end</span>
-0077     Aeq = [Aeq; blk];
-0078     beq = [beq; fixedVals(fixedIdx)];
-0079 <span class="keyword">end</span>
-0080 
-0081 <span class="comment">% Particular solution v0 and nullspace basis N: v = v0 + N*x.</span>
-0082 <span class="comment">% v0 is ANY particular solution; the sampled flux distribution is invariant to</span>
-0083 <span class="comment">% its choice and to the nullspace basis.</span>
-0084 <span class="comment">% lsqminnorm rather than '\': Aeq is square whenever the number of metabolites</span>
-0085 <span class="comment">% plus the number of folded-in fixed reactions equals the number of reactions,</span>
-0086 <span class="comment">% and it is then rank-deficient, for which '\' returns NaN. Those NaNs travel</span>
-0087 <span class="comment">% into the polytope and surface much later as a misleading &quot;empty interior&quot;</span>
-0088 <span class="comment">% error from sampleChebyshevCenter.</span>
-0089 v0 = lsqminnorm(Aeq, beq);
-0090 N  = null(Aeq);
-0091 d  = size(N, 2);
-0092 
-0093 info = struct();
-0094 info.fixedRxns = model.rxns(fixedIdx);
+0031 <span class="comment">% runParallel : logical</span>
+0032 <span class="comment">%     run the flux variability analysis in parallel (default true).</span>
+0033 <span class="comment">%</span>
+0034 <span class="comment">% Returns</span>
+0035 <span class="comment">% -------</span>
+0036 <span class="comment">% solutions : double</span>
+0037 <span class="comment">%     nRxns-by-nSamples matrix of sampled flux distributions.</span>
+0038 <span class="comment">% info : struct</span>
+0039 <span class="comment">%     .nDimensions  : dimension of the sampled flux polytope</span>
+0040 <span class="comment">%     .mveConverged : whether MVE rounding reached tolerance</span>
+0041 <span class="comment">%     .fixedRxns    : IDs of reactions added to the equality system as fixed</span>
+0042 <span class="comment">%</span>
+0043 <span class="comment">% See also</span>
+0044 <span class="comment">% --------</span>
+0045 <span class="comment">% randomSampling, sampleACHR, sampleMaxVolEllipse</span>
+0046 
+0047 <span class="keyword">if</span> nargin &lt; 2 || isempty(nSamples);      nSamples = 1000;     <span class="keyword">end</span>
+0048 <span class="keyword">if</span> nargin &lt; 3 || isempty(thinning);      thinning = 100;      <span class="keyword">end</span>
+0049 <span class="keyword">if</span> nargin &lt; 4 || isempty(nBurnin);       nBurnin = 1000;      <span class="keyword">end</span>
+0050 <span class="keyword">if</span> nargin &lt; 5;                           seed = [];           <span class="keyword">end</span>
+0051 <span class="keyword">if</span> nargin &lt; 6 || isempty(fixedWidthTol); fixedWidthTol = 1e-7; <span class="keyword">end</span>
+0052 <span class="keyword">if</span> nargin &lt; 7 || isempty(runParallel);   runParallel = true;  <span class="keyword">end</span>
+0053 <span class="keyword">if</span> ~isempty(seed)
+0054     rng(seed);
+0055 <span class="keyword">end</span>
+0056 
+0057 nRxns = numel(model.rxns);
+0058 S  = full(model.S);
+0059 lb = model.lb(:);
+0060 ub = model.ub(:);
+0061 
+0062 <span class="comment">% ---- Fold implicitly-fixed reactions into equalities ----</span>
+0063 <span class="comment">% A reaction with ~zero flux range is determined by stoichiometry; keeping it as</span>
+0064 <span class="comment">% a box constraint would make the reduced polytope lower-dimensional and the MVE</span>
+0065 <span class="comment">% solve singular. Fix it at its (unique) value instead.</span>
+0066 [minF, maxF] = <a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varargin)">getAllowedBounds</a>(model, [], runParallel);
+0067 minF = minF(:); maxF = maxF(:);
+0068 width = maxF - minF;
+0069 fixed = width &lt; fixedWidthTol;
+0070 fixedVals = (maxF + minF) / 2;
+0071 fixedIdx = find(fixed);
+0072 
+0073 Aeq = S;
+0074 beq = zeros(size(S, 1), 1);
+0075 <span class="keyword">if</span> ~isempty(fixedIdx)
+0076     blk = zeros(numel(fixedIdx), nRxns);
+0077     <span class="keyword">for</span> k = 1:numel(fixedIdx)
+0078         blk(k, fixedIdx(k)) = 1;
+0079     <span class="keyword">end</span>
+0080     Aeq = [Aeq; blk];
+0081     beq = [beq; fixedVals(fixedIdx)];
+0082 <span class="keyword">end</span>
+0083 
+0084 <span class="comment">% Particular solution v0 and nullspace basis N: v = v0 + N*x.</span>
+0085 <span class="comment">% v0 is ANY particular solution; the sampled flux distribution is invariant to</span>
+0086 <span class="comment">% its choice and to the nullspace basis.</span>
+0087 <span class="comment">% lsqminnorm rather than '\': Aeq is square whenever the number of metabolites</span>
+0088 <span class="comment">% plus the number of folded-in fixed reactions equals the number of reactions,</span>
+0089 <span class="comment">% and it is then rank-deficient, for which '\' returns NaN. Those NaNs travel</span>
+0090 <span class="comment">% into the polytope and surface much later as a misleading &quot;empty interior&quot;</span>
+0091 <span class="comment">% error from sampleChebyshevCenter.</span>
+0092 v0 = lsqminnorm(Aeq, beq);
+0093 N  = null(Aeq);
+0094 d  = size(N, 2);
 0095 
-0096 <span class="keyword">if</span> d == 0
-0097     <span class="comment">% Flux space is a single point — nothing to sample.</span>
-0098     solutions = repmat(v0, 1, nSamples);
-0099     info.nDimensions = 0;
-0100     info.mveConverged = true;
-0101     <span class="keyword">return</span>;
-0102 <span class="keyword">end</span>
-0103 
-0104 <span class="comment">% ---- Build the full-dimensional polytope in x (free reactions only) ----</span>
-0105 free = ~fixed;
-0106 Nf = N(free, :);
-0107 A_full = [Nf; -Nf];
-0108 b_full = [ub(free) - v0(free); v0(free) - lb(free)];
-0109 <span class="comment">% Drop rows whose direction vanished in the nullspace (constraint is constant).</span>
-0110 keep = sqrt(sum(A_full.^2, 2)) &gt; 1e-10;
-0111 A_full = A_full(keep, :);
-0112 b_full = b_full(keep);
-0113 
-0114 <span class="comment">% ---- Round with the MVE ----</span>
-0115 x0 = <a href="sampleChebyshevCenter.html" class="code" title="function x0 = sampleChebyshevCenter(A, b)">sampleChebyshevCenter</a>(A_full, b_full);
-0116 [center, E, converged] = <a href="sampleMaxVolEllipse.html" class="code" title="function [x, E, converged] = sampleMaxVolEllipse(A, b, x0, maxiter, tol, reg)">sampleMaxVolEllipse</a>(A_full, b_full, x0);
-0117 info.nDimensions = d;
-0118 info.mveConverged = converged;
-0119 <span class="keyword">if</span> ~converged
-0120     warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, [<span class="string">'The maximum-volume ellipsoid rounding '</span> <span class="keyword">...</span>
-0121         <span class="string">'did not converge; the samples may be poorly mixed. Inspect the '</span> <span class="keyword">...</span>
-0122         <span class="string">'mveConverged field of the second output.'</span>]);
-0123 <span class="keyword">end</span>
-0124 
-0125 <span class="comment">% Rounded polytope {y : A_r*y &lt;= b_r}, which contains the unit ball.</span>
-0126 A_r = A_full * E;
-0127 b_r = b_full - A_full*center;
-0128 
-0129 <span class="comment">% ---- Coordinate hit-and-run on the rounded polytope ----</span>
-0130 y = zeros(d, 1);
-0131 s = b_r - A_r*y;                       <span class="comment">% maintained slack, &gt; 0 at start</span>
-0132 solutions = zeros(nRxns, nSamples);
-0133 rec = 0;
-0134 total = nBurnin + thinning*nSamples;
-0135 colTol = 1e-12;
-0136 
-0137 <span class="keyword">for</span> stepno = 1:total
-0138     j = randi(d);
-0139     col = A_r(:, j);
-0140     pos = col &gt; colTol;
-0141     neg = col &lt; -colTol;
-0142     ratios = s ./ col;
-0143     <span class="keyword">if</span> any(pos); tHi = min(ratios(pos)); <span class="keyword">else</span>; tHi = inf;  <span class="keyword">end</span>
-0144     <span class="keyword">if</span> any(neg); tLo = max(ratios(neg)); <span class="keyword">else</span>; tLo = -inf; <span class="keyword">end</span>
-0145     <span class="keyword">if</span> ~isfinite(tHi) || ~isfinite(tLo) || tHi &lt;= tLo
-0146         <span class="keyword">continue</span>;                      <span class="comment">% unbounded/degenerate coordinate; skip</span>
-0147     <span class="keyword">end</span>
-0148     t = tLo + rand*(tHi - tLo);
-0149     y(j) = y(j) + t;
-0150     s = s - col*t;
-0151 
-0152     <span class="keyword">if</span> stepno &gt; nBurnin &amp;&amp; mod(stepno - nBurnin, thinning) == 0
-0153         rec = rec + 1;
-0154         x = center + E*y;
-0155         solutions(:, rec) = v0 + N*x;
-0156     <span class="keyword">end</span>
-0157 <span class="keyword">end</span>
-0158 
-0159 <span class="keyword">if</span> rec &lt; nSamples
-0160     <span class="keyword">if</span> rec &gt;= 1
-0161         solutions(:, rec+1:end) = repmat(solutions(:, rec), 1, nSamples - rec);
-0162     <span class="keyword">else</span>
-0163         solutions = repmat(v0, 1, nSamples);
-0164     <span class="keyword">end</span>
-0165 <span class="keyword">end</span>
-0166 <span class="keyword">end</span></pre></div>
+0096 info = struct();
+0097 info.fixedRxns = model.rxns(fixedIdx);
+0098 
+0099 <span class="keyword">if</span> d == 0
+0100     <span class="comment">% Flux space is a single point — nothing to sample.</span>
+0101     solutions = repmat(v0, 1, nSamples);
+0102     info.nDimensions = 0;
+0103     info.mveConverged = true;
+0104     <span class="keyword">return</span>;
+0105 <span class="keyword">end</span>
+0106 
+0107 <span class="comment">% ---- Build the full-dimensional polytope in x (free reactions only) ----</span>
+0108 free = ~fixed;
+0109 Nf = N(free, :);
+0110 A_full = [Nf; -Nf];
+0111 b_full = [ub(free) - v0(free); v0(free) - lb(free)];
+0112 <span class="comment">% Drop rows whose direction vanished in the nullspace (constraint is constant).</span>
+0113 keep = sqrt(sum(A_full.^2, 2)) &gt; 1e-10;
+0114 A_full = A_full(keep, :);
+0115 b_full = b_full(keep);
+0116 
+0117 <span class="comment">% ---- Round with the MVE ----</span>
+0118 x0 = <a href="sampleChebyshevCenter.html" class="code" title="function x0 = sampleChebyshevCenter(A, b)">sampleChebyshevCenter</a>(A_full, b_full);
+0119 [center, E, converged] = <a href="sampleMaxVolEllipse.html" class="code" title="function [x, E, converged] = sampleMaxVolEllipse(A, b, x0, maxiter, tol, reg)">sampleMaxVolEllipse</a>(A_full, b_full, x0);
+0120 info.nDimensions = d;
+0121 info.mveConverged = converged;
+0122 <span class="keyword">if</span> ~converged
+0123     warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, [<span class="string">'The maximum-volume ellipsoid rounding '</span> <span class="keyword">...</span>
+0124         <span class="string">'did not converge; the samples may be poorly mixed. Inspect the '</span> <span class="keyword">...</span>
+0125         <span class="string">'mveConverged field of the second output.'</span>]);
+0126 <span class="keyword">end</span>
+0127 
+0128 <span class="comment">% Rounded polytope {y : A_r*y &lt;= b_r}, which contains the unit ball.</span>
+0129 A_r = A_full * E;
+0130 b_r = b_full - A_full*center;
+0131 
+0132 <span class="comment">% ---- Coordinate hit-and-run on the rounded polytope ----</span>
+0133 y = zeros(d, 1);
+0134 s = b_r - A_r*y;                       <span class="comment">% maintained slack, &gt; 0 at start</span>
+0135 solutions = zeros(nRxns, nSamples);
+0136 rec = 0;
+0137 total = nBurnin + thinning*nSamples;
+0138 colTol = 1e-12;
+0139 
+0140 <span class="keyword">for</span> stepno = 1:total
+0141     j = randi(d);
+0142     col = A_r(:, j);
+0143     pos = col &gt; colTol;
+0144     neg = col &lt; -colTol;
+0145     ratios = s ./ col;
+0146     <span class="keyword">if</span> any(pos); tHi = min(ratios(pos)); <span class="keyword">else</span>; tHi = inf;  <span class="keyword">end</span>
+0147     <span class="keyword">if</span> any(neg); tLo = max(ratios(neg)); <span class="keyword">else</span>; tLo = -inf; <span class="keyword">end</span>
+0148     <span class="keyword">if</span> ~isfinite(tHi) || ~isfinite(tLo) || tHi &lt;= tLo
+0149         <span class="keyword">continue</span>;                      <span class="comment">% unbounded/degenerate coordinate; skip</span>
+0150     <span class="keyword">end</span>
+0151     t = tLo + rand*(tHi - tLo);
+0152     y(j) = y(j) + t;
+0153     s = s - col*t;
+0154 
+0155     <span class="keyword">if</span> stepno &gt; nBurnin &amp;&amp; mod(stepno - nBurnin, thinning) == 0
+0156         rec = rec + 1;
+0157         x = center + E*y;
+0158         solutions(:, rec) = v0 + N*x;
+0159     <span class="keyword">end</span>
+0160 <span class="keyword">end</span>
+0161 
+0162 <span class="keyword">if</span> rec &lt; nSamples
+0163     <span class="keyword">if</span> rec &gt;= 1
+0164         solutions(:, rec+1:end) = repmat(solutions(:, rec), 1, nSamples - rec);
+0165     <span class="keyword">else</span>
+0166         solutions = repmat(v0, 1, nSamples);
+0167     <span class="keyword">end</span>
+0168 <span class="keyword">end</span>
+0169 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>
