@@ -72,7 +72,8 @@ function [solutions, info] = sampleCRHMC(model, varargin)
 % maxTime : double
 %     longest run time of the sampler in seconds (default 28800, 8 hours). If the
 %     effective sample size has not reached nSamples by then, the samples drawn
-%     so far are returned with a warning.
+%     so far are returned with a warning. On ecYeastGEM and Human-GEM, runs of
+%     4 hours on up to 3 cores agreed with each other.
 % nWorkers : double
 %     number of parallel chains of the sampler (default 1). The returned
 %     samples come from all chains. Requires the MATLAB Parallel Computing
@@ -679,7 +680,8 @@ function [lb, ub, fixedRxns, thinFree] = fixThinReactions(model, fb, minFluxWidt
 % the set in halves, and the set that is left is checked over all wider reactions.
 % If the blocked reactions lose range with none of the others fixed, the ones
 % that do (a range that the analysis missed) are freed one by one and stay free
-% (thinFree), the other blocked reactions stay fixed.
+% (thinFree), the other blocked reactions stay fixed. A loss that is not found
+% again in that search comes from the tolerance of the solver, and all stay fixed.
 % Reactions that are freed give a larger polytope, so a wider reaction that keeps
 % its range with a set fixed keeps it with a part of the set.
 n = numel(model.rxns);
@@ -709,6 +711,9 @@ if ~isempty(cand)
             % the blocked reactions themselves take range away (a range that the
             % analysis missed): free the ones that do, keep the others fixed
             kept = keepBlocked(blocked, suspects);
+            if numel(kept) == numel(blocked)
+                break           % the loss is not found again: an error of the solver, not of the fixed set
+            end
             freed = [freed; blocked(~ismember(blocked, kept))];
             blocked = kept;
             if iter == 6

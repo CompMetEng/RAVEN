@@ -29,6 +29,7 @@
 
 * New: `sampleCRHMC` and the method `'crhmc'` of `randomSampling` sample the flux space with CRHMC (#47)
 * Change the default `thinning` of `sampleACHR` to 1000 (was: 100) and `maxTime` of `sampleCRHMC` to 8 hours (was: 1 hour)
+* Fix `sampleCRHMC`: blocked reactions stay fixed when a loss of flux range is an error of the solver (was: all were freed and `info.fixedRxns` was empty)
 * New: `downloadPolytopeSolver` fetches the compiled solver of `sampleCRHMC` from toolbox-assets (#47)
 * Add the option `verifyEnds` and the output `nSolved` to `getAllowedBounds` (#47)
 * Assign SBO:0000243 (Gene) to genes in `assignSBOterms` (#34)
