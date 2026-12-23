@@ -48,7 +48,7 @@
  model : struct
      draft RAVEN model to be gap-filled.
  universalModel : struct
-     universal reaction database (RAVEN model).
+     universal reaction database (RAVEN model). Its objective is not used.
 
  Name-Value Arguments
  --------------------
@@ -71,11 +71,12 @@
  addedRxns : cell
      reaction IDs from universalModel that are selected by the MILP.
  newModel : struct
-     model with addedRxns incorporated.
+     model with addedRxns, and their metabolites and genes, incorporated.
  exitFlag : double
-     1 = the MILP returned a solution, -1 = no gap-filling result: the FBA
-     or MILP is infeasible, the objective of the merged model is not
-     positive, or the solver stops without a solution.
+     1 = optimal solution found, -2 = a solution was found but is not proven
+     optimal, because the solver stopped before, -1 = no gap-filling result:
+     the FBA or MILP is infeasible, the maximum of the objective in the
+     merged model is not positive, or the solver stops without a solution.
 
  Notes
  -----
@@ -123,7 +124,7 @@ This function is called by:
 0020 <span class="comment">% model : struct</span>
 0021 <span class="comment">%     draft RAVEN model to be gap-filled.</span>
 0022 <span class="comment">% universalModel : struct</span>
-0023 <span class="comment">%     universal reaction database (RAVEN model).</span>
+0023 <span class="comment">%     universal reaction database (RAVEN model). Its objective is not used.</span>
 0024 <span class="comment">%</span>
 0025 <span class="comment">% Name-Value Arguments</span>
 0026 <span class="comment">% --------------------</span>
@@ -146,221 +147,233 @@ This function is called by:
 0043 <span class="comment">% addedRxns : cell</span>
 0044 <span class="comment">%     reaction IDs from universalModel that are selected by the MILP.</span>
 0045 <span class="comment">% newModel : struct</span>
-0046 <span class="comment">%     model with addedRxns incorporated.</span>
+0046 <span class="comment">%     model with addedRxns, and their metabolites and genes, incorporated.</span>
 0047 <span class="comment">% exitFlag : double</span>
-0048 <span class="comment">%     1 = the MILP returned a solution, -1 = no gap-filling result: the FBA</span>
-0049 <span class="comment">%     or MILP is infeasible, the objective of the merged model is not</span>
-0050 <span class="comment">%     positive, or the solver stops without a solution.</span>
-0051 <span class="comment">%</span>
-0052 <span class="comment">% Notes</span>
-0053 <span class="comment">% -----</span>
-0054 <span class="comment">% The MILP is solved with the solver set by setRavenSolver. RAVEN's bundled</span>
-0055 <span class="comment">% GLPK solves it for small models. The RAVEN:glpkMILP warning issued with</span>
-0056 <span class="comment">% GLPK states that GLPK works for small problems and that Gurobi is much</span>
-0057 <span class="comment">% faster and more reliable for larger ones (setRavenSolver('gurobi')).</span>
-0058 <span class="comment">%</span>
-0059 <span class="comment">% See also</span>
-0060 <span class="comment">% --------</span>
-0061 <span class="comment">% gapFillFastLP, gapFillTopological, fillGaps</span>
-0062 
-0063 <span class="comment">% ---- Parse optional arguments ----</span>
-0064 p = inputParser();
-0065 addParameter(p, <span class="string">'minGrowth'</span>, [],  @(x) isempty(x) || isnumeric(x));
-0066 addParameter(p, <span class="string">'bigM'</span>,      1000,      @isnumeric);
-0067 addParameter(p, <span class="string">'params'</span>,    [],        @(x) isempty(x) || isstruct(x));
-0068 addParameter(p, <span class="string">'verbose'</span>,   true,      @islogical);
-0069 parse(p, varargin{:});
-0070 minGrowth = p.Results.minGrowth;
-0071 M         = p.Results.bigM;
-0072 params    = p.Results.params;
-0073 verbose   = p.Results.verbose;
-0074 
-0075 <span class="comment">% ---- Initialise outputs ----</span>
-0076 addedRxns = {};
-0077 newModel  = model;
-0078 exitFlag  = -1;
-0079 
-0080 <span class="comment">% Check that the model has an objective</span>
-0081 <span class="keyword">if</span> all(model.c == 0)
-0082     error(<span class="string">'gapFillMILP: model has no objective function. Set model.c.'</span>);
-0083 <span class="keyword">end</span>
-0084 
-0085 <span class="comment">% ---- Merge draft + universal database ----</span>
-0086 mergedModel = mergeModels({model; universalModel});
-0087 nMergedMets = numel(mergedModel.mets);
-0088 nMergedRxns = numel(mergedModel.rxns);
-0089 
-0090 <span class="comment">% Identify draft reactions in the merged model</span>
-0091 isDraft = ismember(mergedModel.rxns, model.rxns);
-0092 isUniv  = ~isDraft;
-0093 
-0094 <span class="comment">% Universal reactions that can carry flux (non-trivially blocked)</span>
-0095 canCarry = (mergedModel.ub &gt; 0 | mergedModel.lb &lt; 0);
-0096 isUniv   = isUniv &amp; canCarry;
-0097 univIdx  = find(isUniv);     <span class="comment">% positions in merged model</span>
-0098 nUniv    = numel(univIdx);
-0099 
-0100 <span class="keyword">if</span> verbose
-0101     fprintf(<span class="string">'gapFillMILP: merged model has %d mets, %d rxns (%d draft, %d universal).\n'</span>, <span class="keyword">...</span>
-0102         nMergedMets, nMergedRxns, sum(isDraft), nUniv);
-0103     fprintf(<span class="string">'gapFillMILP: %d database candidates.\n'</span>, nUniv);
-0104 <span class="keyword">end</span>
-0105 
-0106 <span class="comment">% ---- Determine minGrowth ----</span>
-0107 <span class="keyword">if</span> isempty(minGrowth)
-0108     <span class="comment">% Run FBA on merged model (unconstrained) to get max growth.</span>
-0109     probFBA.A      = mergedModel.S;
-0110     probFBA.a      = probFBA.A;
-0111     probFBA.b      = zeros(nMergedMets, 1);
-0112     probFBA.csense = repmat(<span class="string">'E'</span>, 1, nMergedMets);
-0113     probFBA.c      = -mergedModel.c;   <span class="comment">% negate: osense=1 minimises</span>
-0114     probFBA.osense = 1;
-0115     probFBA.lb     = mergedModel.lb;
-0116     probFBA.ub     = mergedModel.ub;
-0117     probFBA.vartype = repmat(<span class="string">'C'</span>, 1, nMergedRxns);
-0118     solFBA = optimizeProb(probFBA, params, false);
-0119     <span class="keyword">if</span> ~checkSolution(solFBA)
-0120         <span class="keyword">if</span> verbose
-0121             fprintf(<span class="string">'gapFillMILP: FBA on merged model is infeasible — cannot gap-fill.\n'</span>);
-0122         <span class="keyword">end</span>
-0123         <span class="keyword">return</span>;
-0124     <span class="keyword">end</span>
-0125     maxGrowth = mergedModel.c' * solFBA.full(1:nMergedRxns);
-0126     <span class="keyword">if</span> maxGrowth &lt;= 0
-0127         <span class="keyword">if</span> verbose
-0128             fprintf(<span class="string">'gapFillMILP: merged model objective is non-positive (%.4g). Cannot gap-fill.\n'</span>, <span class="keyword">...</span>
-0129                 maxGrowth);
-0130         <span class="keyword">end</span>
-0131         <span class="keyword">return</span>;
-0132     <span class="keyword">end</span>
-0133     minGrowth = 0.1 * maxGrowth;
-0134     <span class="keyword">if</span> verbose
-0135         fprintf(<span class="string">'gapFillMILP: setting minGrowth = %.4g (10%% of max %.4g).\n'</span>, minGrowth, maxGrowth);
-0136     <span class="keyword">end</span>
-0137 <span class="keyword">end</span>
-0138 
-0139 <span class="comment">% ---- Build MILP ----</span>
-0140 <span class="comment">% Variable ordering:</span>
-0141 <span class="comment">%   cols 1 : nMergedRxns          → v (all fluxes, continuous)</span>
-0142 <span class="comment">%   cols nMergedRxns+1 : end      → y_db (binary, universal reactions)</span>
-0143 nVar = nMergedRxns + nUniv;
-0144 
-0145 <span class="comment">% --- Variable bounds ---</span>
-0146 lb = mergedModel.lb;
-0147 ub = mergedModel.ub;
-0148 
-0149 <span class="comment">% Universal reactions: allow them to be forced to 0 (extend lb toward 0)</span>
-0150 lb(univIdx) = min(mergedModel.lb(univIdx), 0);
+0048 <span class="comment">%     1 = optimal solution found, -2 = a solution was found but is not proven</span>
+0049 <span class="comment">%     optimal, because the solver stopped before, -1 = no gap-filling result:</span>
+0050 <span class="comment">%     the FBA or MILP is infeasible, the maximum of the objective in the</span>
+0051 <span class="comment">%     merged model is not positive, or the solver stops without a solution.</span>
+0052 <span class="comment">%</span>
+0053 <span class="comment">% Notes</span>
+0054 <span class="comment">% -----</span>
+0055 <span class="comment">% The MILP is solved with the solver set by setRavenSolver. RAVEN's bundled</span>
+0056 <span class="comment">% GLPK solves it for small models. The RAVEN:glpkMILP warning issued with</span>
+0057 <span class="comment">% GLPK states that GLPK works for small problems and that Gurobi is much</span>
+0058 <span class="comment">% faster and more reliable for larger ones (setRavenSolver('gurobi')).</span>
+0059 <span class="comment">%</span>
+0060 <span class="comment">% See also</span>
+0061 <span class="comment">% --------</span>
+0062 <span class="comment">% gapFillFastLP, gapFillTopological, fillGaps</span>
+0063 
+0064 <span class="comment">% ---- Parse optional arguments ----</span>
+0065 p = inputParser();
+0066 addParameter(p, <span class="string">'minGrowth'</span>, [],  @(x) isempty(x) || isnumeric(x));
+0067 addParameter(p, <span class="string">'bigM'</span>,      1000,      @isnumeric);
+0068 addParameter(p, <span class="string">'params'</span>,    [],        @(x) isempty(x) || isstruct(x));
+0069 addParameter(p, <span class="string">'verbose'</span>,   true,      @islogical);
+0070 parse(p, varargin{:});
+0071 minGrowth = p.Results.minGrowth;
+0072 M         = p.Results.bigM;
+0073 params    = p.Results.params;
+0074 verbose   = p.Results.verbose;
+0075 
+0076 <span class="comment">% ---- Initialise outputs ----</span>
+0077 addedRxns = {};
+0078 newModel  = model;
+0079 exitFlag  = -1;
+0080 
+0081 <span class="comment">% Check that the model has an objective</span>
+0082 <span class="keyword">if</span> all(model.c == 0)
+0083     error(<span class="string">'gapFillMILP: model has no objective function. Set model.c.'</span>);
+0084 <span class="keyword">end</span>
+0085 
+0086 <span class="comment">% ---- Merge draft + universal database ----</span>
+0087 <span class="comment">% The growth floor is on the objective of the draft model only</span>
+0088 universalModel.c(:) = 0;
+0089 mergedModel = mergeModels({model; universalModel});
+0090 nMergedMets = numel(mergedModel.mets);
+0091 nMergedRxns = numel(mergedModel.rxns);
+0092 
+0093 <span class="comment">% Identify draft reactions in the merged model</span>
+0094 isDraft = ismember(mergedModel.rxns, model.rxns);
+0095 isUniv  = ~isDraft;
+0096 
+0097 <span class="comment">% Universal reactions that can carry flux (non-trivially blocked)</span>
+0098 canCarry = (mergedModel.ub &gt; 0 | mergedModel.lb &lt; 0);
+0099 isUniv   = isUniv &amp; canCarry;
+0100 univIdx  = find(isUniv);     <span class="comment">% positions in merged model</span>
+0101 nUniv    = numel(univIdx);
+0102 
+0103 <span class="keyword">if</span> verbose
+0104     fprintf(<span class="string">'gapFillMILP: merged model has %d mets, %d rxns (%d draft, %d universal).\n'</span>, <span class="keyword">...</span>
+0105         nMergedMets, nMergedRxns, sum(isDraft), nUniv);
+0106     fprintf(<span class="string">'gapFillMILP: %d database candidates.\n'</span>, nUniv);
+0107 <span class="keyword">end</span>
+0108 
+0109 <span class="comment">% ---- Determine minGrowth ----</span>
+0110 <span class="keyword">if</span> isempty(minGrowth)
+0111     <span class="comment">% Run FBA on merged model (unconstrained) to get max growth.</span>
+0112     probFBA.A      = mergedModel.S;
+0113     probFBA.a      = probFBA.A;
+0114     probFBA.b      = zeros(nMergedMets, 1);
+0115     probFBA.csense = repmat(<span class="string">'E'</span>, 1, nMergedMets);
+0116     probFBA.c      = -mergedModel.c;   <span class="comment">% negate: osense=1 minimises</span>
+0117     probFBA.osense = 1;
+0118     probFBA.lb     = mergedModel.lb;
+0119     probFBA.ub     = mergedModel.ub;
+0120     probFBA.vartype = repmat(<span class="string">'C'</span>, 1, nMergedRxns);
+0121     solFBA = optimizeProb(probFBA, params, false);
+0122     <span class="keyword">if</span> ~checkSolution(solFBA)
+0123         <span class="keyword">if</span> verbose
+0124             fprintf(<span class="string">'gapFillMILP: FBA on merged model is infeasible — cannot gap-fill.\n'</span>);
+0125         <span class="keyword">end</span>
+0126         <span class="keyword">return</span>;
+0127     <span class="keyword">end</span>
+0128     maxGrowth = mergedModel.c' * solFBA.full(1:nMergedRxns);
+0129     <span class="keyword">if</span> maxGrowth &lt;= 0
+0130         <span class="keyword">if</span> verbose
+0131             fprintf(<span class="string">'gapFillMILP: merged model objective is non-positive (%.4g). Cannot gap-fill.\n'</span>, <span class="keyword">...</span>
+0132                 maxGrowth);
+0133         <span class="keyword">end</span>
+0134         <span class="keyword">return</span>;
+0135     <span class="keyword">end</span>
+0136     minGrowth = 0.1 * maxGrowth;
+0137     <span class="keyword">if</span> verbose
+0138         fprintf(<span class="string">'gapFillMILP: setting minGrowth = %.4g (10%% of max %.4g).\n'</span>, minGrowth, maxGrowth);
+0139     <span class="keyword">end</span>
+0140 <span class="keyword">end</span>
+0141 
+0142 <span class="comment">% ---- Build MILP ----</span>
+0143 <span class="comment">% Variable ordering:</span>
+0144 <span class="comment">%   cols 1 : nMergedRxns          → v (all fluxes, continuous)</span>
+0145 <span class="comment">%   cols nMergedRxns+1 : end      → y_db (binary, universal reactions)</span>
+0146 nVar = nMergedRxns + nUniv;
+0147 
+0148 <span class="comment">% --- Variable bounds ---</span>
+0149 lb = mergedModel.lb;
+0150 ub = mergedModel.ub;
 0151 
-0152 <span class="comment">% Binary variable bounds</span>
-0153 lb = [lb; zeros(nUniv, 1)];
-0154 ub = [ub; ones(nUniv, 1)];
-0155 
-0156 <span class="comment">% --- Objective: number of added universal reactions ---</span>
-0157 c = zeros(nVar, 1);
-0158 c(nMergedRxns + 1 : end) = 1;
-0159 
-0160 <span class="comment">% --- Constraint blocks ---</span>
-0161 <span class="comment">% (1) Steady state: S * v = 0   [nMergedMets rows, 'E']</span>
-0162 A_SS = [mergedModel.S, sparse(nMergedMets, nUniv)];
-0163 
-0164 <span class="comment">% (2) Growth floor: c' * v &gt;= minGrowth   [1 row, 'G']</span>
-0165 A_growth = [sparse(mergedModel.c'), sparse(1, nUniv)];
+0152 <span class="comment">% Universal reactions: allow them to be forced to 0 (extend lb toward 0)</span>
+0153 lb(univIdx) = min(mergedModel.lb(univIdx), 0);
+0154 
+0155 <span class="comment">% Binary variable bounds</span>
+0156 lb = [lb; zeros(nUniv, 1)];
+0157 ub = [ub; ones(nUniv, 1)];
+0158 
+0159 <span class="comment">% --- Objective: number of added universal reactions ---</span>
+0160 c = zeros(nVar, 1);
+0161 c(nMergedRxns + 1 : end) = 1;
+0162 
+0163 <span class="comment">% --- Constraint blocks ---</span>
+0164 <span class="comment">% (1) Steady state: S * v = 0   [nMergedMets rows, 'E']</span>
+0165 A_SS = [mergedModel.S, sparse(nMergedMets, nUniv)];
 0166 
-0167 <span class="comment">% (3) Universal upper coupling: v_k - ub_k * y_db_k &lt;= 0   [nUniv rows, 'L']</span>
-0168 <span class="comment">%     (forces v_k &lt;= 0 when y_db_k = 0)</span>
-0169 <span class="comment">% Coupling coefficients are the reaction bounds. An infinite bound is replaced</span>
-0170 <span class="comment">% by the Big-M constant: an unbounded universal reaction (ub = Inf, RAVEN's own</span>
-0171 <span class="comment">% default when no upper-bound annotation is set) would otherwise put an Inf</span>
-0172 <span class="comment">% coefficient into the constraint matrix, and Inf*0 (y_db_k = 0) is NaN, not 0.</span>
-0173 yDbCols = nMergedRxns + (1:nUniv);
-0174 uniUb = mergedModel.ub(univIdx);
-0175 uniUb(isinf(uniUb)) = M;
-0176 uniLb = mergedModel.lb(univIdx);
-0177 uniLb(isinf(uniLb)) = -M;
-0178 A_uniUp = sparse(<span class="keyword">...</span>
-0179     [1:nUniv, 1:nUniv], <span class="keyword">...</span>
-0180     [univIdx(:)', yDbCols], <span class="keyword">...</span>
-0181     [ones(1, nUniv), -uniUb'], <span class="keyword">...</span>
-0182     nUniv, nVar);
-0183 
-0184 <span class="comment">% (4) Universal lower coupling: v_k - lb_k * y_db_k &gt;= 0   [nUniv rows, 'G']</span>
-0185 <span class="comment">%     (forces v_k &gt;= 0 when y_db_k = 0; together with (3): v_k = 0 when y_db_k = 0)</span>
-0186 A_uniLo = sparse(<span class="keyword">...</span>
-0187     [1:nUniv, 1:nUniv], <span class="keyword">...</span>
-0188     [univIdx(:)', yDbCols], <span class="keyword">...</span>
-0189     [ones(1, nUniv), -uniLb'], <span class="keyword">...</span>
-0190     nUniv, nVar);
-0191 
-0192 <span class="comment">% --- Assemble ---</span>
-0193 prob.A = [A_SS; A_growth; A_uniUp; A_uniLo];
-0194 prob.a = prob.A;
-0195 prob.b = [zeros(nMergedMets, 1); minGrowth; zeros(2 * nUniv, 1)];
-0196 prob.csense = [repmat(<span class="string">'E'</span>, 1, nMergedMets), <span class="string">'G'</span>, <span class="keyword">...</span>
-0197                repmat(<span class="string">'L'</span>, 1, nUniv), <span class="keyword">...</span>
-0198                repmat(<span class="string">'G'</span>, 1, nUniv)];
-0199 prob.c      = c;
-0200 prob.osense = 1;   <span class="comment">% minimise the number of added reactions</span>
-0201 prob.lb     = lb;
-0202 prob.ub     = ub;
-0203 prob.vartype = repmat(<span class="string">'C'</span>, 1, nVar);
-0204 prob.vartype(nMergedRxns + 1 : end) = <span class="string">'B'</span>;   <span class="comment">% y_db is binary</span>
-0205 
-0206 <span class="keyword">if</span> isempty(params)
-0207     params.intTol   = 1e-9;
-0208     params.TimeLimit = 600;
-0209 <span class="keyword">end</span>
-0210 
-0211 <span class="comment">% ---- Solve ----</span>
-0212 <span class="keyword">if</span> verbose
-0213     fprintf(<span class="string">'gapFillMILP: solving MILP (%d vars, %d binary, %d constraints)...\n'</span>, <span class="keyword">...</span>
-0214         nVar, nUniv, size(prob.A, 1));
-0215 <span class="keyword">end</span>
-0216 sol = optimizeProb(prob, params, verbose);
-0217 
-0218 <span class="keyword">if</span> ~checkSolution(sol)
-0219     <span class="keyword">if</span> verbose
-0220         fprintf(<span class="string">'gapFillMILP: MILP infeasible or timed out.\n'</span>);
-0221     <span class="keyword">end</span>
-0222     exitFlag = -1;
-0223     <span class="keyword">return</span>;
-0224 <span class="keyword">end</span>
-0225 
-0226 <span class="comment">% ---- Extract solution ----</span>
-0227 binThreshold = 1e-3;
-0228 yDb = sol.full(nMergedRxns + 1 : end);
-0229 dbSelected = univIdx(yDb &gt; binThreshold);
-0230 
-0231 <span class="comment">% Map back to original IDs. dbSelected is already restricted to universal</span>
-0232 <span class="comment">% reactions via univIdx/isDraft above (an id-membership test against</span>
-0233 <span class="comment">% model.rxns, not a name it could have been renamed away from), so no</span>
-0234 <span class="comment">% further filtering against universalModel.rxns is needed here -- doing so</span>
-0235 <span class="comment">% would silently drop a universal reaction that mergeModels renamed</span>
-0236 <span class="comment">% because its id collided with one already in the draft model.</span>
-0237 addedRxns = mergedModel.rxns(dbSelected);
-0238 
-0239 <span class="keyword">if</span> verbose
-0240     fprintf(<span class="string">'gapFillMILP: added %d universal reaction(s).\n'</span>, numel(addedRxns));
-0241 <span class="keyword">end</span>
+0167 <span class="comment">% (2) Growth floor: c' * v &gt;= minGrowth   [1 row, 'G']</span>
+0168 A_growth = [sparse(mergedModel.c'), sparse(1, nUniv)];
+0169 
+0170 <span class="comment">% (3) Universal upper coupling: v_k - ub_k * y_db_k &lt;= 0   [nUniv rows, 'L']</span>
+0171 <span class="comment">%     (forces v_k &lt;= 0 when y_db_k = 0)</span>
+0172 <span class="comment">% Coupling coefficients are the reaction bounds. An infinite bound is replaced</span>
+0173 <span class="comment">% by the Big-M constant: an unbounded universal reaction (ub = Inf, RAVEN's own</span>
+0174 <span class="comment">% default when no upper-bound annotation is set) would otherwise put an Inf</span>
+0175 <span class="comment">% coefficient into the constraint matrix, and Inf*0 (y_db_k = 0) is NaN, not 0.</span>
+0176 yDbCols = nMergedRxns + (1:nUniv);
+0177 uniUb = mergedModel.ub(univIdx);
+0178 uniUb(isinf(uniUb)) = M;
+0179 uniLb = mergedModel.lb(univIdx);
+0180 uniLb(isinf(uniLb)) = -M;
+0181 A_uniUp = sparse(<span class="keyword">...</span>
+0182     [1:nUniv, 1:nUniv], <span class="keyword">...</span>
+0183     [univIdx(:)', yDbCols], <span class="keyword">...</span>
+0184     [ones(1, nUniv), -uniUb'], <span class="keyword">...</span>
+0185     nUniv, nVar);
+0186 
+0187 <span class="comment">% (4) Universal lower coupling: v_k - lb_k * y_db_k &gt;= 0   [nUniv rows, 'G']</span>
+0188 <span class="comment">%     (forces v_k &gt;= 0 when y_db_k = 0; together with (3): v_k = 0 when y_db_k = 0)</span>
+0189 A_uniLo = sparse(<span class="keyword">...</span>
+0190     [1:nUniv, 1:nUniv], <span class="keyword">...</span>
+0191     [univIdx(:)', yDbCols], <span class="keyword">...</span>
+0192     [ones(1, nUniv), -uniLb'], <span class="keyword">...</span>
+0193     nUniv, nVar);
+0194 
+0195 <span class="comment">% --- Assemble ---</span>
+0196 prob.A = [A_SS; A_growth; A_uniUp; A_uniLo];
+0197 prob.a = prob.A;
+0198 prob.b = [zeros(nMergedMets, 1); minGrowth; zeros(2 * nUniv, 1)];
+0199 prob.csense = [repmat(<span class="string">'E'</span>, 1, nMergedMets), <span class="string">'G'</span>, <span class="keyword">...</span>
+0200                repmat(<span class="string">'L'</span>, 1, nUniv), <span class="keyword">...</span>
+0201                repmat(<span class="string">'G'</span>, 1, nUniv)];
+0202 prob.c      = c;
+0203 prob.osense = 1;   <span class="comment">% minimise the number of added reactions</span>
+0204 prob.lb     = lb;
+0205 prob.ub     = ub;
+0206 prob.vartype = repmat(<span class="string">'C'</span>, 1, nVar);
+0207 prob.vartype(nMergedRxns + 1 : end) = <span class="string">'B'</span>;   <span class="comment">% y_db is binary</span>
+0208 
+0209 <span class="keyword">if</span> isempty(params)
+0210     params.intTol   = 1e-9;
+0211     params.TimeLimit = 600;
+0212 <span class="keyword">end</span>
+0213 
+0214 <span class="comment">% ---- Solve ----</span>
+0215 <span class="keyword">if</span> verbose
+0216     fprintf(<span class="string">'gapFillMILP: solving MILP (%d vars, %d binary, %d constraints)...\n'</span>, <span class="keyword">...</span>
+0217         nVar, nUniv, size(prob.A, 1));
+0218 <span class="keyword">end</span>
+0219 sol = optimizeProb(prob, params, verbose);
+0220 
+0221 [isFeasible, isOptimal] = checkSolution(sol);
+0222 <span class="keyword">if</span> ~isFeasible
+0223     <span class="keyword">if</span> verbose
+0224         fprintf(<span class="string">'gapFillMILP: MILP infeasible or timed out.\n'</span>);
+0225     <span class="keyword">end</span>
+0226     exitFlag = -1;
+0227     <span class="keyword">return</span>;
+0228 <span class="keyword">end</span>
+0229 
+0230 <span class="comment">% ---- Extract solution ----</span>
+0231 binThreshold = 1e-3;
+0232 yDb = sol.full(nMergedRxns + 1 : end);
+0233 dbSelected = univIdx(yDb &gt; binThreshold);
+0234 
+0235 <span class="comment">% Map back to original IDs. dbSelected is already restricted to universal</span>
+0236 <span class="comment">% reactions via univIdx/isDraft above (an id-membership test against</span>
+0237 <span class="comment">% model.rxns, not a name it could have been renamed away from), so no</span>
+0238 <span class="comment">% further filtering against universalModel.rxns is needed here -- doing so</span>
+0239 <span class="comment">% would silently drop a universal reaction that mergeModels renamed</span>
+0240 <span class="comment">% because its id collided with one already in the draft model.</span>
+0241 addedRxns = mergedModel.rxns(dbSelected);
 0242 
-0243 <span class="comment">% ---- Build new model ----</span>
-0244 newModel = model;
-0245 
-0246 <span class="comment">% Add universal reactions. Extracted from mergedModel by the dbSelected</span>
-0247 <span class="comment">% indices directly, not by looking addedRxns' names back up in</span>
-0248 <span class="comment">% universalModel: that lookup fails whenever mergeModels renamed one of</span>
-0249 <span class="comment">% them because its id collided with one already in the draft model, in</span>
-0250 <span class="comment">% which case setdiff would keep the (unrenamed) original in universalModel</span>
-0251 <span class="comment">% marked for removal, silently dropping the very reaction just selected.</span>
-0252 <span class="keyword">if</span> ~isempty(dbSelected)
-0253     toRemove = true(nMergedRxns, 1);
-0254     toRemove(dbSelected) = false;
-0255     trimmedUniv = removeReactions(mergedModel, toRemove);
-0256     newModel = mergeModels({newModel; trimmedUniv});
-0257 <span class="keyword">end</span>
-0258 
-0259 exitFlag = 1;
-0260 <span class="keyword">end</span></pre></div>
+0243 <span class="keyword">if</span> verbose
+0244     fprintf(<span class="string">'gapFillMILP: added %d universal reaction(s).\n'</span>, numel(addedRxns));
+0245 <span class="keyword">end</span>
+0246 
+0247 <span class="comment">% ---- Build new model ----</span>
+0248 newModel = model;
+0249 
+0250 <span class="comment">% Add universal reactions. Extracted from mergedModel by the dbSelected</span>
+0251 <span class="comment">% indices directly, not by looking addedRxns' names back up in</span>
+0252 <span class="comment">% universalModel: that lookup fails whenever mergeModels renamed one of</span>
+0253 <span class="comment">% them because its id collided with one already in the draft model, in</span>
+0254 <span class="comment">% which case setdiff would keep the (unrenamed) original in universalModel</span>
+0255 <span class="comment">% marked for removal, silently dropping the very reaction just selected.</span>
+0256 <span class="keyword">if</span> ~isempty(dbSelected)
+0257     toRemove = true(nMergedRxns, 1);
+0258     toRemove(dbSelected) = false;
+0259     trimmedUniv = removeReactions(mergedModel, toRemove, true, true, true);
+0260     newModel = mergeModels({newModel; trimmedUniv}, <span class="string">'metNames'</span>, true);
+0261     newModel.id = model.id;
+0262     <span class="keyword">if</span> isfield(model, <span class="string">'name'</span>)
+0263         newModel.name = model.name;
+0264     <span class="keyword">end</span>
+0265 <span class="keyword">end</span>
+0266 
+0267 <span class="keyword">if</span> isOptimal &amp;&amp; ~sol.hitTimeLimit
+0268     exitFlag = 1;
+0269 <span class="keyword">else</span>
+0270     exitFlag = -2;
+0271 <span class="keyword">end</span>
+0272 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

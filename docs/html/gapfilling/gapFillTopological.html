@@ -44,8 +44,8 @@
  Starting from seed metabolites (available in the medium), iteratively
  mark reactions as &quot;fireable&quot; when all their substrates are reachable,
  then mark their products as newly reachable. Continue until no new
- metabolite is reached (fixed point). Reversible reactions (lb &lt; 0) are
- also considered in their reverse direction.
+ metabolite is reached (fixed point). A reaction fires only in the
+ directions that its bounds allow: forward if ub &gt; 0, reverse if lb &lt; 0.
 
  Parameters
  ----------
@@ -115,8 +115,8 @@ This function is called by:
 0016 <span class="comment">% Starting from seed metabolites (available in the medium), iteratively</span>
 0017 <span class="comment">% mark reactions as &quot;fireable&quot; when all their substrates are reachable,</span>
 0018 <span class="comment">% then mark their products as newly reachable. Continue until no new</span>
-0019 <span class="comment">% metabolite is reached (fixed point). Reversible reactions (lb &lt; 0) are</span>
-0020 <span class="comment">% also considered in their reverse direction.</span>
+0019 <span class="comment">% metabolite is reached (fixed point). A reaction fires only in the</span>
+0020 <span class="comment">% directions that its bounds allow: forward if ub &gt; 0, reverse if lb &lt; 0.</span>
 0021 <span class="comment">%</span>
 0022 <span class="comment">% Parameters</span>
 0023 <span class="comment">% ----------</span>
@@ -248,134 +248,135 @@ This function is called by:
 0149     rxnProds{proRxnCols(k)}(end+1) = proMetRows(k);
 0150 <span class="keyword">end</span>
 0151 
-0152 isRev = model.lb &lt; 0;
-0153 
-0154 <span class="comment">% ---- BFS scope computation ----</span>
-0155 <span class="comment">% Uses a countdown approach: a reaction fires when all its substrates are</span>
-0156 <span class="comment">% reachable. Each time a metabolite becomes reachable, decrement the</span>
-0157 <span class="comment">% substrate count of all reactions it participates in.</span>
-0158 subCountFwd = cellfun(@numel, rxnSubs);   <span class="comment">% remaining unreachable substrates (fwd)</span>
-0159 subCountRev = cellfun(@numel, rxnProds);  <span class="comment">% remaining unreachable products  (rev)</span>
-0160 
-0161 reachable = false(nMets, 1);
-0162 firedFwd  = false(nRxns, 1);
-0163 firedRev  = false(nRxns, 1);
-0164 
-0165 <span class="comment">% Initialize queue with seed metabolites</span>
-0166 queue  = seedMetIdx(:)';
-0167 qHead  = 1;
-0168 reachable(seedMetIdx) = true;
-0169 
-0170 <span class="comment">% Reactions with no substrates have nothing to wait for and fire straight</span>
-0171 <span class="comment">% away. They are in no subOf list, so the countdown below never reaches them</span>
-0172 <span class="comment">% and their products would otherwise stay unreachable forever. This is where</span>
-0173 <span class="comment">% &quot;=&gt; met&quot; uptake exchanges enter the scope.</span>
-0174 <span class="keyword">for</span> j = find(subCountFwd == 0)'
-0175     firedFwd(j) = true;
-0176     <span class="keyword">for</span> p = rxnProds{j}
-0177         <span class="keyword">if</span> ~reachable(p)
-0178             reachable(p) = true;
-0179             queue(end+1) = p; <span class="comment">%#ok&lt;AGROW&gt;</span>
-0180         <span class="keyword">end</span>
-0181     <span class="keyword">end</span>
-0182 <span class="keyword">end</span>
-0183 
-0184 <span class="keyword">while</span> qHead &lt;= numel(queue)
-0185     m = queue(qHead);
-0186     qHead = qHead + 1;
-0187 
-0188     <span class="comment">% --- Forward direction ---</span>
-0189     <span class="comment">% m is a substrate of rxn j (S(m,j) &lt; 0)</span>
-0190     <span class="keyword">for</span> j = subOf{m}
-0191         subCountFwd(j) = subCountFwd(j) - 1;
-0192         <span class="keyword">if</span> subCountFwd(j) == 0 &amp;&amp; ~firedFwd(j)
-0193             firedFwd(j) = true;
-0194             <span class="keyword">for</span> p = rxnProds{j}
-0195                 <span class="keyword">if</span> ~reachable(p)
-0196                     reachable(p) = true;
-0197                     queue(end+1) = p;
-0198                 <span class="keyword">end</span>
-0199             <span class="keyword">end</span>
-0200         <span class="keyword">end</span>
-0201     <span class="keyword">end</span>
-0202 
-0203     <span class="comment">% --- Reverse direction (reversible reactions only) ---</span>
-0204     <span class="comment">% m is a product of rxn j (S(m,j) &gt; 0), which in reverse means m is a</span>
-0205     <span class="comment">% substrate; if all products are reachable, the reaction can fire in</span>
-0206     <span class="comment">% reverse and produce the substrates.</span>
-0207     <span class="keyword">for</span> j = prodOf{m}
-0208         <span class="keyword">if</span> isRev(j)
-0209             subCountRev(j) = subCountRev(j) - 1;
-0210             <span class="keyword">if</span> subCountRev(j) == 0 &amp;&amp; ~firedRev(j)
-0211                 firedRev(j) = true;
-0212                 <span class="keyword">for</span> s = rxnSubs{j}
-0213                     <span class="keyword">if</span> ~reachable(s)
-0214                         reachable(s) = true;
-0215                         queue(end+1) = s;
-0216                     <span class="keyword">end</span>
-0217                 <span class="keyword">end</span>
-0218             <span class="keyword">end</span>
-0219         <span class="keyword">end</span>
-0220     <span class="keyword">end</span>
-0221 <span class="keyword">end</span>
-0222 
-0223 <span class="comment">% ---- Report blocked target metabolites ----</span>
-0224 targetReachable = reachable(targetMetIdx);
-0225 blockedMetIdx   = targetMetIdx(~targetReachable);
-0226 blockedMets     = model.mets(blockedMetIdx);
-0227 
-0228 <span class="keyword">if</span> verbose
-0229     fprintf(<span class="string">'gapFillTopological: %d/%d target metabolites are reachable.\n'</span>, <span class="keyword">...</span>
-0230         sum(targetReachable), numel(targetMetIdx));
-0231     <span class="keyword">if</span> ~isempty(blockedMets)
-0232         fprintf(<span class="string">'gapFillTopological: %d blocked target metabolite(s).\n'</span>, numel(blockedMets));
-0233     <span class="keyword">end</span>
-0234 <span class="keyword">end</span>
-0235 
-0236 <span class="comment">% ---- Find candidate universal reactions for each blocked metabolite ----</span>
-0237 candidateRxns  = cell(numel(blockedMets), 1);
-0238 allCandidates  = {};
-0239 
-0240 <span class="keyword">for</span> k = 1:numel(blockedMetIdx)
-0241     m     = blockedMetIdx(k);
-0242     metId = model.mets{m};
-0243 
-0244     <span class="comment">% Find this metabolite in the universal model</span>
-0245     univMetIdx = find(strcmp(universalModel.mets, metId));
-0246     <span class="keyword">if</span> isempty(univMetIdx)
-0247         candidateRxns{k} = {};
-0248         <span class="keyword">continue</span>;
-0249     <span class="keyword">end</span>
-0250     univMetIdx = univMetIdx(1);   <span class="comment">% take first match; IDs should be unique</span>
-0251 
-0252     univSRow = full(universalModel.S(univMetIdx, :));
-0253 
-0254     <span class="comment">% Forward production: rxns with S(m,j) &gt; 0</span>
-0255     fwdProdMask = univSRow &gt; 0;
-0256     <span class="comment">% Reverse production: rxns with S(m,j) &lt; 0 that can carry negative flux</span>
-0257     revProdMask = univSRow &lt; 0 &amp; (universalModel.lb' &lt; 0);
-0258 
-0259     candidateMask         = fwdProdMask | revProdMask;
-0260     candidateRxns{k}      = universalModel.rxns(candidateMask);
-0261     allCandidates         = [allCandidates; candidateRxns{k}];
-0262 <span class="keyword">end</span>
-0263 
-0264 <span class="comment">% ---- Pruning fraction ----</span>
-0265 uniqueCandidates   = unique(allCandidates);
-0266 pruningFraction    = 1 - numel(uniqueCandidates) / numel(universalModel.rxns);
-0267 
-0268 <span class="keyword">if</span> verbose
-0269     fprintf(<span class="string">'gapFillTopological: %d/%d universal reactions pruned (%.0f%%).\n'</span>, <span class="keyword">...</span>
-0270         numel(universalModel.rxns) - numel(uniqueCandidates), <span class="keyword">...</span>
-0271         numel(universalModel.rxns), pruningFraction * 100);
-0272 <span class="keyword">end</span>
-0273 
-0274 <span class="comment">% ---- Pack output ----</span>
-0275 result.reachableMets     = reachable;
-0276 result.blockedMets       = blockedMets;
-0277 result.candidateRxns     = candidateRxns;
-0278 result.pruningFraction   = pruningFraction;
-0279 <span class="keyword">end</span></pre></div>
+0152 isFwd = model.ub &gt; 0;
+0153 isRev = model.lb &lt; 0;
+0154 
+0155 <span class="comment">% ---- BFS scope computation ----</span>
+0156 <span class="comment">% Uses a countdown approach: a reaction fires when all its substrates are</span>
+0157 <span class="comment">% reachable. Each time a metabolite becomes reachable, decrement the</span>
+0158 <span class="comment">% substrate count of all reactions it participates in.</span>
+0159 subCountFwd = cellfun(@numel, rxnSubs);   <span class="comment">% remaining unreachable substrates (fwd)</span>
+0160 subCountRev = cellfun(@numel, rxnProds);  <span class="comment">% remaining unreachable products  (rev)</span>
+0161 
+0162 reachable = false(nMets, 1);
+0163 firedFwd  = false(nRxns, 1);
+0164 firedRev  = false(nRxns, 1);
+0165 
+0166 <span class="comment">% Initialize queue with seed metabolites</span>
+0167 queue  = seedMetIdx(:)';
+0168 qHead  = 1;
+0169 reachable(seedMetIdx) = true;
+0170 
+0171 <span class="comment">% Open reactions with no substrates have nothing to wait for and fire straight</span>
+0172 <span class="comment">% away. They are in no subOf list, so the countdown below never reaches them</span>
+0173 <span class="comment">% and their products would otherwise stay unreachable forever. This is where</span>
+0174 <span class="comment">% &quot;=&gt; met&quot; uptake exchanges enter the scope.</span>
+0175 <span class="keyword">for</span> j = find(subCountFwd == 0 &amp; isFwd)'
+0176     firedFwd(j) = true;
+0177     <span class="keyword">for</span> p = rxnProds{j}
+0178         <span class="keyword">if</span> ~reachable(p)
+0179             reachable(p) = true;
+0180             queue(end+1) = p; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0181         <span class="keyword">end</span>
+0182     <span class="keyword">end</span>
+0183 <span class="keyword">end</span>
+0184 
+0185 <span class="keyword">while</span> qHead &lt;= numel(queue)
+0186     m = queue(qHead);
+0187     qHead = qHead + 1;
+0188 
+0189     <span class="comment">% --- Forward direction ---</span>
+0190     <span class="comment">% m is a substrate of rxn j (S(m,j) &lt; 0)</span>
+0191     <span class="keyword">for</span> j = subOf{m}
+0192         subCountFwd(j) = subCountFwd(j) - 1;
+0193         <span class="keyword">if</span> subCountFwd(j) == 0 &amp;&amp; isFwd(j) &amp;&amp; ~firedFwd(j)
+0194             firedFwd(j) = true;
+0195             <span class="keyword">for</span> p = rxnProds{j}
+0196                 <span class="keyword">if</span> ~reachable(p)
+0197                     reachable(p) = true;
+0198                     queue(end+1) = p;
+0199                 <span class="keyword">end</span>
+0200             <span class="keyword">end</span>
+0201         <span class="keyword">end</span>
+0202     <span class="keyword">end</span>
+0203 
+0204     <span class="comment">% --- Reverse direction (reversible reactions only) ---</span>
+0205     <span class="comment">% m is a product of rxn j (S(m,j) &gt; 0), which in reverse means m is a</span>
+0206     <span class="comment">% substrate; if all products are reachable, the reaction can fire in</span>
+0207     <span class="comment">% reverse and produce the substrates.</span>
+0208     <span class="keyword">for</span> j = prodOf{m}
+0209         <span class="keyword">if</span> isRev(j)
+0210             subCountRev(j) = subCountRev(j) - 1;
+0211             <span class="keyword">if</span> subCountRev(j) == 0 &amp;&amp; ~firedRev(j)
+0212                 firedRev(j) = true;
+0213                 <span class="keyword">for</span> s = rxnSubs{j}
+0214                     <span class="keyword">if</span> ~reachable(s)
+0215                         reachable(s) = true;
+0216                         queue(end+1) = s;
+0217                     <span class="keyword">end</span>
+0218                 <span class="keyword">end</span>
+0219             <span class="keyword">end</span>
+0220         <span class="keyword">end</span>
+0221     <span class="keyword">end</span>
+0222 <span class="keyword">end</span>
+0223 
+0224 <span class="comment">% ---- Report blocked target metabolites ----</span>
+0225 targetReachable = reachable(targetMetIdx);
+0226 blockedMetIdx   = targetMetIdx(~targetReachable);
+0227 blockedMets     = model.mets(blockedMetIdx);
+0228 
+0229 <span class="keyword">if</span> verbose
+0230     fprintf(<span class="string">'gapFillTopological: %d/%d target metabolites are reachable.\n'</span>, <span class="keyword">...</span>
+0231         sum(targetReachable), numel(targetMetIdx));
+0232     <span class="keyword">if</span> ~isempty(blockedMets)
+0233         fprintf(<span class="string">'gapFillTopological: %d blocked target metabolite(s).\n'</span>, numel(blockedMets));
+0234     <span class="keyword">end</span>
+0235 <span class="keyword">end</span>
+0236 
+0237 <span class="comment">% ---- Find candidate universal reactions for each blocked metabolite ----</span>
+0238 candidateRxns  = cell(numel(blockedMets), 1);
+0239 allCandidates  = {};
+0240 
+0241 <span class="keyword">for</span> k = 1:numel(blockedMetIdx)
+0242     m     = blockedMetIdx(k);
+0243     metId = model.mets{m};
+0244 
+0245     <span class="comment">% Find this metabolite in the universal model</span>
+0246     univMetIdx = find(strcmp(universalModel.mets, metId));
+0247     <span class="keyword">if</span> isempty(univMetIdx)
+0248         candidateRxns{k} = {};
+0249         <span class="keyword">continue</span>;
+0250     <span class="keyword">end</span>
+0251     univMetIdx = univMetIdx(1);   <span class="comment">% take first match; IDs should be unique</span>
+0252 
+0253     univSRow = full(universalModel.S(univMetIdx, :));
+0254 
+0255     <span class="comment">% Forward production: rxns with S(m,j) &gt; 0 that can carry positive flux</span>
+0256     fwdProdMask = univSRow &gt; 0 &amp; (universalModel.ub' &gt; 0);
+0257     <span class="comment">% Reverse production: rxns with S(m,j) &lt; 0 that can carry negative flux</span>
+0258     revProdMask = univSRow &lt; 0 &amp; (universalModel.lb' &lt; 0);
+0259 
+0260     candidateMask         = fwdProdMask | revProdMask;
+0261     candidateRxns{k}      = universalModel.rxns(candidateMask);
+0262     allCandidates         = [allCandidates; candidateRxns{k}];
+0263 <span class="keyword">end</span>
+0264 
+0265 <span class="comment">% ---- Pruning fraction ----</span>
+0266 uniqueCandidates   = unique(allCandidates);
+0267 pruningFraction    = 1 - numel(uniqueCandidates) / numel(universalModel.rxns);
+0268 
+0269 <span class="keyword">if</span> verbose
+0270     fprintf(<span class="string">'gapFillTopological: %d/%d universal reactions pruned (%.0f%%).\n'</span>, <span class="keyword">...</span>
+0271         numel(universalModel.rxns) - numel(uniqueCandidates), <span class="keyword">...</span>
+0272         numel(universalModel.rxns), pruningFraction * 100);
+0273 <span class="keyword">end</span>
+0274 
+0275 <span class="comment">% ---- Pack output ----</span>
+0276 result.reachableMets     = reachable;
+0277 result.blockedMets       = blockedMets;
+0278 result.candidateRxns     = candidateRxns;
+0279 result.pruningFraction   = pruningFraction;
+0280 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

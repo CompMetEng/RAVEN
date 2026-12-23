@@ -45,6 +45,7 @@
      either a cell array of reaction IDs, a logical vector with the same
      number of elements as reactions in the model, or a vector of
      indexes. Only these reactions are checked (default model.rxns).
+     An empty cell array or mask selects none.
  printUnbalanced : logical
      print warnings about the reactions that are unbalanced
      (default false).
@@ -111,179 +112,160 @@ This function is called by:
 0017 <span class="comment">%     either a cell array of reaction IDs, a logical vector with the same</span>
 0018 <span class="comment">%     number of elements as reactions in the model, or a vector of</span>
 0019 <span class="comment">%     indexes. Only these reactions are checked (default model.rxns).</span>
-0020 <span class="comment">% printUnbalanced : logical</span>
-0021 <span class="comment">%     print warnings about the reactions that are unbalanced</span>
-0022 <span class="comment">%     (default false).</span>
-0023 <span class="comment">% printUnparsable : logical</span>
-0024 <span class="comment">%     print warnings about the reactions that cannot be balanced because of</span>
-0025 <span class="comment">%     missing information or parsing errors (default false).</span>
-0026 <span class="comment">%</span>
-0027 <span class="comment">% Returns</span>
-0028 <span class="comment">% -------</span>
-0029 <span class="comment">% balanceStructure : struct</span>
-0030 <span class="comment">%     elemental balance structure with fields:</span>
-0031 <span class="comment">%</span>
-0032 <span class="comment">%     - balanceStatus : 1 if the reaction is balanced, 0 if it is</span>
-0033 <span class="comment">%       unbalanced, -1 if it could not be balanced due to missing</span>
-0034 <span class="comment">%       information (including a reaction without metabolites), -2 if it</span>
-0035 <span class="comment">%       could not be balanced because a formula could not be parsed.</span>
-0036 <span class="comment">%       Elemental only; charge is reported in chargeStatus</span>
-0037 <span class="comment">%     - chargeStatus : 1 if the reaction is charge balanced, 0 if it is</span>
-0038 <span class="comment">%       not, -1 if any participating metabolite has no charge, the reaction</span>
-0039 <span class="comment">%       has no metabolites, or the model has no metCharges field; the</span>
-0040 <span class="comment">%       charge balance is then unknown</span>
-0041 <span class="comment">%     - chargeResidual : the sum of charges over the reaction, NaN where</span>
-0042 <span class="comment">%       chargeStatus is -1</span>
-0043 <span class="comment">%     - elements : struct with fields abbrevs (cell array with</span>
-0044 <span class="comment">%       abbreviations for all used elements) and names (cell array with</span>
-0045 <span class="comment">%       the names for all used elements)</span>
-0046 <span class="comment">%     - leftComp : MxN matrix with the sum of coefficients for each of the</span>
-0047 <span class="comment">%       elements (N) for the left side of the reactions (M)</span>
-0048 <span class="comment">%     - rightComp : the corresponding matrix for the right side</span>
-0049 <span class="comment">%</span>
-0050 <span class="comment">% Examples</span>
-0051 <span class="comment">% --------</span>
-0052 <span class="comment">%     balanceStructure = getElementalBalance(model, rxns, printUnbalanced, printUnparsable);</span>
-0053 
-0054 p=parseRAVENargs(varargin, {<span class="string">'rxns'</span>,[]; <span class="string">'printUnbalanced'</span>,false; <span class="string">'printUnparsable'</span>,false});
-0055 rxns=p.rxns;
-0056 <span class="keyword">if</span> ~isempty(rxns) &amp;&amp; ~islogical(rxns) &amp;&amp; ~isnumeric(rxns)
-0057     rxns=convertCharArray(rxns);
-0058 <span class="keyword">end</span>
-0059 printUnbalanced=p.printUnbalanced;
-0060 printUnparsable=p.printUnparsable;
-0061 
-0062 <span class="keyword">if</span> ~isempty(rxns)
-0063     indexes=~<a href="getIndexes.html" class="code" title="function indexes=getIndexes(model, objects, type, varargin)">getIndexes</a>(model,rxns,<span class="string">'rxns'</span>,true);
-0064     model=removeReactions(model,indexes,true);
-0065 <span class="keyword">end</span>
-0066 
-0067 balanceStructure.balanceStatus=nan(numel(model.rxns),1);
-0068 
-0069 <span class="comment">%Get the formulas</span>
-0070 <span class="keyword">if</span> isfield(model,<span class="string">'metFormulas'</span>)
-0071     [balanceStructure.elements, useMat, exitFlag]=<a href="parseFormulas.html" class="code" title="function [elements, useMat, exitFlag, MW]=parseFormulas(formulas, varargin)">parseFormulas</a>(model.metFormulas, true);
-0072 <span class="keyword">else</span>
-0073     <span class="keyword">if</span> isfield(model,<span class="string">'inchis'</span>)
-0074         [balanceStructure.elements, useMat, exitFlag]=<a href="parseFormulas.html" class="code" title="function [elements, useMat, exitFlag, MW]=parseFormulas(formulas, varargin)">parseFormulas</a>(model.inchis, true,true);
-0075     <span class="keyword">else</span>
-0076         EM=<span class="string">'The model must contain either the &quot;metFormulas&quot; or the &quot;inchis&quot; field in order to test for elemental balancing'</span>;
-0077         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
-0078     <span class="keyword">end</span>
-0079 <span class="keyword">end</span>
-0080 
-0081 balanceStructure.leftComp=zeros(numel(model.rxns),numel(balanceStructure.elements.names));
-0082 balanceStructure.rightComp=balanceStructure.leftComp;
-0083 
-0084 <span class="comment">%Look at the right and left side of the reactions separately</span>
-0085 S{1}=model.S;
-0086 S{2}=model.S;
-0087 S{1}(S{1}&gt;0)=0; <span class="comment">%Left side</span>
-0088 S{2}(S{2}&lt;0)=0; <span class="comment">%Right side</span>
-0089 S{1}=abs(S{1}); <span class="comment">%Both should have positive values</span>
-0090 
-0091 <span class="comment">%First do it for left side and then for right</span>
-0092 <span class="keyword">for</span> i=1:2
-0093     <span class="keyword">for</span> j=1:numel(model.rxns)
-0094         <span class="comment">%Get the balance status of the involved mets</span>
-0095         I=exitFlag(S{i}(:,j)~=0);
-0096         <span class="keyword">if</span> any(I==-1)
-0097             balanceStructure.balanceStatus(j)=-2;
-0098         <span class="keyword">end</span>
-0099         <span class="keyword">if</span> any(I==0)
-0100             <span class="comment">%Do not change a more serious error to a less serious one</span>
-0101             balanceStructure.balanceStatus(j)=min(-1,balanceStructure.balanceStatus(j));
-0102         <span class="keyword">end</span>
-0103     <span class="keyword">end</span>
-0104 <span class="keyword">end</span>
-0105 <span class="comment">%Elemental composition per reaction, vectorized as a single matrix</span>
-0106 <span class="comment">%product per side instead of a per-reaction, per-element loop (which is</span>
-0107 <span class="comment">%quadratic in a genome-scale model's reaction and element counts).</span>
-0108 balanceStructure.leftComp=full(S{1}'*useMat);
-0109 balanceStructure.rightComp=full(S{2}'*useMat);
+0020 <span class="comment">%     An empty cell array or mask selects none.</span>
+0021 <span class="comment">% printUnbalanced : logical</span>
+0022 <span class="comment">%     print warnings about the reactions that are unbalanced</span>
+0023 <span class="comment">%     (default false).</span>
+0024 <span class="comment">% printUnparsable : logical</span>
+0025 <span class="comment">%     print warnings about the reactions that cannot be balanced because of</span>
+0026 <span class="comment">%     missing information or parsing errors (default false).</span>
+0027 <span class="comment">%</span>
+0028 <span class="comment">% Returns</span>
+0029 <span class="comment">% -------</span>
+0030 <span class="comment">% balanceStructure : struct</span>
+0031 <span class="comment">%     elemental balance structure with fields:</span>
+0032 <span class="comment">%</span>
+0033 <span class="comment">%     - balanceStatus : 1 if the reaction is balanced, 0 if it is</span>
+0034 <span class="comment">%       unbalanced, -1 if it could not be balanced due to missing</span>
+0035 <span class="comment">%       information (including a reaction without metabolites), -2 if it</span>
+0036 <span class="comment">%       could not be balanced because a formula could not be parsed.</span>
+0037 <span class="comment">%       Elemental only; charge is reported in chargeStatus</span>
+0038 <span class="comment">%     - chargeStatus : 1 if the reaction is charge balanced, 0 if it is</span>
+0039 <span class="comment">%       not, -1 if any participating metabolite has no charge, the reaction</span>
+0040 <span class="comment">%       has no metabolites, or the model has no metCharges field; the</span>
+0041 <span class="comment">%       charge balance is then unknown</span>
+0042 <span class="comment">%     - chargeResidual : the sum of charges over the reaction, NaN where</span>
+0043 <span class="comment">%       chargeStatus is -1</span>
+0044 <span class="comment">%     - elements : struct with fields abbrevs (cell array with</span>
+0045 <span class="comment">%       abbreviations for all used elements) and names (cell array with</span>
+0046 <span class="comment">%       the names for all used elements)</span>
+0047 <span class="comment">%     - leftComp : MxN matrix with the sum of coefficients for each of the</span>
+0048 <span class="comment">%       elements (N) for the left side of the reactions (M)</span>
+0049 <span class="comment">%     - rightComp : the corresponding matrix for the right side</span>
+0050 <span class="comment">%</span>
+0051 <span class="comment">% Examples</span>
+0052 <span class="comment">% --------</span>
+0053 <span class="comment">%     balanceStructure = getElementalBalance(model, rxns, printUnbalanced, printUnparsable);</span>
+0054 
+0055 p=parseRAVENargs(varargin, {<span class="string">'rxns'</span>,[]; <span class="string">'printUnbalanced'</span>,false; <span class="string">'printUnparsable'</span>,false});
+0056 rxns=p.rxns;
+0057 selectsAll=isequal(rxns,[]); <span class="comment">%an empty cell array or mask selects none</span>
+0058 <span class="keyword">if</span> ~selectsAll &amp;&amp; ~islogical(rxns) &amp;&amp; ~isnumeric(rxns)
+0059     rxns=convertCharArray(rxns);
+0060 <span class="keyword">end</span>
+0061 printUnbalanced=p.printUnbalanced;
+0062 printUnparsable=p.printUnparsable;
+0063 
+0064 <span class="keyword">if</span> ~selectsAll
+0065     <span class="comment">%rxnOrder maps the reactions of the reduced model to those requested</span>
+0066     [keptRxns,~,rxnOrder]=unique(<a href="getIndexes.html" class="code" title="function indexes=getIndexes(model, objects, type, varargin)">getIndexes</a>(model,rxns,<span class="string">'rxns'</span>));
+0067     toRemove=true(numel(model.rxns),1);
+0068     toRemove(keptRxns)=false;
+0069     model=removeReactions(model,toRemove,true);
+0070 <span class="keyword">end</span>
+0071 
+0072 balanceStructure.balanceStatus=nan(numel(model.rxns),1);
+0073 
+0074 <span class="comment">%Get the formulas</span>
+0075 <span class="keyword">if</span> isfield(model,<span class="string">'metFormulas'</span>)
+0076     [balanceStructure.elements, useMat, exitFlag]=<a href="parseFormulas.html" class="code" title="function [elements, useMat, exitFlag, MW]=parseFormulas(formulas, varargin)">parseFormulas</a>(model.metFormulas, true);
+0077 <span class="keyword">else</span>
+0078     <span class="keyword">if</span> isfield(model,<span class="string">'inchis'</span>)
+0079         [balanceStructure.elements, useMat, exitFlag]=<a href="parseFormulas.html" class="code" title="function [elements, useMat, exitFlag, MW]=parseFormulas(formulas, varargin)">parseFormulas</a>(model.inchis, true,true);
+0080     <span class="keyword">else</span>
+0081         EM=<span class="string">'The model must contain either the &quot;metFormulas&quot; or the &quot;inchis&quot; field in order to test for elemental balancing'</span>;
+0082         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, EM);
+0083     <span class="keyword">end</span>
+0084 <span class="keyword">end</span>
+0085 
+0086 <span class="comment">%Look at the right and left side of the reactions separately</span>
+0087 S{1}=model.S;
+0088 S{2}=model.S;
+0089 S{1}(S{1}&gt;0)=0; <span class="comment">%Left side</span>
+0090 S{2}(S{2}&lt;0)=0; <span class="comment">%Right side</span>
+0091 S{1}=abs(S{1}); <span class="comment">%Both should have positive values</span>
+0092 
+0093 <span class="comment">%A formula that could not be parsed (-2) is a more serious error than a missing</span>
+0094 <span class="comment">%formula (-1)</span>
+0095 involved=double(model.S~=0)';
+0096 balanceStructure.balanceStatus(involved*double(exitFlag==0)&gt;0)=-1;
+0097 balanceStructure.balanceStatus(involved*double(exitFlag==-1)&gt;0)=-2;
+0098 
+0099 <span class="comment">%Elemental composition per reaction</span>
+0100 balanceStructure.leftComp=full(S{1}'*useMat);
+0101 balanceStructure.rightComp=full(S{2}'*useMat);
+0102 
+0103 <span class="comment">%Now compare the left and right sides to find which are unbalanced. This is</span>
+0104 <span class="comment">%done even if the reaction as a whole could not be balanced</span>
+0105 total=abs(balanceStructure.rightComp-balanceStructure.leftComp)&gt;10^-8; <span class="comment">%To deal with roundoff error</span>
+0106 
+0107 <span class="comment">%Get which reactions are unbalanced. Do not change an error to just</span>
+0108 <span class="comment">%unbalanced</span>
+0109 balanceStructure.balanceStatus(any(total,2))=min(balanceStructure.balanceStatus(any(total,2)),0);
 0110 
-0111 <span class="comment">%Now compare the left and right sides to find which are unbalanced. This is</span>
-0112 <span class="comment">%done even if the reaction as a whole could not be balanced</span>
-0113 total=abs(balanceStructure.rightComp-balanceStructure.leftComp)&gt;10^-8; <span class="comment">%To deal with roundoff error</span>
+0111 <span class="comment">%Reactions with no metabolites are not balanced</span>
+0112 emptyRxns = full(sum(model.S ~= 0, 1).' == 0);
+0113 balanceStructure.balanceStatus(emptyRxns) = min(-1, balanceStructure.balanceStatus(emptyRxns));
 0114 
-0115 <span class="comment">%Get which reactions are unbalanced. Do not change an error to just</span>
-0116 <span class="comment">%unbalanced</span>
-0117 balanceStructure.balanceStatus(any(total,2))=min(balanceStructure.balanceStatus(any(total,2)),0);
-0118 
-0119 <span class="comment">%Reactions with no metabolites are not balanced (empty S column skips both loops above)</span>
-0120 emptyRxns = full(sum(model.S ~= 0, 1).' == 0);
-0121 balanceStructure.balanceStatus(emptyRxns) = min(-1, balanceStructure.balanceStatus(emptyRxns));
-0122 
-0123 <span class="comment">%The remaining ones are all balanced</span>
-0124 balanceStructure.balanceStatus(isnan(balanceStructure.balanceStatus))=1;
-0125 
-0126 <span class="comment">%Charge balance. This is reported separately from balanceStatus, which</span>
-0127 <span class="comment">%callers such as removeBadRxns and printModelStats read as a purely</span>
-0128 <span class="comment">%elemental verdict.</span>
-0129 balanceStructure.chargeStatus=zeros(numel(model.rxns),1);
-0130 balanceStructure.chargeResidual=nan(numel(model.rxns),1);
-0131 <span class="keyword">if</span> ~isfield(model,<span class="string">'metCharges'</span>)
-0132     balanceStructure.chargeStatus(:)=-1;
-0133 <span class="keyword">else</span>
-0134     <span class="keyword">for</span> j=1:numel(model.rxns)
-0135         <span class="comment">%Only the participating metabolites may be touched: S is sparse and</span>
-0136         <span class="comment">%0*NaN is NaN, so a single unset charge anywhere in the model would</span>
-0137         <span class="comment">%otherwise poison every reaction. Summing with 'omitnan' instead</span>
-0138         <span class="comment">%would be worse, silently reporting an unknown residual as 0.</span>
-0139         idx=find(model.S(:,j));
-0140         <span class="keyword">if</span> isempty(idx) || any(isnan(model.metCharges(idx)))
-0141             balanceStructure.chargeStatus(j)=-1;
-0142         <span class="keyword">else</span>
-0143             balanceStructure.chargeResidual(j)=sum(full(model.S(idx,j)).*model.metCharges(idx));
-0144             <span class="keyword">if</span> abs(balanceStructure.chargeResidual(j))&gt;10^-8 <span class="comment">%Roundoff error</span>
-0145                 balanceStructure.chargeStatus(j)=0;
-0146             <span class="keyword">else</span>
-0147                 balanceStructure.chargeStatus(j)=1;
-0148             <span class="keyword">end</span>
-0149         <span class="keyword">end</span>
-0150     <span class="keyword">end</span>
-0151 <span class="keyword">end</span>
-0152 
-0153 <span class="comment">%Print warnings</span>
-0154 toPrint=[];
-0155 <span class="keyword">if</span> printUnbalanced==true
-0156     toPrint=[toPrint;find(balanceStructure.balanceStatus==0)];
-0157 <span class="keyword">end</span>
-0158 <span class="keyword">if</span> printUnparsable==true
-0159     toPrint=[toPrint;find(balanceStructure.balanceStatus&lt;0)];
-0160 <span class="keyword">end</span>
-0161 
-0162 toPrint=sort(toPrint);
-0163 <span class="keyword">for</span> i=1:numel(toPrint)
-0164     <span class="keyword">if</span> balanceStructure.balanceStatus(toPrint(i))&lt;0
-0165         <span class="keyword">if</span> balanceStructure.balanceStatus(toPrint(i))==-1
-0166             EM=[<span class="string">'The reaction '</span> model.rxns{toPrint(i)} <span class="string">' could not be balanced due to missing information'</span>];
-0167             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0168         <span class="keyword">else</span>
-0169             EM=[<span class="string">'The reaction '</span> model.rxns{toPrint(i)} <span class="string">' could not be balanced due to a parsing error'</span>];
-0170             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0171         <span class="keyword">end</span>
-0172     <span class="keyword">else</span>
-0173         <span class="comment">%Find the compounds that are not balanced</span>
-0174         notBalanced=find(total(toPrint(i),:));
-0175         <span class="keyword">for</span> j=1:numel(notBalanced)
-0176             EM=[<span class="string">'The reaction '</span> model.rxns{toPrint(i)} <span class="string">' is not balanced with respect to '</span> balanceStructure.elements.names{notBalanced(j)}];
-0177             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
-0178         <span class="keyword">end</span>
-0179     <span class="keyword">end</span>
-0180 <span class="keyword">end</span>
-0181 
-0182 <span class="comment">% Re-order the structure entries so they are consistent with the ordering of</span>
-0183 <span class="comment">% the input reaction indexes</span>
-0184 <span class="keyword">if</span> ~isempty(rxns)
-0185     rxns = <a href="getIndexes.html" class="code" title="function indexes=getIndexes(model, objects, type, varargin)">getIndexes</a>(model,rxns,<span class="string">'rxns'</span>);
-0186     [~,i] = sort(rxns);
-0187     balanceStructure.balanceStatus(i) = balanceStructure.balanceStatus;
-0188     balanceStructure.chargeStatus(i) = balanceStructure.chargeStatus;
-0189     balanceStructure.chargeResidual(i) = balanceStructure.chargeResidual;
-0190     balanceStructure.leftComp(i,:) = balanceStructure.leftComp;
-0191     balanceStructure.rightComp(i,:) = balanceStructure.rightComp;
-0192 <span class="keyword">end</span></pre></div>
+0115 <span class="comment">%The remaining ones are all balanced</span>
+0116 balanceStructure.balanceStatus(isnan(balanceStructure.balanceStatus))=1;
+0117 
+0118 <span class="comment">%Charge balance. This is reported separately from balanceStatus, which</span>
+0119 <span class="comment">%callers such as removeBadRxns and printModelStats read as a purely</span>
+0120 <span class="comment">%elemental verdict.</span>
+0121 balanceStructure.chargeStatus=zeros(numel(model.rxns),1);
+0122 balanceStructure.chargeResidual=nan(numel(model.rxns),1);
+0123 <span class="keyword">if</span> ~isfield(model,<span class="string">'metCharges'</span>)
+0124     balanceStructure.chargeStatus(:)=-1;
+0125 <span class="keyword">else</span>
+0126     <span class="comment">%The charges that are not known are left out of the sum, and the reactions</span>
+0127     <span class="comment">%with such a metabolite are then marked as unknown</span>
+0128     charges=double(model.metCharges(:));
+0129     isUnknown=isnan(charges);
+0130     charges(isUnknown)=0;
+0131     residual=full(model.S'*charges);
+0132     hasUnknown=emptyRxns | involved*double(isUnknown)&gt;0;
+0133     balanceStructure.chargeStatus(abs(residual)&lt;=10^-8)=1; <span class="comment">%Roundoff error</span>
+0134     balanceStructure.chargeStatus(hasUnknown)=-1;
+0135     balanceStructure.chargeResidual(~hasUnknown)=residual(~hasUnknown);
+0136 <span class="keyword">end</span>
+0137 
+0138 <span class="comment">%Print warnings</span>
+0139 toPrint=[];
+0140 <span class="keyword">if</span> printUnbalanced==true
+0141     toPrint=[toPrint;find(balanceStructure.balanceStatus==0)];
+0142 <span class="keyword">end</span>
+0143 <span class="keyword">if</span> printUnparsable==true
+0144     toPrint=[toPrint;find(balanceStructure.balanceStatus&lt;0)];
+0145 <span class="keyword">end</span>
+0146 
+0147 toPrint=sort(toPrint);
+0148 <span class="keyword">for</span> i=1:numel(toPrint)
+0149     <span class="keyword">if</span> balanceStructure.balanceStatus(toPrint(i))&lt;0
+0150         <span class="keyword">if</span> balanceStructure.balanceStatus(toPrint(i))==-1
+0151             EM=[<span class="string">'The reaction '</span> model.rxns{toPrint(i)} <span class="string">' could not be balanced due to missing information'</span>];
+0152             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0153         <span class="keyword">else</span>
+0154             EM=[<span class="string">'The reaction '</span> model.rxns{toPrint(i)} <span class="string">' could not be balanced due to a parsing error'</span>];
+0155             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0156         <span class="keyword">end</span>
+0157     <span class="keyword">else</span>
+0158         <span class="comment">%Find the compounds that are not balanced</span>
+0159         notBalanced=find(total(toPrint(i),:));
+0160         <span class="keyword">for</span> j=1:numel(notBalanced)
+0161             EM=[<span class="string">'The reaction '</span> model.rxns{toPrint(i)} <span class="string">' is not balanced with respect to '</span> balanceStructure.elements.names{notBalanced(j)}];
+0162             warning(<span class="string">'RAVEN:warning'</span>, <span class="string">'%s'</span>, EM);
+0163         <span class="keyword">end</span>
+0164     <span class="keyword">end</span>
+0165 <span class="keyword">end</span>
+0166 
+0167 <span class="comment">% Give the entries in the order of the input reactions</span>
+0168 <span class="keyword">if</span> ~selectsAll
+0169     <span class="keyword">for</span> field={<span class="string">'balanceStatus'</span>,<span class="string">'chargeStatus'</span>,<span class="string">'chargeResidual'</span>,<span class="string">'leftComp'</span>,<span class="string">'rightComp'</span>}
+0170         balanceStructure.(field{1})=balanceStructure.(field{1})(rxnOrder,:);
+0171     <span class="keyword">end</span>
+0172 <span class="keyword">end</span>
+0173 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

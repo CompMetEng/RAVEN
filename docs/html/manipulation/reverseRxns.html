@@ -29,9 +29,10 @@
 <h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre class="comment"> reverseRxns  Reverse the direction of reactions in a model.
 
- Negates the stoichiometric coefficients and the objective coefficient of
- the reactions, and sets the lower bound to the negated upper bound and the
- upper bound to the negated lower bound. A flux in the new positive
+ Negates the stoichiometric coefficients, the objective coefficient and the
+ rxnDeltaG of the reactions, and sets the lower bound to the negated upper
+ bound and the upper bound to the negated lower bound. The equations field, if
+ present, is written anew for these reactions. A flux in the new positive
  direction equals a flux in the original negative direction. Reaction IDs
  in rxns that are not in the model are ignored.
 
@@ -58,7 +59,7 @@ This function calls:
 </ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
-</ul>
+<li><a href="contractModel.html" class="code" title="function [reducedModel, removedRxns, indexedDuplicateRxns]=contractModel(model,varargin)">contractModel</a>	contractModel  Contract a model by merging identical reactions.</li><li><a href="simplifyModel.html" class="code" title="function [reducedModel, deletedReactions, deletedMetabolites]=simplifyModel(model,varargin)">simplifyModel</a>	simplifyModel  Simplify a model by deleting reactions and metabolites.</li><li><a href="sortModel.html" class="code" title="function model=sortModel(model,varargin)">sortModel</a>	sortModel  Sort the metabolites and reactions of a model.</li></ul>
 <!-- crossreference -->
 
 
@@ -67,40 +68,47 @@ This function is called by:
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function model=reverseRxns(model, rxns)</a>
 0002 <span class="comment">% reverseRxns  Reverse the direction of reactions in a model.</span>
 0003 <span class="comment">%</span>
-0004 <span class="comment">% Negates the stoichiometric coefficients and the objective coefficient of</span>
-0005 <span class="comment">% the reactions, and sets the lower bound to the negated upper bound and the</span>
-0006 <span class="comment">% upper bound to the negated lower bound. A flux in the new positive</span>
-0007 <span class="comment">% direction equals a flux in the original negative direction. Reaction IDs</span>
-0008 <span class="comment">% in rxns that are not in the model are ignored.</span>
-0009 <span class="comment">%</span>
-0010 <span class="comment">% Parameters</span>
-0011 <span class="comment">% ----------</span>
-0012 <span class="comment">% model : struct</span>
-0013 <span class="comment">%     a model structure.</span>
-0014 <span class="comment">% rxns : cell</span>
-0015 <span class="comment">%     IDs of the reactions to reverse.</span>
-0016 <span class="comment">%</span>
-0017 <span class="comment">% Returns</span>
-0018 <span class="comment">% -------</span>
-0019 <span class="comment">% model : struct</span>
-0020 <span class="comment">%     an updated model structure.</span>
-0021 <span class="comment">%</span>
-0022 <span class="comment">% Examples</span>
-0023 <span class="comment">% --------</span>
-0024 <span class="comment">%     model = reverseRxns(model, rxns);</span>
-0025 
-0026 rxnInd = find(ismember(model.rxns,rxns));
-0027 
-0028 <span class="comment">%reverse the reactions</span>
-0029 model.S(:,rxnInd) = model.S(:,rxnInd)*-1;
-0030 <span class="comment">%swap the bounds</span>
-0031 ub = model.ub(rxnInd);
-0032 model.ub(rxnInd) = -model.lb(rxnInd);
-0033 model.lb(rxnInd) = -ub;
-0034 <span class="comment">%flip the objective</span>
-0035 model.c(rxnInd) = -model.c(rxnInd);
-0036 
-0037 <span class="keyword">end</span></pre></div>
+0004 <span class="comment">% Negates the stoichiometric coefficients, the objective coefficient and the</span>
+0005 <span class="comment">% rxnDeltaG of the reactions, and sets the lower bound to the negated upper</span>
+0006 <span class="comment">% bound and the upper bound to the negated lower bound. The equations field, if</span>
+0007 <span class="comment">% present, is written anew for these reactions. A flux in the new positive</span>
+0008 <span class="comment">% direction equals a flux in the original negative direction. Reaction IDs</span>
+0009 <span class="comment">% in rxns that are not in the model are ignored.</span>
+0010 <span class="comment">%</span>
+0011 <span class="comment">% Parameters</span>
+0012 <span class="comment">% ----------</span>
+0013 <span class="comment">% model : struct</span>
+0014 <span class="comment">%     a model structure.</span>
+0015 <span class="comment">% rxns : cell</span>
+0016 <span class="comment">%     IDs of the reactions to reverse.</span>
+0017 <span class="comment">%</span>
+0018 <span class="comment">% Returns</span>
+0019 <span class="comment">% -------</span>
+0020 <span class="comment">% model : struct</span>
+0021 <span class="comment">%     an updated model structure.</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Examples</span>
+0024 <span class="comment">% --------</span>
+0025 <span class="comment">%     model = reverseRxns(model, rxns);</span>
+0026 
+0027 rxnInd = find(ismember(model.rxns,rxns));
+0028 
+0029 <span class="comment">%reverse the reactions</span>
+0030 model.S(:,rxnInd) = model.S(:,rxnInd)*-1;
+0031 <span class="comment">%swap the bounds</span>
+0032 ub = model.ub(rxnInd);
+0033 model.ub(rxnInd) = -model.lb(rxnInd);
+0034 model.lb(rxnInd) = -ub;
+0035 <span class="comment">%flip the objective</span>
+0036 model.c(rxnInd) = -model.c(rxnInd);
+0037 <span class="keyword">if</span> isfield(model,<span class="string">'rxnDeltaG'</span>)
+0038     model.rxnDeltaG(rxnInd) = -model.rxnDeltaG(rxnInd);
+0039 <span class="keyword">end</span>
+0040 <span class="keyword">if</span> isfield(model,<span class="string">'equations'</span>) &amp;&amp; ~isempty(rxnInd)
+0041     model.equations(rxnInd) = constructEquations(model,rxnInd);
+0042 <span class="keyword">end</span>
+0043 
+0044 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

@@ -1,0 +1,115 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of mapRuleGenes</title>
+  <meta name="keywords" content="mapRuleGenes">
+  <meta name="description" content="mapRuleGenes  Replace gene ids in gene rules.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">utils</a> &gt; mapRuleGenes.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for utils&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>mapRuleGenes
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>mapRuleGenes  Replace gene ids in gene rules.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function grRules=mapRuleGenes(grRules,genes,newGenes) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> mapRuleGenes  Replace gene ids in gene rules.
+
+ A gene is everything between spaces and brackets, so only whole gene ids are
+ replaced and ids may contain any other character. Each word is looked up
+ once: a replacement that equals another gene id is not replaced again.
+
+ Parameters
+ ----------
+ grRules : cell
+     cell array of gene rules.
+ genes : cell
+     cell array with the gene ids to replace.
+ newGenes : cell
+     cell array with the replacement of each element of genes.
+
+ Returns
+ -------
+ grRules : cell
+     the gene rules, with operators, brackets, spaces and all other gene ids
+     unchanged.
+
+ Examples
+ --------
+     grRules = mapRuleGenes({'(G1 and G10) or G2'}, {'G1'}, {'YAL001C'});
+     % {'(YAL001C and G10) or G2'}</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+</ul>
+<!-- crossreference -->
+
+
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function grRules=mapRuleGenes(grRules,genes,newGenes)</a>
+0002 <span class="comment">% mapRuleGenes  Replace gene ids in gene rules.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% A gene is everything between spaces and brackets, so only whole gene ids are</span>
+0005 <span class="comment">% replaced and ids may contain any other character. Each word is looked up</span>
+0006 <span class="comment">% once: a replacement that equals another gene id is not replaced again.</span>
+0007 <span class="comment">%</span>
+0008 <span class="comment">% Parameters</span>
+0009 <span class="comment">% ----------</span>
+0010 <span class="comment">% grRules : cell</span>
+0011 <span class="comment">%     cell array of gene rules.</span>
+0012 <span class="comment">% genes : cell</span>
+0013 <span class="comment">%     cell array with the gene ids to replace.</span>
+0014 <span class="comment">% newGenes : cell</span>
+0015 <span class="comment">%     cell array with the replacement of each element of genes.</span>
+0016 <span class="comment">%</span>
+0017 <span class="comment">% Returns</span>
+0018 <span class="comment">% -------</span>
+0019 <span class="comment">% grRules : cell</span>
+0020 <span class="comment">%     the gene rules, with operators, brackets, spaces and all other gene ids</span>
+0021 <span class="comment">%     unchanged.</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Examples</span>
+0024 <span class="comment">% --------</span>
+0025 <span class="comment">%     grRules = mapRuleGenes({'(G1 and G10) or G2'}, {'G1'}, {'YAL001C'});</span>
+0026 <span class="comment">%     % {'(YAL001C and G10) or G2'}</span>
+0027 
+0028 <span class="keyword">if</span> isempty(grRules) || isempty(genes)
+0029     <span class="keyword">return</span>
+0030 <span class="keyword">end</span>
+0031 grRules(cellfun(@isempty,grRules))={<span class="string">''</span>};
+0032 [uniqueRules,~,ruleIndex]=unique(grRules(:));
+0033 [words,between]=regexp(uniqueRules,<span class="string">'[^\s()]+'</span>,<span class="string">'match'</span>,<span class="string">'split'</span>);
+0034 nWords=cellfun(@numel,words);
+0035 allWords=[cell(1,0),words{:}];
+0036 [isMapped,geneIndex]=ismember(allWords,genes);
+0037 allWords(isMapped)=newGenes(geneIndex(isMapped));
+0038 last=cumsum(nWords);
+0039 <span class="keyword">for</span> i=find(nWords(:)'&gt;0)
+0040     parts=[between{i};[allWords(last(i)-nWords(i)+1:last(i)),{<span class="string">''</span>}]];
+0041     uniqueRules{i}=[parts{:}];
+0042 <span class="keyword">end</span>
+0043 grRules=reshape(uniqueRules(ruleIndex),size(grRules));
+0044 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of chainBalance</title>
+  <meta name="keywords" content="chainBalance">
+  <meta name="description" content="chainBalance  The chains that the chain abundances supply and that the class abundances need.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">lipids</a> &gt; chainBalance.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for lipids&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>chainBalance
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>chainBalance  The chains that the chain abundances supply and that the class abundances need.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function [supply, demand] = chainBalance(config, condition) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> chainBalance  The chains that the chain abundances supply and that the class abundances need.
+
+ The classes with chains in the biomass need abundance / mean species molar mass species per
+ gDW, each with one chain per R group in the class formula (positions counts unoccupied positions
+ too). The chain abundances (g/gDW) divided by the molar mass of the chain supply them. The two
+ agree when both come from one lipidomics dataset; the SLIME model needs them to agree within a
+ few tenths of a percent to grow. slimer warns when they differ by more than 0.5 %.
+ balanceChainAbundance scales the chain abundances to the demand.
+
+ Parameters
+ ----------
+ config : struct
+     lipid config from readLipidConfig.
+ condition : char
+     condition column of the abundance tables.
+
+ Returns
+ -------
+ supply : double
+     chains supplied by the chain abundances, in mmol/gDW.
+ demand : double
+     chains needed by the class abundances, in mmol/gDW.
+
+ See also
+ --------
+ <a href="balanceChainAbundance.html" class="code" title="function [config, factor] = balanceChainAbundance(config, condition)">balanceChainAbundance</a>, <a href="chainFractions.html" class="code" title="function fraction = chainFractions(config, condition)">chainFractions</a>, <a href="setLipidComposition.html" class="code" title="function model = setLipidComposition(model, config, condition)">setLipidComposition</a>, <a href="slimer.html" class="code" title="function model = slimer(model, config, varargin)">slimer</a></pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="chainFractions.html" class="code" title="function fraction = chainFractions(config, condition)">chainFractions</a>	chainFractions  Molar fraction of each chain, from the chain abundances (g/gDW) of a condition.</li></ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="balanceChainAbundance.html" class="code" title="function [config, factor] = balanceChainAbundance(config, condition)">balanceChainAbundance</a>	balanceChainAbundance  Scale the chain abundances of a condition to the chains the classes need.</li><li><a href="slimer.html" class="code" title="function model = slimer(model, config, varargin)">slimer</a>	slimer  Convert a pooled lipid model into the SLIME model.</li></ul>
+<!-- crossreference -->
+
+
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [supply, demand] = chainBalance(config, condition)</a>
+0002 <span class="comment">% chainBalance  The chains that the chain abundances supply and that the class abundances need.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% The classes with chains in the biomass need abundance / mean species molar mass species per</span>
+0005 <span class="comment">% gDW, each with one chain per R group in the class formula (positions counts unoccupied positions</span>
+0006 <span class="comment">% too). The chain abundances (g/gDW) divided by the molar mass of the chain supply them. The two</span>
+0007 <span class="comment">% agree when both come from one lipidomics dataset; the SLIME model needs them to agree within a</span>
+0008 <span class="comment">% few tenths of a percent to grow. slimer warns when they differ by more than 0.5 %.</span>
+0009 <span class="comment">% balanceChainAbundance scales the chain abundances to the demand.</span>
+0010 <span class="comment">%</span>
+0011 <span class="comment">% Parameters</span>
+0012 <span class="comment">% ----------</span>
+0013 <span class="comment">% config : struct</span>
+0014 <span class="comment">%     lipid config from readLipidConfig.</span>
+0015 <span class="comment">% condition : char</span>
+0016 <span class="comment">%     condition column of the abundance tables.</span>
+0017 <span class="comment">%</span>
+0018 <span class="comment">% Returns</span>
+0019 <span class="comment">% -------</span>
+0020 <span class="comment">% supply : double</span>
+0021 <span class="comment">%     chains supplied by the chain abundances, in mmol/gDW.</span>
+0022 <span class="comment">% demand : double</span>
+0023 <span class="comment">%     chains needed by the class abundances, in mmol/gDW.</span>
+0024 <span class="comment">%</span>
+0025 <span class="comment">% See also</span>
+0026 <span class="comment">% --------</span>
+0027 <span class="comment">% balanceChainAbundance, chainFractions, setLipidComposition, slimer</span>
+0028 
+0029 fraction = <a href="chainFractions.html" class="code" title="function fraction = chainFractions(config, condition)">chainFractions</a>(config, condition);
+0030 labels = {config.chains.label};
+0031 supply = 0;
+0032 <span class="keyword">for</span> i = 1:numel(config.chains)
+0033     value = abundanceValue(config.chainAbundance, config.chains(i).label, condition);
+0034     supply = supply + value / (formulaMass(formulaCounts(config.chains(i).formula)) / 1000);
+0035 <span class="keyword">end</span>
+0036 demand = 0;
+0037 <span class="keyword">for</span> i = 1:numel(config.classes)
+0038     cls = config.classes(i);
+0039     <span class="keyword">if</span> isempty(cls.biomassMet) || cls.positions == 0
+0040         <span class="keyword">continue</span>;
+0041     <span class="keyword">end</span>
+0042     value = abundanceValue(config.classAbundance, cls.name, condition);
+0043     <span class="keyword">if</span> isnan(value)
+0044         <span class="keyword">continue</span>;
+0045     <span class="keyword">end</span>
+0046     counts = formulaCounts(cls.formula);
+0047     <span class="keyword">if</span> ~isfield(counts, <span class="string">'R'</span>)
+0048         <span class="keyword">continue</span>;
+0049     <span class="keyword">end</span>
+0050     mw = meanSpeciesMass(counts, labels, fraction);
+0051     demand = demand + value / (mw / 1000) * counts.R;
+0052 <span class="keyword">end</span>
+0053 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

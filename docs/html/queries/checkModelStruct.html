@@ -199,466 +199,518 @@ This function is called by:
 0110             <span class="comment">% then crashes on the very field it just warned about</span>
 0111 <span class="keyword">end</span>
 0112 
-0113 <span class="comment">%Type check</span>
-0114 <span class="keyword">if</span> ~ischar(model.id)
-0115     EM=<span class="string">'The &quot;id&quot; field must be a string'</span>;
-0116     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0117 <span class="keyword">end</span>
-0118 <span class="keyword">if</span> ~ischar(model.name)
-0119     EM=<span class="string">'The &quot;name&quot; field must be a string'</span>;
-0120     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0121 <span class="keyword">end</span>
-0122 <span class="keyword">if</span> ~iscellstr(model.rxns)
-0123     EM=<span class="string">'The &quot;rxns&quot; field must be a cell array of strings'</span>;
-0124     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0125 <span class="keyword">end</span>
-0126 <span class="keyword">if</span> ~iscellstr(model.mets)
-0127     EM=<span class="string">'The &quot;mets&quot; field must be a cell array of strings'</span>;
-0128     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0129 <span class="keyword">end</span>
-0130 <span class="keyword">if</span> ~isnumeric(model.S)
-0131     EM=<span class="string">'The &quot;S&quot; field must be of type &quot;double&quot;'</span>;
-0132     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0133 <span class="keyword">end</span>
-0134 <span class="keyword">if</span> ~isnumeric(model.lb)
-0135     EM=<span class="string">'The &quot;lb&quot; field must be of type &quot;double&quot;'</span>;
-0136     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0113 <span class="comment">%Every field has one entry per reaction, metabolite, gene or compartment. The</span>
+0114 <span class="comment">%checks below index the fields with each other, so they need the right sizes</span>
+0115 nRxns=numel(model.rxns);
+0116 nMets=numel(model.mets);
+0117 nComps=numel(model.comps);
+0118 wrongSize=false;
+0119 reg=ravenModelFields();
+0120 idFields=struct(<span class="string">'rxn'</span>,<span class="string">'rxns'</span>,<span class="string">'met'</span>,<span class="string">'mets'</span>,<span class="string">'gene'</span>,<span class="string">'genes'</span>,<span class="string">'comp'</span>,<span class="string">'comps'</span>);
+0121 <span class="keyword">for</span> i=1:numel(reg)
+0122     idField=idFields.(reg(i).type);
+0123     <span class="keyword">if</span> ~isfield(model,reg(i).name) || ~isfield(model,idField)
+0124         <span class="keyword">continue</span>
+0125     <span class="keyword">end</span>
+0126     <span class="keyword">if</span> numel(model.(reg(i).name))~=numel(model.(idField))
+0127         EM=[<span class="string">'The length of the &quot;'</span> reg(i).name <span class="string">'&quot; field must be that of the &quot;'</span> idField <span class="string">'&quot; field ('</span> <span class="keyword">...</span>
+0128             num2str(numel(model.(idField))) <span class="string">'), but it is '</span> num2str(numel(model.(reg(i).name)))];
+0129         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0130         wrongSize=true;
+0131     <span class="keyword">end</span>
+0132 <span class="keyword">end</span>
+0133 matrices={<span class="string">'S'</span>,[nMets nRxns],<span class="string">'metabolites x reactions'</span>
+0134           <span class="string">'b'</span>,[nMets size(model.b,2)],<span class="string">'metabolites x limits'</span>};
+0135 <span class="keyword">if</span> isfield(model,<span class="string">'rxnGeneMat'</span>) &amp;&amp; isfield(model,<span class="string">'genes'</span>)
+0136     matrices(end+1,:)={<span class="string">'rxnGeneMat'</span>,[nRxns numel(model.genes)],<span class="string">'reactions x genes'</span>};
 0137 <span class="keyword">end</span>
-0138 <span class="keyword">if</span> ~isnumeric(model.ub)
-0139     EM=<span class="string">'The &quot;ub&quot; field must be of type &quot;double&quot;'</span>;
-0140     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0141 <span class="keyword">end</span>
-0142 <span class="keyword">if</span> ~isnumeric(model.rev)
-0143     EM=<span class="string">'The &quot;rev&quot; field must be of type &quot;double&quot;'</span>;
-0144     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0138 <span class="keyword">for</span> i=1:size(matrices,1)
+0139     <span class="comment">%A matrix without elements can have any size</span>
+0140     <span class="keyword">if</span> ~isequal(size(model.(matrices{i,1})),matrices{i,2}) &amp;&amp; ~(isempty(model.(matrices{i,1})) &amp;&amp; prod(matrices{i,2})==0)
+0141         EM=sprintf(<span class="string">'The size of the &quot;%s&quot; field must be %d x %d (%s)'</span>,matrices{i,1},matrices{i,2},matrices{i,3});
+0142         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0143         wrongSize=true;
+0144     <span class="keyword">end</span>
 0145 <span class="keyword">end</span>
-0146 <span class="keyword">if</span> ~isnumeric(model.c)
-0147     EM=<span class="string">'The &quot;c&quot; field must be of type &quot;double&quot;'</span>;
-0148     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0149 <span class="keyword">end</span>
-0150 <span class="keyword">if</span> ~isnumeric(model.b)
-0151     EM=<span class="string">'The &quot;b&quot; field must be of type &quot;double&quot;'</span>;
-0152     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0153 <span class="keyword">end</span>
-0154 <span class="keyword">if</span> ~iscellstr(model.comps)
-0155     EM=<span class="string">'The &quot;comps&quot; field must be a cell array of strings'</span>;
-0156     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0157 <span class="keyword">end</span>
-0158 <span class="keyword">if</span> ~isnumeric(model.metComps)
-0159     EM=<span class="string">'The &quot;metComps&quot; field must be of type &quot;double&quot;'</span>;
-0160     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0161 <span class="keyword">end</span>
-0162 <span class="keyword">if</span> isfield(model,<span class="string">'compNames'</span>)
-0163     <span class="keyword">if</span> ~iscellstr(model.compNames)
-0164         EM=<span class="string">'The &quot;compNames&quot; field must be a cell array of strings'</span>;
-0165         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0166     <span class="keyword">end</span>
-0167 <span class="keyword">end</span>
-0168 <span class="keyword">if</span> isfield(model,<span class="string">'compOutside'</span>)
-0169     <span class="keyword">if</span> ~iscellstr(model.compOutside)
-0170         EM=<span class="string">'The &quot;compOutside&quot; field must be a cell array of strings'</span>;
-0171         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0172     <span class="keyword">end</span>
-0173 <span class="keyword">end</span>
-0174 <span class="keyword">if</span> isfield(model,<span class="string">'rxnNames'</span>)
-0175     <span class="keyword">if</span> ~iscellstr(model.rxnNames)
-0176         EM=<span class="string">'The &quot;rxnNames&quot; field must be a cell array of strings'</span>;
-0177         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0178     <span class="keyword">end</span>
-0179 <span class="keyword">end</span>
-0180 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
-0181     <span class="keyword">if</span> ~iscellstr(model.metNames)
-0182         EM=<span class="string">'The &quot;metNames&quot; field must be a cell array of strings'</span>;
-0183         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0184     <span class="keyword">end</span>
-0185 <span class="keyword">end</span>
-0186 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
-0187     <span class="keyword">if</span> ~iscellstr(model.genes)
-0188         EM=<span class="string">'The &quot;genes&quot; field must be a cell array of strings'</span>;
-0189         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0190     <span class="keyword">end</span>
-0191 <span class="keyword">end</span>
-0192 <span class="keyword">if</span> isfield(model,<span class="string">'rxnGeneMat'</span>)
-0193     <span class="keyword">if</span> ~isnumeric(model.rxnGeneMat)
-0194         EM=<span class="string">'The &quot;rxnGeneMat&quot; field must be of type &quot;double&quot;'</span>;
-0195         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0196     <span class="keyword">end</span>
-0197 <span class="keyword">end</span>
-0198 <span class="keyword">if</span> isfield(model,<span class="string">'grRules'</span>)
-0199     <span class="keyword">if</span> ~iscellstr(model.grRules)
-0200         EM=<span class="string">'The &quot;grRules&quot; field must be a cell array of strings'</span>;
-0201         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0202     <span class="keyword">end</span>
-0203     <span class="keyword">if</span> ~isfield(model,<span class="string">'genes'</span>)
-0204         EM=<span class="string">'If &quot;grRules&quot; field exists, the model should also contain a &quot;genes&quot; field'</span>;
-0205         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0206     <span class="keyword">else</span>
-0207         <span class="comment">%Erroneous grRules that start/end with OR/AND</span>
-0208         EM=<span class="string">'The following reaction(s) have grRules that start or end with ''OR'' or ''AND'':'</span>;
-0209         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.rxns(startsWith(model.grRules,{<span class="string">'or '</span>,<span class="string">'and '</span>}) | endsWith(model.grRules,{<span class="string">' or'</span>,<span class="string">' and'</span>})));
-0210         <span class="comment">%grRules that are not in genes field</span>
-0211         geneList = <a href="getGenesFromGrRules.html" class="code" title="function [genes,rxnGeneMat] = getGenesFromGrRules(grRules, varargin)">getGenesFromGrRules</a>(model.grRules);
-0212         geneList = setdiff(unique(geneList),model.genes);
-0213         <span class="keyword">if</span> ~isempty(geneList)
-0214             problemGrRules = model.rxns(contains(model.grRules,geneList));
-0215             problemGrRules = strjoin(problemGrRules(:),<span class="string">'; '</span>);
-0216             EM=[<span class="string">'The reaction(s) &quot;'</span> problemGrRules <span class="string">'&quot; contain the following genes in its &quot;grRules&quot; field, but these are not in the &quot;genes&quot; field:'</span>];
-0217             <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,geneList);
-0218         <span class="keyword">end</span>
-0219     <span class="keyword">end</span>
-0220 <span class="keyword">end</span>
-0221 <span class="keyword">if</span> isfield(model,<span class="string">'rxnComps'</span>)
-0222     <span class="keyword">if</span> ~isnumeric(model.rxnComps)
-0223         EM=<span class="string">'The &quot;rxnComps&quot; field must be of type &quot;double&quot;'</span>;
-0224         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0225     <span class="keyword">end</span>
-0226 <span class="keyword">end</span>
-0227 <span class="keyword">if</span> isfield(model,<span class="string">'inchis'</span>)
-0228     <span class="keyword">if</span> ~iscellstr(model.inchis)
-0229         EM=<span class="string">'The &quot;inchis&quot; field must be a cell array of strings'</span>;
-0230         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0231     <span class="keyword">end</span>
-0232 <span class="keyword">end</span>
-0233 <span class="keyword">if</span> isfield(model,<span class="string">'metSmiles'</span>)
-0234     <span class="keyword">if</span> ~iscellstr(model.metSmiles)
-0235         EM=<span class="string">'The &quot;metSmiles&quot; field must be a cell array of strings'</span>;
-0236         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0237     <span class="keyword">end</span>
-0238 <span class="keyword">end</span>
-0239 <span class="keyword">if</span> isfield(model,<span class="string">'metFormulas'</span>)
-0240     <span class="keyword">if</span> ~iscellstr(model.metFormulas)
-0241         EM=<span class="string">'The &quot;metFormulas&quot; field must be a cell array of strings'</span>;
-0242         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0243     <span class="keyword">end</span>
-0244 <span class="keyword">end</span>
-0245 <span class="keyword">if</span> isfield(model,<span class="string">'metCharges'</span>)
-0246     <span class="keyword">if</span> ~isnumeric(model.metCharges)
-0247         EM=<span class="string">'The &quot;metCharges&quot; field must be a double'</span>;
-0248         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0249     <span class="keyword">end</span>
-0250 <span class="keyword">end</span>
-0251 <span class="keyword">if</span> isfield(model,<span class="string">'metDeltaG'</span>)
-0252     <span class="keyword">if</span> ~isnumeric(model.metDeltaG)
-0253         EM=<span class="string">'The &quot;metDeltaG&quot; field must be a double'</span>;
-0254         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0255     <span class="keyword">end</span>
-0256 <span class="keyword">end</span>
-0257 <span class="keyword">if</span> isfield(model,<span class="string">'subSystems'</span>)
-0258     isNested  = any(cellfun(@(x) iscell(x), model.subSystems));
-0259     isCellStr = any(cellfun(@(x) ischar(x), model.subSystems));
-0260     <span class="keyword">if</span> ~xor(isNested,isCellStr)
-0261         EM=<span class="string">'The &quot;subSystems&quot; field must be a cell array of chars, *or* a cell array of cell arrays of chars'</span>;
-0262         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0263     <span class="keyword">end</span>
-0264 <span class="keyword">end</span>
-0265 <span class="keyword">if</span> isfield(model,<span class="string">'eccodes'</span>)
-0266     <span class="keyword">if</span> ~iscellstr(model.eccodes)
-0267         EM=<span class="string">'The &quot;eccodes&quot; field must be a cell array of strings'</span>;
-0268         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0269     <span class="keyword">end</span>
-0270 <span class="keyword">end</span>
-0271 <span class="keyword">if</span> isfield(model,<span class="string">'unconstrained'</span>)
-0272     <span class="keyword">if</span> ~isnumeric(model.unconstrained)
-0273         EM=<span class="string">'The &quot;unconstrained&quot; field must be of type &quot;double&quot;'</span>;
-0274         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0275     <span class="keyword">end</span>
-0276 <span class="keyword">end</span>
-0277 <span class="keyword">if</span> isfield(model,<span class="string">'rxnNotes'</span>)
-0278     <span class="keyword">if</span> ~iscellstr(model.rxnNotes)
-0279         EM=<span class="string">'The &quot;rxnNotes&quot; field must be a cell array of strings'</span>;
-0280         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0281     <span class="keyword">end</span>
-0282 <span class="keyword">end</span>
-0283 <span class="keyword">if</span> isfield(model,<span class="string">'rxnReferences'</span>)
-0284     <span class="keyword">if</span> ~iscellstr(model.rxnReferences)
-0285         EM=<span class="string">'The &quot;rxnReferences&quot; field must be a cell array of strings'</span>;
-0286         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0287     <span class="keyword">end</span>
-0288 <span class="keyword">end</span>
-0289 <span class="keyword">if</span> isfield(model,<span class="string">'rxnConfidenceScores'</span>)
-0290     <span class="keyword">if</span> ~isnumeric(model.rxnConfidenceScores)
-0291         EM=<span class="string">'The &quot;rxnConfidenceScores&quot; field must be a double'</span>;
-0292         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0293     <span class="keyword">end</span>
-0294 <span class="keyword">end</span>
-0295 <span class="keyword">if</span> isfield(model,<span class="string">'rxnDeltaG'</span>)
-0296     <span class="keyword">if</span> ~isnumeric(model.rxnDeltaG)
-0297         EM=<span class="string">'The &quot;rxnDeltaG&quot; field must be a double'</span>;
-0298         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0299     <span class="keyword">end</span>
-0300 <span class="keyword">end</span>
-0301 
-0302 <span class="comment">%Empty strings</span>
-0303 <span class="keyword">if</span> isempty(model.id)
-0304     EM=<span class="string">'The &quot;id&quot; field cannot be empty'</span>;
-0305     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0306 <span class="keyword">end</span>
-0307 <span class="keyword">if</span> any(cellfun(@isempty,model.rxns))
-0308     EM=<span class="string">'The model contains empty reaction IDs'</span>;
-0309     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0310 <span class="keyword">end</span>
-0311 <span class="keyword">if</span> any(cellfun(@isempty,model.mets))
-0312     EM=<span class="string">'The model contains empty metabolite IDs'</span>;
-0313     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0314 <span class="keyword">end</span>
-0315 <span class="keyword">if</span> any(cellfun(@isempty,model.comps))
-0316     EM=<span class="string">'The model contains empty compartment IDs'</span>;
-0317     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0318 <span class="keyword">end</span>
-0319 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
-0320     EM=<span class="string">'The following metabolites have empty names:'</span>;
-0321     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.mets(cellfun(@isempty,model.metNames)));
+0146 <span class="keyword">for</span> i={<span class="string">'metComps'</span>,<span class="string">'rxnComps'</span>,<span class="string">'geneComps'</span>}
+0147     <span class="keyword">if</span> ~isfield(model,i{1}) || ~isnumeric(model.(i{1}))
+0148         <span class="keyword">continue</span>
+0149     <span class="keyword">end</span>
+0150     compIndexes=model.(i{1})(:);
+0151     <span class="keyword">if</span> ~strcmp(i{1},<span class="string">'metComps'</span>)
+0152         compIndexes=compIndexes(~isnan(compIndexes)); <span class="comment">%NaN: no compartment given</span>
+0153     <span class="keyword">end</span>
+0154     <span class="keyword">if</span> ~all(ismember(compIndexes,1:nComps))
+0155         EM=[<span class="string">'The indexes in the &quot;'</span> i{1} <span class="string">'&quot; field must be from 1 to '</span> num2str(nComps) <span class="string">', the number of compartments'</span>];
+0156         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0157         wrongSize=true;
+0158     <span class="keyword">end</span>
+0159 <span class="keyword">end</span>
+0160 <span class="keyword">if</span> wrongSize
+0161     <span class="keyword">return</span>
+0162 <span class="keyword">end</span>
+0163 
+0164 <span class="comment">%Type check</span>
+0165 <span class="keyword">if</span> ~ischar(model.id)
+0166     EM=<span class="string">'The &quot;id&quot; field must be a string'</span>;
+0167     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0168 <span class="keyword">end</span>
+0169 <span class="keyword">if</span> ~ischar(model.name)
+0170     EM=<span class="string">'The &quot;name&quot; field must be a string'</span>;
+0171     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0172 <span class="keyword">end</span>
+0173 <span class="keyword">if</span> ~iscellstr(model.rxns)
+0174     EM=<span class="string">'The &quot;rxns&quot; field must be a cell array of strings'</span>;
+0175     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0176 <span class="keyword">end</span>
+0177 <span class="keyword">if</span> ~iscellstr(model.mets)
+0178     EM=<span class="string">'The &quot;mets&quot; field must be a cell array of strings'</span>;
+0179     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0180 <span class="keyword">end</span>
+0181 <span class="keyword">if</span> ~isnumeric(model.S)
+0182     EM=<span class="string">'The &quot;S&quot; field must be of type &quot;double&quot;'</span>;
+0183     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0184 <span class="keyword">end</span>
+0185 <span class="keyword">if</span> ~isnumeric(model.lb)
+0186     EM=<span class="string">'The &quot;lb&quot; field must be of type &quot;double&quot;'</span>;
+0187     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0188 <span class="keyword">end</span>
+0189 <span class="keyword">if</span> ~isnumeric(model.ub)
+0190     EM=<span class="string">'The &quot;ub&quot; field must be of type &quot;double&quot;'</span>;
+0191     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0192 <span class="keyword">end</span>
+0193 <span class="keyword">if</span> ~isnumeric(model.rev)
+0194     EM=<span class="string">'The &quot;rev&quot; field must be of type &quot;double&quot;'</span>;
+0195     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0196 <span class="keyword">end</span>
+0197 <span class="keyword">if</span> ~isnumeric(model.c)
+0198     EM=<span class="string">'The &quot;c&quot; field must be of type &quot;double&quot;'</span>;
+0199     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0200 <span class="keyword">end</span>
+0201 <span class="keyword">if</span> ~isnumeric(model.b)
+0202     EM=<span class="string">'The &quot;b&quot; field must be of type &quot;double&quot;'</span>;
+0203     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0204 <span class="keyword">end</span>
+0205 <span class="keyword">if</span> ~iscellstr(model.comps)
+0206     EM=<span class="string">'The &quot;comps&quot; field must be a cell array of strings'</span>;
+0207     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0208 <span class="keyword">end</span>
+0209 <span class="keyword">if</span> ~isnumeric(model.metComps)
+0210     EM=<span class="string">'The &quot;metComps&quot; field must be of type &quot;double&quot;'</span>;
+0211     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0212 <span class="keyword">end</span>
+0213 <span class="keyword">if</span> isfield(model,<span class="string">'compNames'</span>)
+0214     <span class="keyword">if</span> ~iscellstr(model.compNames)
+0215         EM=<span class="string">'The &quot;compNames&quot; field must be a cell array of strings'</span>;
+0216         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0217     <span class="keyword">end</span>
+0218 <span class="keyword">end</span>
+0219 <span class="keyword">if</span> isfield(model,<span class="string">'compOutside'</span>)
+0220     <span class="keyword">if</span> ~iscellstr(model.compOutside)
+0221         EM=<span class="string">'The &quot;compOutside&quot; field must be a cell array of strings'</span>;
+0222         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0223     <span class="keyword">end</span>
+0224 <span class="keyword">end</span>
+0225 <span class="keyword">if</span> isfield(model,<span class="string">'rxnNames'</span>)
+0226     <span class="keyword">if</span> ~iscellstr(model.rxnNames)
+0227         EM=<span class="string">'The &quot;rxnNames&quot; field must be a cell array of strings'</span>;
+0228         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0229     <span class="keyword">end</span>
+0230 <span class="keyword">end</span>
+0231 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
+0232     <span class="keyword">if</span> ~iscellstr(model.metNames)
+0233         EM=<span class="string">'The &quot;metNames&quot; field must be a cell array of strings'</span>;
+0234         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0235     <span class="keyword">end</span>
+0236 <span class="keyword">end</span>
+0237 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
+0238     <span class="keyword">if</span> ~iscellstr(model.genes)
+0239         EM=<span class="string">'The &quot;genes&quot; field must be a cell array of strings'</span>;
+0240         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0241     <span class="keyword">end</span>
+0242 <span class="keyword">end</span>
+0243 <span class="keyword">if</span> isfield(model,<span class="string">'rxnGeneMat'</span>)
+0244     <span class="keyword">if</span> ~isnumeric(model.rxnGeneMat)
+0245         EM=<span class="string">'The &quot;rxnGeneMat&quot; field must be of type &quot;double&quot;'</span>;
+0246         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0247     <span class="keyword">end</span>
+0248 <span class="keyword">end</span>
+0249 <span class="keyword">if</span> isfield(model,<span class="string">'grRules'</span>)
+0250     <span class="keyword">if</span> ~iscellstr(model.grRules)
+0251         EM=<span class="string">'The &quot;grRules&quot; field must be a cell array of strings'</span>;
+0252         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0253     <span class="keyword">end</span>
+0254     <span class="keyword">if</span> ~isfield(model,<span class="string">'genes'</span>)
+0255         EM=<span class="string">'If &quot;grRules&quot; field exists, the model should also contain a &quot;genes&quot; field'</span>;
+0256         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0257     <span class="keyword">else</span>
+0258         <span class="comment">%Erroneous grRules that start/end with OR/AND</span>
+0259         EM=<span class="string">'The following reaction(s) have grRules that start or end with ''OR'' or ''AND'':'</span>;
+0260         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.rxns(startsWith(model.grRules,{<span class="string">'or '</span>,<span class="string">'and '</span>}) | endsWith(model.grRules,{<span class="string">' or'</span>,<span class="string">' and'</span>})));
+0261         <span class="comment">%grRules that are not in genes field</span>
+0262         [geneList,rxnGenes] = <a href="getGenesFromGrRules.html" class="code" title="function [genes,rxnGeneMat] = getGenesFromGrRules(grRules, varargin)">getGenesFromGrRules</a>(model.grRules);
+0263         isMissing = ~ismember(geneList,model.genes);
+0264         geneList = geneList(isMissing);
+0265         <span class="keyword">if</span> ~isempty(geneList)
+0266             problemGrRules = model.rxns(any(rxnGenes(:,isMissing),2));
+0267             problemGrRules = strjoin(problemGrRules(:),<span class="string">'; '</span>);
+0268             EM=[<span class="string">'The reaction(s) &quot;'</span> problemGrRules <span class="string">'&quot; contain the following genes in its &quot;grRules&quot; field, but these are not in the &quot;genes&quot; field:'</span>];
+0269             <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,geneList);
+0270         <span class="keyword">end</span>
+0271     <span class="keyword">end</span>
+0272 <span class="keyword">end</span>
+0273 <span class="keyword">if</span> isfield(model,<span class="string">'rxnComps'</span>)
+0274     <span class="keyword">if</span> ~isnumeric(model.rxnComps)
+0275         EM=<span class="string">'The &quot;rxnComps&quot; field must be of type &quot;double&quot;'</span>;
+0276         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0277     <span class="keyword">end</span>
+0278 <span class="keyword">end</span>
+0279 <span class="keyword">if</span> isfield(model,<span class="string">'inchis'</span>)
+0280     <span class="keyword">if</span> ~iscellstr(model.inchis)
+0281         EM=<span class="string">'The &quot;inchis&quot; field must be a cell array of strings'</span>;
+0282         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0283     <span class="keyword">end</span>
+0284 <span class="keyword">end</span>
+0285 <span class="keyword">if</span> isfield(model,<span class="string">'metSmiles'</span>)
+0286     <span class="keyword">if</span> ~iscellstr(model.metSmiles)
+0287         EM=<span class="string">'The &quot;metSmiles&quot; field must be a cell array of strings'</span>;
+0288         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0289     <span class="keyword">end</span>
+0290 <span class="keyword">end</span>
+0291 <span class="keyword">if</span> isfield(model,<span class="string">'metFormulas'</span>)
+0292     <span class="keyword">if</span> ~iscellstr(model.metFormulas)
+0293         EM=<span class="string">'The &quot;metFormulas&quot; field must be a cell array of strings'</span>;
+0294         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0295     <span class="keyword">end</span>
+0296 <span class="keyword">end</span>
+0297 <span class="keyword">if</span> isfield(model,<span class="string">'metCharges'</span>)
+0298     <span class="keyword">if</span> ~isnumeric(model.metCharges)
+0299         EM=<span class="string">'The &quot;metCharges&quot; field must be a double'</span>;
+0300         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0301     <span class="keyword">end</span>
+0302 <span class="keyword">end</span>
+0303 <span class="keyword">if</span> isfield(model,<span class="string">'metDeltaG'</span>)
+0304     <span class="keyword">if</span> ~isnumeric(model.metDeltaG)
+0305         EM=<span class="string">'The &quot;metDeltaG&quot; field must be a double'</span>;
+0306         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0307     <span class="keyword">end</span>
+0308 <span class="keyword">end</span>
+0309 <span class="keyword">if</span> isfield(model,<span class="string">'subSystems'</span>)
+0310     isNested  = any(cellfun(@(x) iscell(x), model.subSystems));
+0311     isCellStr = any(cellfun(@(x) ischar(x), model.subSystems));
+0312     <span class="keyword">if</span> ~xor(isNested,isCellStr)
+0313         EM=<span class="string">'The &quot;subSystems&quot; field must be a cell array of chars, *or* a cell array of cell arrays of chars'</span>;
+0314         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0315     <span class="keyword">end</span>
+0316 <span class="keyword">end</span>
+0317 <span class="keyword">if</span> isfield(model,<span class="string">'eccodes'</span>)
+0318     <span class="keyword">if</span> ~iscellstr(model.eccodes)
+0319         EM=<span class="string">'The &quot;eccodes&quot; field must be a cell array of strings'</span>;
+0320         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0321     <span class="keyword">end</span>
 0322 <span class="keyword">end</span>
-0323 
-0324 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
-0325     <span class="keyword">if</span> any(cellfun(@isempty,model.genes))
-0326         EM=<span class="string">'The model contains empty gene IDs'</span>;
-0327         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
-0328     <span class="keyword">end</span>
-0329 <span class="keyword">end</span>
-0330 
-0331 <span class="comment">%Validate format of ids</span>
-0332 fields      = {<span class="string">'rxns'</span>;<span class="string">'mets'</span>;<span class="string">'comps'</span>;<span class="string">'genes'</span>};
-0333 fieldNames  = {<span class="string">'reaction'</span>;<span class="string">'metabolite'</span>;<span class="string">'compartment'</span>;<span class="string">'gene'</span>};
-0334 fieldPrefix = {<span class="string">'R_'</span>;<span class="string">'M_'</span>;<span class="string">'C_'</span>;<span class="string">'G_'</span>};
-0335 <span class="keyword">for</span> i=1:numel(fields)
-0336     <span class="keyword">try</span>
-0337         numIDs = ~startsWith(model.(fields{i}),regexpPattern(<span class="string">'^[a-zA-Z_]'</span>));
-0338     <span class="keyword">catch</span>
-0339         numIDs = [];
-0340     <span class="keyword">end</span>
-0341     <span class="keyword">if</span> any(numIDs)
-0342         EM = [<span class="string">'The following '</span> fieldNames{i} <span class="string">' identifiers do not start '</span><span class="keyword">...</span>
-0343             <span class="string">'with a letter or _ (conflicting with SBML specifications). '</span><span class="keyword">...</span>
-0344             <span class="string">'This does not impact RAVEN functionality, but be aware that '</span><span class="keyword">...</span>
-0345             <span class="string">'exportModel will automatically add '</span> fieldPrefix{i} <span class="keyword">...</span>
-0346             <span class="string">' prefixes to all '</span> fieldNames{i} <span class="string">' identifiers:'</span>];
-0347         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,{model.(fields{i}){numIDs}});
-0348     <span class="keyword">end</span>
-0349 <span class="keyword">end</span>
-0350 
-0351 <span class="comment">%Duplicates</span>
-0352 EM=<span class="string">'The following reaction IDs are duplicates:'</span>;
-0353 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.rxns(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.rxns)));
-0354 EM=<span class="string">'The following metabolite IDs are duplicates:'</span>;
-0355 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.mets(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.mets)));
-0356 EM=<span class="string">'The following compartment IDs are duplicates:'</span>;
-0357 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.comps(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.comps)));
-0358 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
-0359     EM=<span class="string">'The following genes are duplicates:'</span>;
-0360     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.genes(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.genes)));
-0361 <span class="keyword">end</span>
-0362 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
-0363     metInComp=strcat(model.metNames,<span class="string">'['</span>,model.comps(model.metComps),<span class="string">']'</span>);
-0364     EM=<span class="string">'The following metabolites already exist in the same compartment:'</span>;
-0365     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,metInComp(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(metInComp)));
+0323 <span class="keyword">if</span> isfield(model,<span class="string">'unconstrained'</span>)
+0324     <span class="keyword">if</span> ~isnumeric(model.unconstrained)
+0325         EM=<span class="string">'The &quot;unconstrained&quot; field must be of type &quot;double&quot;'</span>;
+0326         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0327     <span class="keyword">end</span>
+0328 <span class="keyword">end</span>
+0329 <span class="keyword">if</span> isfield(model,<span class="string">'rxnNotes'</span>)
+0330     <span class="keyword">if</span> ~iscellstr(model.rxnNotes)
+0331         EM=<span class="string">'The &quot;rxnNotes&quot; field must be a cell array of strings'</span>;
+0332         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0333     <span class="keyword">end</span>
+0334 <span class="keyword">end</span>
+0335 <span class="keyword">if</span> isfield(model,<span class="string">'rxnReferences'</span>)
+0336     <span class="keyword">if</span> ~iscellstr(model.rxnReferences)
+0337         EM=<span class="string">'The &quot;rxnReferences&quot; field must be a cell array of strings'</span>;
+0338         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0339     <span class="keyword">end</span>
+0340 <span class="keyword">end</span>
+0341 <span class="keyword">if</span> isfield(model,<span class="string">'rxnConfidenceScores'</span>)
+0342     <span class="keyword">if</span> ~isnumeric(model.rxnConfidenceScores)
+0343         EM=<span class="string">'The &quot;rxnConfidenceScores&quot; field must be a double'</span>;
+0344         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0345     <span class="keyword">end</span>
+0346 <span class="keyword">end</span>
+0347 <span class="keyword">if</span> isfield(model,<span class="string">'rxnDeltaG'</span>)
+0348     <span class="keyword">if</span> ~isnumeric(model.rxnDeltaG)
+0349         EM=<span class="string">'The &quot;rxnDeltaG&quot; field must be a double'</span>;
+0350         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0351     <span class="keyword">end</span>
+0352 <span class="keyword">end</span>
+0353 
+0354 <span class="comment">%Empty strings</span>
+0355 <span class="keyword">if</span> isempty(model.id)
+0356     EM=<span class="string">'The &quot;id&quot; field cannot be empty'</span>;
+0357     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0358 <span class="keyword">end</span>
+0359 <span class="keyword">if</span> any(cellfun(@isempty,model.rxns))
+0360     EM=<span class="string">'The model contains empty reaction IDs'</span>;
+0361     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0362 <span class="keyword">end</span>
+0363 <span class="keyword">if</span> any(cellfun(@isempty,model.mets))
+0364     EM=<span class="string">'The model contains empty metabolite IDs'</span>;
+0365     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
 0366 <span class="keyword">end</span>
-0367 
-0368 <span class="comment">%Elements never used (always reported as warnings)</span>
-0369 EM=<span class="string">'The following reactions are empty (no involved metabolites):'</span>;
-0370 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.rxns(~any(model.S,1)));
-0371 EM=<span class="string">'The following metabolites are never used in a reaction:'</span>;
-0372 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.mets(~any(model.S,2)));
-0373 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
-0374     EM=<span class="string">'The following genes are not associated to a reaction:'</span>;
-0375     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.genes(~any(model.rxnGeneMat,1)));
-0376 <span class="keyword">end</span>
-0377 I=true(numel(model.comps),1);
-0378 I(model.metComps)=false;
-0379 EM=<span class="string">'The following compartments contain no metabolites:'</span>;
-0380 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.comps(I));
-0381 
-0382 <span class="comment">%Contradicting bounds</span>
-0383 EM=<span class="string">'The following reactions have contradicting bounds (lower bound is higher than upper bound):'</span>;
-0384 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.rxns(model.lb&gt;model.ub));
-0385 EM=<span class="string">'The following reactions have lower and upper bounds that indicate reversibility, but are indicated as irreversible in model.rev:'</span>;
-0386 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.rxns(model.lb &lt; 0 &amp; model.ub &gt; 0 &amp; model.rev==0));
-0387 
-0388 <span class="comment">%Multiple or no objective functions not allowed in SBML L3V1 FBCv2</span>
-0389 <span class="keyword">if</span> numel(find(model.c))&gt;1
-0390     EM=<span class="string">'Multiple objective functions found. This might be intended, but results in FBCv2 non-compliant SBML file when exported'</span>;
-0391     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.rxns(find(model.c)));
-0392 <span class="keyword">elseif</span> ~any(model.c)
-0393     EM=<span class="string">'No objective function found. This might be intended, but results in FBCv2 non-compliant SBML file when exported'</span>;
-0394     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM);
-0395 <span class="keyword">end</span>
-0396 
-0397 <span class="comment">%Mapping of compartments</span>
-0398 <span class="keyword">if</span> isfield(model,<span class="string">'compOutside'</span>)
-0399     EM=<span class="string">'The following compartments are in &quot;compOutside&quot; but not in &quot;comps&quot;:'</span>;
-0400     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,setdiff(model.compOutside,[{<span class="string">''</span>};model.comps]));
+0367 <span class="keyword">if</span> any(cellfun(@isempty,model.comps))
+0368     EM=<span class="string">'The model contains empty compartment IDs'</span>;
+0369     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0370 <span class="keyword">end</span>
+0371 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
+0372     EM=<span class="string">'The following metabolites have empty names:'</span>;
+0373     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.mets(cellfun(@isempty,model.metNames)));
+0374 <span class="keyword">end</span>
+0375 
+0376 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
+0377     <span class="keyword">if</span> any(cellfun(@isempty,model.genes))
+0378         EM=<span class="string">'The model contains empty gene IDs'</span>;
+0379         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM);
+0380     <span class="keyword">end</span>
+0381 <span class="keyword">end</span>
+0382 
+0383 <span class="comment">%Validate format of ids</span>
+0384 fields      = {<span class="string">'rxns'</span>;<span class="string">'mets'</span>;<span class="string">'comps'</span>;<span class="string">'genes'</span>};
+0385 fieldNames  = {<span class="string">'reaction'</span>;<span class="string">'metabolite'</span>;<span class="string">'compartment'</span>;<span class="string">'gene'</span>};
+0386 fieldPrefix = {<span class="string">'R_'</span>;<span class="string">'M_'</span>;<span class="string">'C_'</span>;<span class="string">'G_'</span>};
+0387 <span class="keyword">for</span> i=1:numel(fields)
+0388     <span class="keyword">try</span>
+0389         numIDs = ~startsWith(model.(fields{i}),regexpPattern(<span class="string">'^[a-zA-Z_]'</span>));
+0390     <span class="keyword">catch</span>
+0391         numIDs = [];
+0392     <span class="keyword">end</span>
+0393     <span class="keyword">if</span> any(numIDs)
+0394         EM = [<span class="string">'The following '</span> fieldNames{i} <span class="string">' identifiers do not start '</span><span class="keyword">...</span>
+0395             <span class="string">'with a letter or _ (conflicting with SBML specifications). '</span><span class="keyword">...</span>
+0396             <span class="string">'This does not impact RAVEN functionality, but be aware that '</span><span class="keyword">...</span>
+0397             <span class="string">'exportModel will automatically add '</span> fieldPrefix{i} <span class="keyword">...</span>
+0398             <span class="string">' prefixes to all '</span> fieldNames{i} <span class="string">' identifiers:'</span>];
+0399         <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,{model.(fields{i}){numIDs}});
+0400     <span class="keyword">end</span>
 0401 <span class="keyword">end</span>
 0402 
-0403 <span class="comment">%Met names which start with number</span>
-0404 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
-0405     I=false(numel(model.metNames),1);
-0406     <span class="keyword">for</span> i=1:numel(model.metNames)
-0407         index=strfind(model.metNames{i},<span class="string">' '</span>);
-0408         <span class="keyword">if</span> any(index)
-0409             <span class="keyword">if</span> ~isnan(str2double(model.metNames{i}(1:index(1)-1)))
-0410                 I(i)=true;
-0411             <span class="keyword">end</span>
-0412         <span class="keyword">end</span>
-0413     <span class="keyword">end</span>
-0414     EM=<span class="string">'The following metabolite names begin with a number directly followed by space, which could potentially cause problems:'</span>;
-0415     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.metNames(I));
-0416 <span class="keyword">end</span>
-0417 
-0418 <span class="comment">%Non-parseable composition</span>
-0419 <span class="keyword">if</span> isfield(model,<span class="string">'metFormulas'</span>)
-0420     [~, ~, exitFlag]=<a href="parseFormulas.html" class="code" title="function [elements, useMat, exitFlag, MW]=parseFormulas(formulas, varargin)">parseFormulas</a>(model.metFormulas,true,false);
-0421     EM=<span class="string">'The composition for the following metabolites could not be parsed:'</span>;
-0422     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.mets(exitFlag==-1));
-0423 <span class="keyword">end</span>
-0424 
-0425 <span class="comment">%Check if there are metabolites with different names but the same MIRIAM</span>
-0426 <span class="comment">%codes</span>
-0427 <span class="keyword">if</span> isfield(model,<span class="string">'metMiriams'</span>)
-0428     miriams=containers.Map();
-0429     <span class="keyword">for</span> i=1:numel(model.mets)
-0430         <span class="keyword">if</span> ~isempty(model.metMiriams{i})
-0431             <span class="comment">%Loop through and add for each miriam</span>
-0432             <span class="keyword">for</span> j=1:numel(model.metMiriams{i}.name)
-0433                 <span class="comment">%Get existing metabolite indexes</span>
-0434                 current=strcat(model.metMiriams{i}.name{j},<span class="string">'/'</span>,model.metMiriams{i}.value{j});
-0435                 <span class="keyword">if</span> isKey(miriams,current)
-0436                     existing=miriams(current);
-0437                 <span class="keyword">else</span>
-0438                     existing=[];
-0439                 <span class="keyword">end</span>
-0440                 miriams(current)=[existing;i];
-0441             <span class="keyword">end</span>
-0442         <span class="keyword">end</span>
-0443     <span class="keyword">end</span>
-0444 
-0445     <span class="comment">%Get all keys</span>
-0446     allMiriams=keys(miriams);
-0447 
-0448     hasMultiple=false(numel(allMiriams),1);
-0449     <span class="keyword">for</span> i=1:numel(allMiriams)
-0450         <span class="keyword">if</span> numel(miriams(allMiriams{i}))&gt;1
-0451             <span class="comment">%Check if they all have the same name</span>
-0452             <span class="keyword">if</span> numel(unique(model.metNames(miriams(allMiriams{i}))))&gt;1
-0453                 <span class="comment">% regexp returns [] (not a false-like 0) when there is no</span>
-0454                 <span class="comment">% match, and ~[] is [] too, so the negation itself is</span>
-0455                 <span class="comment">% never true: use isempty to actually test for &quot;no match&quot;</span>
-0456                 <span class="keyword">if</span> isempty(regexp(allMiriams{i},<span class="string">'^sbo\/SBO:'</span>,<span class="string">'once'</span>)) <span class="comment">% SBO terms are expected to be multiple</span>
-0457                     hasMultiple(i)=true;
-0458                 <span class="keyword">end</span>
-0459             <span class="keyword">end</span>
-0460         <span class="keyword">end</span>
-0461     <span class="keyword">end</span>
-0462 
-0463     <span class="comment">%Print output</span>
-0464     EM=<span class="string">'The following MIRIAM strings are associated to more than one unique metabolite name:'</span>;
-0465     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,allMiriams(hasMultiple));
-0466 <span class="keyword">end</span>
-0467 
-0468 <span class="comment">%Check if there are metabolites with different names but the same InChI</span>
-0469 <span class="comment">%codes</span>
-0470 <span class="keyword">if</span> isfield(model,<span class="string">'inchis'</span>)
-0471     inchis=containers.Map();
-0472     <span class="keyword">for</span> i=1:numel(model.mets)
-0473         <span class="keyword">if</span> ~isempty(model.inchis{i})
-0474             <span class="comment">%Get existing metabolite indexes</span>
-0475             <span class="keyword">if</span> isKey(inchis,model.inchis{i})
-0476                 existing=inchis(model.inchis{i});
-0477             <span class="keyword">else</span>
-0478                 existing=[];
-0479             <span class="keyword">end</span>
-0480             inchis(model.inchis{i})=[existing;i];
-0481         <span class="keyword">end</span>
-0482     <span class="keyword">end</span>
-0483 
-0484     <span class="comment">%Get all keys</span>
-0485     allInchis=keys(inchis);
-0486 
-0487     hasMultiple=false(numel(allInchis),1);
-0488     <span class="keyword">for</span> i=1:numel(allInchis)
-0489         <span class="keyword">if</span> numel(inchis(allInchis{i}))&gt;1
-0490             <span class="comment">%Check if they all have the same name</span>
-0491             <span class="keyword">if</span> numel(unique(model.metNames(inchis(allInchis{i}))))&gt;1
-0492                 hasMultiple(i)=true;
+0403 <span class="comment">%Duplicates</span>
+0404 EM=<span class="string">'The following reaction IDs are duplicates:'</span>;
+0405 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.rxns(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.rxns)));
+0406 EM=<span class="string">'The following metabolite IDs are duplicates:'</span>;
+0407 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.mets(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.mets)));
+0408 EM=<span class="string">'The following compartment IDs are duplicates:'</span>;
+0409 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.comps(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.comps)));
+0410 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>)
+0411     EM=<span class="string">'The following genes are duplicates:'</span>;
+0412     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.genes(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(model.genes)));
+0413 <span class="keyword">end</span>
+0414 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
+0415     metInComp=strcat(model.metNames,<span class="string">'['</span>,model.comps(model.metComps),<span class="string">']'</span>);
+0416     EM=<span class="string">'The following metabolites already exist in the same compartment:'</span>;
+0417     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,metInComp(<a href="#_sub2" class="code" title="subfunction I=duplicates(strings)">duplicates</a>(metInComp)));
+0418 <span class="keyword">end</span>
+0419 
+0420 <span class="comment">%Elements never used (always reported as warnings)</span>
+0421 EM=<span class="string">'The following reactions are empty (no involved metabolites):'</span>;
+0422 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.rxns(~any(model.S,1)));
+0423 EM=<span class="string">'The following metabolites are never used in a reaction:'</span>;
+0424 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.mets(~any(model.S,2)));
+0425 <span class="keyword">if</span> isfield(model,<span class="string">'genes'</span>) &amp;&amp; isfield(model,<span class="string">'rxnGeneMat'</span>)
+0426     EM=<span class="string">'The following genes are not associated to a reaction:'</span>;
+0427     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.genes(~any(model.rxnGeneMat,1)));
+0428 <span class="keyword">end</span>
+0429 I=true(numel(model.comps),1);
+0430 I(model.metComps)=false;
+0431 EM=<span class="string">'The following compartments contain no metabolites:'</span>;
+0432 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.comps(I));
+0433 
+0434 <span class="comment">%Contradicting bounds</span>
+0435 EM=<span class="string">'The following reactions have contradicting bounds (lower bound is higher than upper bound):'</span>;
+0436 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,model.rxns(model.lb&gt;model.ub));
+0437 EM=<span class="string">'The following reactions have lower and upper bounds that indicate reversibility, but are indicated as irreversible in model.rev:'</span>;
+0438 <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.rxns(model.lb &lt; 0 &amp; model.ub &gt; 0 &amp; model.rev==0));
+0439 
+0440 <span class="comment">%Multiple or no objective functions not allowed in SBML L3V1 FBCv2</span>
+0441 <span class="keyword">if</span> numel(find(model.c))&gt;1
+0442     EM=<span class="string">'Multiple objective functions found. This might be intended, but results in FBCv2 non-compliant SBML file when exported'</span>;
+0443     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.rxns(find(model.c)));
+0444 <span class="keyword">elseif</span> ~any(model.c)
+0445     EM=<span class="string">'No objective function found. This might be intended, but results in FBCv2 non-compliant SBML file when exported'</span>;
+0446     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM);
+0447 <span class="keyword">end</span>
+0448 
+0449 <span class="comment">%Mapping of compartments</span>
+0450 <span class="keyword">if</span> isfield(model,<span class="string">'compOutside'</span>)
+0451     EM=<span class="string">'The following compartments are in &quot;compOutside&quot; but not in &quot;comps&quot;:'</span>;
+0452     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'error'</span>,EM,setdiff(model.compOutside,[{<span class="string">''</span>};model.comps]));
+0453 <span class="keyword">end</span>
+0454 
+0455 <span class="comment">%Met names which start with number</span>
+0456 <span class="keyword">if</span> isfield(model,<span class="string">'metNames'</span>)
+0457     I=false(numel(model.metNames),1);
+0458     <span class="keyword">for</span> i=1:numel(model.metNames)
+0459         index=strfind(model.metNames{i},<span class="string">' '</span>);
+0460         <span class="keyword">if</span> any(index)
+0461             <span class="keyword">if</span> ~isnan(str2double(model.metNames{i}(1:index(1)-1)))
+0462                 I(i)=true;
+0463             <span class="keyword">end</span>
+0464         <span class="keyword">end</span>
+0465     <span class="keyword">end</span>
+0466     EM=<span class="string">'The following metabolite names begin with a number directly followed by space, which could potentially cause problems:'</span>;
+0467     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.metNames(I));
+0468 <span class="keyword">end</span>
+0469 
+0470 <span class="comment">%Non-parseable composition</span>
+0471 <span class="keyword">if</span> isfield(model,<span class="string">'metFormulas'</span>)
+0472     [~, ~, exitFlag]=<a href="parseFormulas.html" class="code" title="function [elements, useMat, exitFlag, MW]=parseFormulas(formulas, varargin)">parseFormulas</a>(model.metFormulas,true,false);
+0473     EM=<span class="string">'The composition for the following metabolites could not be parsed:'</span>;
+0474     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,model.mets(exitFlag==-1));
+0475 <span class="keyword">end</span>
+0476 
+0477 <span class="comment">%Check if there are metabolites with different names but the same MIRIAM</span>
+0478 <span class="comment">%codes</span>
+0479 <span class="keyword">if</span> isfield(model,<span class="string">'metMiriams'</span>) &amp;&amp; isfield(model,<span class="string">'metNames'</span>)
+0480     miriams=containers.Map();
+0481     <span class="keyword">for</span> i=1:numel(model.mets)
+0482         <span class="keyword">if</span> ~isempty(model.metMiriams{i})
+0483             <span class="comment">%Loop through and add for each miriam</span>
+0484             <span class="keyword">for</span> j=1:numel(model.metMiriams{i}.name)
+0485                 <span class="comment">%Get existing metabolite indexes</span>
+0486                 current=strcat(model.metMiriams{i}.name{j},<span class="string">'/'</span>,model.metMiriams{i}.value{j});
+0487                 <span class="keyword">if</span> isKey(miriams,current)
+0488                     existing=miriams(current);
+0489                 <span class="keyword">else</span>
+0490                     existing=[];
+0491                 <span class="keyword">end</span>
+0492                 miriams(current)=[existing;i];
 0493             <span class="keyword">end</span>
 0494         <span class="keyword">end</span>
 0495     <span class="keyword">end</span>
 0496 
-0497     <span class="comment">%Print output</span>
-0498     EM=<span class="string">'The following InChI strings are associated to more than one unique metabolite name:'</span>;
-0499     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,allInchis(hasMultiple));
-0500 <span class="keyword">end</span>
-0501 
-0502 <span class="comment">% %Check if there are metabolites with different names but the same SMILES</span>
-0503 <span class="comment">% if isfield(model,&quot;metSmiles&quot;)</span>
-0504 <span class="comment">%     metSmiles=containers.Map();</span>
-0505 <span class="comment">%     for i=1:numel(model.mets)</span>
-0506 <span class="comment">%         if ~isempty(model.metSmiles{i})</span>
-0507 <span class="comment">%             %Get existing metabolite indexes</span>
-0508 <span class="comment">%             if isKey(metSmiles,model.metSmiles{i})</span>
-0509 <span class="comment">%                 existing=metSmiles(model.metSmiles{i});</span>
-0510 <span class="comment">%             else</span>
-0511 <span class="comment">%                 existing=[];</span>
-0512 <span class="comment">%             end</span>
-0513 <span class="comment">%             metSmiles(model.metSmiles{i})=[existing;i];</span>
-0514 <span class="comment">%         end</span>
-0515 <span class="comment">%     end</span>
-0516 <span class="comment">%</span>
-0517 <span class="comment">%     %Get all keys</span>
-0518 <span class="comment">%     allmetSmiles=keys(metSmiles);</span>
-0519 <span class="comment">%</span>
-0520 <span class="comment">%     hasMultiple=false(numel(metSmiles),1);</span>
-0521 <span class="comment">%     for i=1:numel(metSmiles)</span>
-0522 <span class="comment">%         if numel(metSmiles(metSmiles{i}))&gt;1</span>
-0523 <span class="comment">%             %Check if they all have the same name</span>
-0524 <span class="comment">%             if numel(unique(model.metNames(metSmiles(allmetSmiles{i}))))&gt;1</span>
-0525 <span class="comment">%                 hasMultiple(i)=true;</span>
-0526 <span class="comment">%             end</span>
-0527 <span class="comment">%         end</span>
-0528 <span class="comment">%     end</span>
-0529 <span class="comment">%</span>
-0530 <span class="comment">%     %Print output</span>
-0531 <span class="comment">%     EM=&quot;The following metSmiles strings are associated to more than one unique metabolite name:&quot;;</span>
-0532 <span class="comment">%     reportIssue(&quot;warning&quot;,EM,allmetSmiles(hasMultiple));</span>
-0533 <span class="comment">% end</span>
-0534 <span class="keyword">end</span>
+0497     <span class="comment">%Get all keys</span>
+0498     allMiriams=keys(miriams);
+0499 
+0500     hasMultiple=false(numel(allMiriams),1);
+0501     <span class="keyword">for</span> i=1:numel(allMiriams)
+0502         <span class="keyword">if</span> numel(miriams(allMiriams{i}))&gt;1
+0503             <span class="comment">%Check if they all have the same name</span>
+0504             <span class="keyword">if</span> numel(unique(model.metNames(miriams(allMiriams{i}))))&gt;1
+0505                 <span class="comment">% regexp returns [] (not a false-like 0) when there is no</span>
+0506                 <span class="comment">% match, and ~[] is [] too, so the negation itself is</span>
+0507                 <span class="comment">% never true: use isempty to actually test for &quot;no match&quot;</span>
+0508                 <span class="keyword">if</span> isempty(regexp(allMiriams{i},<span class="string">'^sbo\/SBO:'</span>,<span class="string">'once'</span>)) <span class="comment">% SBO terms are expected to be multiple</span>
+0509                     hasMultiple(i)=true;
+0510                 <span class="keyword">end</span>
+0511             <span class="keyword">end</span>
+0512         <span class="keyword">end</span>
+0513     <span class="keyword">end</span>
+0514 
+0515     <span class="comment">%Print output</span>
+0516     EM=<span class="string">'The following MIRIAM strings are associated to more than one unique metabolite name:'</span>;
+0517     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,allMiriams(hasMultiple));
+0518 <span class="keyword">end</span>
+0519 
+0520 <span class="comment">%Check if there are metabolites with different names but the same InChI</span>
+0521 <span class="comment">%codes</span>
+0522 <span class="keyword">if</span> isfield(model,<span class="string">'inchis'</span>) &amp;&amp; isfield(model,<span class="string">'metNames'</span>)
+0523     inchis=containers.Map();
+0524     <span class="keyword">for</span> i=1:numel(model.mets)
+0525         <span class="keyword">if</span> ~isempty(model.inchis{i})
+0526             <span class="comment">%Get existing metabolite indexes</span>
+0527             <span class="keyword">if</span> isKey(inchis,model.inchis{i})
+0528                 existing=inchis(model.inchis{i});
+0529             <span class="keyword">else</span>
+0530                 existing=[];
+0531             <span class="keyword">end</span>
+0532             inchis(model.inchis{i})=[existing;i];
+0533         <span class="keyword">end</span>
+0534     <span class="keyword">end</span>
 0535 
-0536 <a name="_sub2" href="#_subfunctions" class="code">function I=duplicates(strings)</a>
-0537 I=false(numel(strings),1);
-0538 [J, K]=unique(strings);
-0539 <span class="keyword">if</span> numel(J)~=numel(strings)
-0540     L=1:numel(strings);
-0541     L(K)=[];
-0542     I(L)=true;
-0543 <span class="keyword">end</span>
-0544 <span class="keyword">end</span>
-0545 
-0546 <a name="_sub3" href="#_subfunctions" class="code">function cat=issueCategory(msg)</a>
-0547 <span class="keyword">if</span> contains(msg,<span class="string">'missing'</span>)
-0548     cat=<span class="string">'missing_field'</span>;
-0549 <span class="keyword">elseif</span> contains(msg,<span class="string">'must be'</span>) || contains(msg,<span class="string">'should'</span>)
-0550     cat=<span class="string">'wrong_type'</span>;
-0551 <span class="keyword">elseif</span> contains(msg,<span class="string">'empty'</span>)
-0552     cat=<span class="string">'empty_id'</span>;
-0553 <span class="keyword">elseif</span> contains(msg,<span class="string">'duplicate'</span>) || contains(msg,<span class="string">'already exist in the same'</span>)
-0554     cat=<span class="string">'duplicate'</span>;
-0555 <span class="keyword">elseif</span> contains(msg,<span class="string">'bound'</span>)
-0556     cat=<span class="string">'invalid_bounds'</span>;
-0557 <span class="keyword">elseif</span> contains(msg,<span class="string">'SBML'</span>) || contains(msg,<span class="string">'identifier'</span>) || contains(msg,<span class="string">'do not start with'</span>)
-0558     cat=<span class="string">'invalid_id'</span>;
-0559 <span class="keyword">elseif</span> contains(msg,<span class="string">'never used'</span>) || contains(msg,<span class="string">'not associated'</span>) || contains(msg,<span class="string">'contain no metabolites'</span>) || contains(msg,<span class="string">'are empty (no'</span>)
-0560     cat=<span class="string">'unused'</span>;
-0561 <span class="keyword">elseif</span> contains(msg,<span class="string">'objective'</span>)
-0562     cat=<span class="string">'objective'</span>;
-0563 <span class="keyword">elseif</span> contains(msg,<span class="string">'grRule'</span>) || contains(msg,<span class="string">'start or end with'</span>) || contains(msg,<span class="string">'&quot;genes&quot;'</span>)
-0564     cat=<span class="string">'gpr'</span>;
-0565 <span class="keyword">elseif</span> contains(msg,<span class="string">'could not be parsed'</span>) || contains(msg,<span class="string">'composition'</span>)
-0566     cat=<span class="string">'invalid_formula'</span>;
-0567 <span class="keyword">elseif</span> contains(msg,<span class="string">'MIRIAM'</span>) || contains(msg,<span class="string">'InChI'</span>) || contains(msg,<span class="string">'SMILES'</span>)
-0568     cat=<span class="string">'cross_reference'</span>;
-0569 <span class="keyword">else</span>
-0570     cat=<span class="string">'other'</span>;
-0571 <span class="keyword">end</span>
-0572 <span class="keyword">end</span></pre></div>
+0536     <span class="comment">%Get all keys</span>
+0537     allInchis=keys(inchis);
+0538 
+0539     hasMultiple=false(numel(allInchis),1);
+0540     <span class="keyword">for</span> i=1:numel(allInchis)
+0541         <span class="keyword">if</span> numel(inchis(allInchis{i}))&gt;1
+0542             <span class="comment">%Check if they all have the same name</span>
+0543             <span class="keyword">if</span> numel(unique(model.metNames(inchis(allInchis{i}))))&gt;1
+0544                 hasMultiple(i)=true;
+0545             <span class="keyword">end</span>
+0546         <span class="keyword">end</span>
+0547     <span class="keyword">end</span>
+0548 
+0549     <span class="comment">%Print output</span>
+0550     EM=<span class="string">'The following InChI strings are associated to more than one unique metabolite name:'</span>;
+0551     <a href="#_sub1" class="code" title="subfunction reportIssue(severity, msg, items)">reportIssue</a>(<span class="string">'warning'</span>,EM,allInchis(hasMultiple));
+0552 <span class="keyword">end</span>
+0553 
+0554 <span class="comment">% %Check if there are metabolites with different names but the same SMILES</span>
+0555 <span class="comment">% if isfield(model,&quot;metSmiles&quot;)</span>
+0556 <span class="comment">%     metSmiles=containers.Map();</span>
+0557 <span class="comment">%     for i=1:numel(model.mets)</span>
+0558 <span class="comment">%         if ~isempty(model.metSmiles{i})</span>
+0559 <span class="comment">%             %Get existing metabolite indexes</span>
+0560 <span class="comment">%             if isKey(metSmiles,model.metSmiles{i})</span>
+0561 <span class="comment">%                 existing=metSmiles(model.metSmiles{i});</span>
+0562 <span class="comment">%             else</span>
+0563 <span class="comment">%                 existing=[];</span>
+0564 <span class="comment">%             end</span>
+0565 <span class="comment">%             metSmiles(model.metSmiles{i})=[existing;i];</span>
+0566 <span class="comment">%         end</span>
+0567 <span class="comment">%     end</span>
+0568 <span class="comment">%</span>
+0569 <span class="comment">%     %Get all keys</span>
+0570 <span class="comment">%     allmetSmiles=keys(metSmiles);</span>
+0571 <span class="comment">%</span>
+0572 <span class="comment">%     hasMultiple=false(numel(metSmiles),1);</span>
+0573 <span class="comment">%     for i=1:numel(metSmiles)</span>
+0574 <span class="comment">%         if numel(metSmiles(metSmiles{i}))&gt;1</span>
+0575 <span class="comment">%             %Check if they all have the same name</span>
+0576 <span class="comment">%             if numel(unique(model.metNames(metSmiles(allmetSmiles{i}))))&gt;1</span>
+0577 <span class="comment">%                 hasMultiple(i)=true;</span>
+0578 <span class="comment">%             end</span>
+0579 <span class="comment">%         end</span>
+0580 <span class="comment">%     end</span>
+0581 <span class="comment">%</span>
+0582 <span class="comment">%     %Print output</span>
+0583 <span class="comment">%     EM=&quot;The following metSmiles strings are associated to more than one unique metabolite name:&quot;;</span>
+0584 <span class="comment">%     reportIssue(&quot;warning&quot;,EM,allmetSmiles(hasMultiple));</span>
+0585 <span class="comment">% end</span>
+0586 <span class="keyword">end</span>
+0587 
+0588 <a name="_sub2" href="#_subfunctions" class="code">function I=duplicates(strings)</a>
+0589 I=false(numel(strings),1);
+0590 [J, K]=unique(strings);
+0591 <span class="keyword">if</span> numel(J)~=numel(strings)
+0592     L=1:numel(strings);
+0593     L(K)=[];
+0594     I(L)=true;
+0595 <span class="keyword">end</span>
+0596 <span class="keyword">end</span>
+0597 
+0598 <a name="_sub3" href="#_subfunctions" class="code">function cat=issueCategory(msg)</a>
+0599 <span class="keyword">if</span> contains(msg,<span class="string">'missing'</span>)
+0600     cat=<span class="string">'missing_field'</span>;
+0601 <span class="keyword">elseif</span> contains(msg,<span class="string">'objective'</span>)
+0602     cat=<span class="string">'objective'</span>;
+0603 <span class="keyword">elseif</span> contains(msg,<span class="string">'never used'</span>) || contains(msg,<span class="string">'not associated'</span>) || contains(msg,<span class="string">'contain no metabolites'</span>) || contains(msg,<span class="string">'are empty (no'</span>)
+0604     cat=<span class="string">'unused'</span>;
+0605 <span class="keyword">elseif</span> contains(msg,<span class="string">'must be'</span>) || contains(msg,<span class="string">'should'</span>)
+0606     cat=<span class="string">'wrong_type'</span>;
+0607 <span class="keyword">elseif</span> contains(msg,<span class="string">'empty'</span>)
+0608     cat=<span class="string">'empty_id'</span>;
+0609 <span class="keyword">elseif</span> contains(msg,<span class="string">'duplicate'</span>) || contains(msg,<span class="string">'already exist in the same'</span>)
+0610     cat=<span class="string">'duplicate'</span>;
+0611 <span class="keyword">elseif</span> contains(msg,<span class="string">'bound'</span>)
+0612     cat=<span class="string">'invalid_bounds'</span>;
+0613 <span class="keyword">elseif</span> contains(msg,<span class="string">'SBML'</span>) || contains(msg,<span class="string">'identifier'</span>) || contains(msg,<span class="string">'do not start with'</span>)
+0614     cat=<span class="string">'invalid_id'</span>;
+0615 <span class="keyword">elseif</span> contains(msg,<span class="string">'grRule'</span>) || contains(msg,<span class="string">'start or end with'</span>) || contains(msg,<span class="string">'&quot;genes&quot;'</span>)
+0616     cat=<span class="string">'gpr'</span>;
+0617 <span class="keyword">elseif</span> contains(msg,<span class="string">'could not be parsed'</span>) || contains(msg,<span class="string">'composition'</span>)
+0618     cat=<span class="string">'invalid_formula'</span>;
+0619 <span class="keyword">elseif</span> contains(msg,<span class="string">'MIRIAM'</span>) || contains(msg,<span class="string">'InChI'</span>) || contains(msg,<span class="string">'SMILES'</span>)
+0620     cat=<span class="string">'cross_reference'</span>;
+0621 <span class="keyword">else</span>
+0622     cat=<span class="string">'other'</span>;
+0623 <span class="keyword">end</span>
+0624 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

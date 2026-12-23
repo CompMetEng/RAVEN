@@ -46,7 +46,7 @@
                    reactions is optimised. The reward gives a reason for
                    including reactions with a negative score for
                    connectivity reasons, which gives a more functional
-                   network (default 0.5)
+                   network (default 5)
    allowExcretion  true if excretion of all metabolites is allowed.
                    This results in fewer reactions being considered
                    dead-ends, but not every reaction in the resulting model
@@ -155,7 +155,7 @@ This function is called by:
 0018 <span class="comment">%                   reactions is optimised. The reward gives a reason for</span>
 0019 <span class="comment">%                   including reactions with a negative score for</span>
 0020 <span class="comment">%                   connectivity reasons, which gives a more functional</span>
-0021 <span class="comment">%                   network (default 0.5)</span>
+0021 <span class="comment">%                   network (default 5)</span>
 0022 <span class="comment">%   allowExcretion  true if excretion of all metabolites is allowed.</span>
 0023 <span class="comment">%                   This results in fewer reactions being considered</span>
 0024 <span class="comment">%                   dead-ends, but not every reaction in the resulting model</span>
@@ -248,7 +248,7 @@ This function is called by:
 0111 <span class="keyword">end</span>
 0112 essentialRxns=essentialRxns(:);
 0113 <span class="keyword">if</span> isempty(prodWeight)
-0114     prodWeight=0.5;
+0114     prodWeight=5;
 0115 <span class="keyword">end</span>
 0116 
 0117 
@@ -264,346 +264,346 @@ This function is called by:
 0127 
 0128 <span class="comment">%Some nice to have numbers</span>
 0129 nMets=numel(model.mets);
-0130 nRxns=numel(model.rxns);
-0131 nRxnsWithOnOff = nRxns;
-0132 
-0133 <span class="comment">%Reactions with score 0 will just be left in the model, and will not be part of the problem (but can carry flux).</span>
-0134 <span class="comment">%It is possible to set score = 0 for e.g. spontaneous reactions, exchange rxns, etc., which may not be that interesting</span>
-0135 <span class="comment">%to remove.</span>
-0136 
-0137 <span class="comment">%if makeIrrev is on, we can just as well skip all positive reversible rxns - they will be turned on without carrying any flux</span>
-0138 <span class="comment">%since they can form a loop within themself (fwd-rev)</span>
-0139 <span class="keyword">if</span> remPosRev
-0140     rxnScores(rxnScores &gt; 0 &amp; model.rev~=0) = 0;
-0141 <span class="keyword">end</span>
-0142 
-0143 <span class="comment">%Handle metabolomics</span>
-0144 <span class="comment">%A problem with the metabolomics is that some of the producer reactions</span>
-0145 <span class="comment">%for a metabolite could be excluded from the problem. We solve this by</span>
-0146 <span class="comment">%adding them with score 0. They can still be seen as positive, since they</span>
-0147 <span class="comment">%either do not matter (there is another producer) or they can contribute to an</span>
-0148 <span class="comment">%increased score.</span>
-0149 revRxns=model.rev~=0; 
-0150 essRevRxns = find(revRxns &amp; essential);
-0151 essIrrevRxns = find(~revRxns &amp; essential);
-0152 
-0153 <span class="keyword">if</span> ~isempty(metData)
-0154     <span class="comment">%remove any metData rows that is connected to an essential rxn -</span>
-0155     <span class="comment">%these will be on regardless and will cause problems below.</span>
-0156     containsEssential = any(metData(:,essential),2);
-0157     metData = metData(~containsEssential,:);
-0158 <span class="keyword">end</span>
-0159 
-0160 <span class="keyword">if</span> ~isempty(metData)
-0161     metRxns = any(metData,1).';
-0162     posRxns = rxnScores &gt; 0 | ((rxnScores == 0) &amp; metRxns);
-0163 <span class="keyword">else</span>
-0164     posRxns = rxnScores &gt; 0;
-0165 <span class="keyword">end</span>
-0166 negRxns = rxnScores &lt; 0;
-0167 
-0168 posRevRxns = find(posRxns &amp; revRxns &amp; ~essential);
-0169 negRevRxns = find(negRxns &amp; revRxns &amp; ~essential);
-0170 posIrrevRxns = find(posRxns &amp; ~revRxns &amp; ~essential);
-0171 negIrrevRxns = find(negRxns &amp; ~revRxns &amp; ~essential);
-0172 nPosRev = numel(posRevRxns);
-0173 nNegRev = numel(negRevRxns);
-0174 nPosIrrev = numel(posIrrevRxns);
-0175 nNegIrrev = numel(negIrrevRxns);
-0176 nEssRev = numel(essRevRxns);
-0177 nEssIrrev = numel(essIrrevRxns); <span class="comment">%not used, but left for symmetry</span>
-0178 nMetabolMets = size(metData,1);
-0179 
-0180 <span class="keyword">if</span> ~isempty(metData)
-0181     metNegRev = negRxns &amp; revRxns &amp; ~essential &amp; metRxns;
-0182     metNegIrrev = negRxns &amp; ~revRxns &amp; ~essential &amp; metRxns;
-0183     nMetNegRev = sum(metNegRev);
-0184     nMetNegIrrev = sum(metNegIrrev);
-0185 <span class="keyword">end</span>
-0186 
-0187 
-0188 milpModel = model;
+0130 <span class="comment">%A reaction with a negative lower bound can run backwards, whatever model.rev says</span>
+0131 model.rev=double(model.rev~=0 | model.lb&lt;0);
+0132 nRxns=numel(model.rxns);
+0133 nRxnsWithOnOff = nRxns;
+0134 
+0135 <span class="comment">%Reactions with score 0 will just be left in the model, and will not be part of the problem (but can carry flux).</span>
+0136 <span class="comment">%It is possible to set score = 0 for e.g. spontaneous reactions, exchange rxns, etc., which may not be that interesting</span>
+0137 <span class="comment">%to remove.</span>
+0138 
+0139 <span class="comment">%if makeIrrev is on, we can just as well skip all positive reversible rxns - they will be turned on without carrying any flux</span>
+0140 <span class="comment">%since they can form a loop within themself (fwd-rev)</span>
+0141 <span class="keyword">if</span> remPosRev
+0142     rxnScores(rxnScores &gt; 0 &amp; model.rev~=0) = 0;
+0143 <span class="keyword">end</span>
+0144 
+0145 <span class="comment">%Handle metabolomics</span>
+0146 <span class="comment">%A problem with the metabolomics is that some of the producer reactions</span>
+0147 <span class="comment">%for a metabolite could be excluded from the problem. We solve this by</span>
+0148 <span class="comment">%adding them with score 0. They can still be seen as positive, since they</span>
+0149 <span class="comment">%either do not matter (there is another producer) or they can contribute to an</span>
+0150 <span class="comment">%increased score.</span>
+0151 revRxns=model.rev~=0; 
+0152 essRevRxns = find(revRxns &amp; essential);
+0153 essIrrevRxns = find(~revRxns &amp; essential);
+0154 
+0155 <span class="keyword">if</span> ~isempty(metData)
+0156     <span class="comment">%remove any metData rows that is connected to an essential rxn -</span>
+0157     <span class="comment">%these will be on regardless and will cause problems below.</span>
+0158     containsEssential = any(metData(:,essential),2);
+0159     metData = metData(~containsEssential,:);
+0160 <span class="keyword">end</span>
+0161 
+0162 <span class="keyword">if</span> ~isempty(metData)
+0163     metRxns = any(metData,1).';
+0164     posRxns = rxnScores &gt; 0 | ((rxnScores == 0) &amp; metRxns);
+0165 <span class="keyword">else</span>
+0166     posRxns = rxnScores &gt; 0;
+0167 <span class="keyword">end</span>
+0168 negRxns = rxnScores &lt; 0;
+0169 
+0170 posRevRxns = find(posRxns &amp; revRxns &amp; ~essential);
+0171 negRevRxns = find(negRxns &amp; revRxns &amp; ~essential);
+0172 posIrrevRxns = find(posRxns &amp; ~revRxns &amp; ~essential);
+0173 negIrrevRxns = find(negRxns &amp; ~revRxns &amp; ~essential);
+0174 nPosRev = numel(posRevRxns);
+0175 nNegRev = numel(negRevRxns);
+0176 nPosIrrev = numel(posIrrevRxns);
+0177 nNegIrrev = numel(negIrrevRxns);
+0178 nEssRev = numel(essRevRxns);
+0179 nEssIrrev = numel(essIrrevRxns); <span class="comment">%not used, but left for symmetry</span>
+0180 nMetabolMets = size(metData,1);
+0181 
+0182 <span class="keyword">if</span> ~isempty(metData)
+0183     metNegRev = negRxns &amp; revRxns &amp; ~essential &amp; metRxns;
+0184     metNegIrrev = negRxns &amp; ~revRxns &amp; ~essential &amp; metRxns;
+0185     nMetNegRev = sum(metNegRev);
+0186     nMetNegIrrev = sum(metNegIrrev);
+0187 <span class="keyword">end</span>
+0188 
 0189 
-0190 <span class="comment">%These six categories need to be handled separately:</span>
-0191 <span class="comment">%</span>
-0192 <span class="comment">%PosIrrev (positive reaction score, irreversible):</span>
-0193 <span class="comment">%flux &gt;= 0.1*Yi, flux - 0.1*Yi - VPI == 0, 0 &lt;= Yi(onoff) &lt;= 1, 0 &lt;= VPI &lt;= Inf</span>
-0194 <span class="comment">%The nice thing with rxns with positive score is that they do not require a boolean. The optimizer will</span>
-0195 <span class="comment">%strive for maximizing the Yi here, so it can be a continuous variable, where we just force a flux if</span>
-0196 <span class="comment">%the variable is on.</span>
-0197 <span class="comment">%PosRev:</span>
-0198 <span class="comment">% 1: Split up the flux into positive and negative: flux - vnrp + vnrn == 0, 0 &lt;= vprp,vprn &lt;= Inf.</span>
-0199 <span class="comment">% 2. Force one of the fluxes on: vprp + vprn &gt;= 0.1*Yi, vprp + vprn - 0.1*Yi - vprv1 == 0. 0 &lt;= Yi(onoff) &lt;= 1, vprv1 &gt;= 0</span>
-0200 <span class="comment">% 3. We need a bool to make sure that one of vprp and vprn are always zero:</span>
-0201 <span class="comment">%    vprb E {0,1}:  vprp &lt;= 100*vprb (if bool is 0, vprp is zero): vprp - 100*vprb + vprv2 == 0, vprv2 &gt;= 0</span>
-0202 <span class="comment">%    vprn &lt;= (1-vprb)*100 (if bool is one, vprn is zero): vprn + 100*vprb + vprv3 == 0, -100 &lt;= vprv3 &lt;= inf</span>
-0203 <span class="comment">%Neg Irrev:</span>
-0204 <span class="comment">%For negative scores, we need to use an integer, I see no way around that.</span>
-0205 <span class="comment">% flux &lt; 100*Yi, Yi E {0,1}. Flux - 100*Yi + vni == 0</span>
-0206 <span class="comment">%Neg Rev:</span>
-0207 <span class="comment">%Two cases:</span>
-0208 <span class="comment">%A: Without irrev model</span>
-0209 <span class="comment">% 1: Split up the flux into positive and negative: flux - vnrp + vnrn == 0, 0 &lt;= vprp,vprn &lt;= Inf.</span>
-0210 <span class="comment">% 2: Force the Yi (on/off) var on if the flux is on: vnrp + vnrn &lt;= 0.1 * Yi, Yi E {0,1}: vnrp + vnrn - 0.1 * Yi + vnrv1 == 0, vnrv1 &gt;= 0.</span>
-0211 <span class="comment">%B: Irrev model (Not used for now)</span>
-0212 <span class="comment">% 1. We now have two reactions, but still just boolean variable. We know that</span>
-0213 <span class="comment">%    the flux can only be positive, so we just say that flux1 + flux2 &lt;= 0.1 * Yi, Yi E {0,1}: flux1 + flux2 - 0.1 * Yi + vnrv1 == 0, vnrv1 &gt;= 0.</span>
-0214 <span class="comment">%    There is no need to prevent loops - there is no benefit for the objective to generate one, and it does not matter.</span>
-0215 <span class="comment">%Ess Irrev (essential rxn, i.e. forced to carry flux, irreversible):</span>
-0216 <span class="comment">%flux &gt;= 0.1 - solved with lb = 0.1.</span>
-0217 <span class="comment">%Ess Rev (these are not really used):</span>
-0218 <span class="comment">% 1: Split up the flux into positive and negative: flux - verp + vern == 0, 0 &lt;= verp,vern &lt;= Inf.</span>
-0219 <span class="comment">% 2. Force one of the fluxes on: verp + vern &gt;= 0.1, verp + vern - verv1 == 0. verv1 &gt;= 0.1</span>
-0220 <span class="comment">% 3. We need a bool to make sure that one of verp and vern are always zero:</span>
-0221 <span class="comment">%    verb E {0,1}:  verp &lt;= 100*verb (if bool is 0, verp is zero): verp - 100*verb + verv2 == 0, verv2 &gt;= 0</span>
-0222 <span class="comment">%    vern &lt;= (1-verb)*100 (if bool is one, vern is zero): vern + 100*verb + verv3 == 0, -100 &lt;= verv3 &lt;= inf</span>
-0223 
-0224 <span class="comment">% Now metabolomics</span>
-0225 <span class="comment">% The basic idea is that the bonus is gotten if any of the producer reactions are on. We can</span>
-0226 <span class="comment">% therefore use the &quot;on&quot; variables directly for the reactions that are included. We therefore add one variable per met, mon, which can be</span>
-0227 <span class="comment">% continuous and between 0 and 1. We then say that mon &lt;= v1 + v2 + ... + vn, i.e. that</span>
-0228 <span class="comment">% mon + mv1 - v1 - v2 ... - vn == 0, 0 &lt;= mon &lt;= 1, 0 &lt;= mv1 &lt;= inf</span>
-0229 <span class="comment">% mon gets -prodWeight in the c vector (i.e. objective function)</span>
-0230 <span class="comment">% A tricky part is that some of the reactions producing a metabolite are left outside the problem</span>
-0231 <span class="comment">% This is solved by moving them into the problem, but with the score 0. They can still be treated as positive</span>
-0232 <span class="comment">% reactions. In the end, we are not interested if they are on though, but they may</span>
-0233 <span class="comment">% allow for production of a metabolite, giving no benefit of turning on another producer reaction.</span>
-0234 <span class="comment">% Another tricky thing is that some metabolite producers have negative score. There is</span>
-0235 <span class="comment">% no automatic mechanism for forcing flux on if the variable is on - this is simply</span>
-0236 <span class="comment">% not needed for negative variables - unless they are a metabolite producer. We therefore need</span>
-0237 <span class="comment">% to add an extra constraint there, similar to the case of positive. It gets a bit complicated.</span>
-0238 <span class="comment">% For reversible, we need a bool to make sure that one of vnrp and vnrn stays zero:</span>
-0239 <span class="comment">%    vnrbm E {0,1}:  vnrp &lt;= 100*vnrbm (if bool is 0, vnrp is zero): vnrp - 100*vnrbm + vnrvm1 == 0, vnrvm1 &gt;= 0</span>
-0240 <span class="comment">%    vnrn &lt;= (1-vnrbm)*100 (if bool is one, vnrn is zero): vnrn + 100*vnrbm + vnrvm2 == 0, -100 &lt;= vnrvm2 &lt;= inf</span>
-0241 <span class="comment">% We then also say that vnrp + vnrn &gt;= 0.1*Yi, vnrp + vnrn - 0.1*Yi - vnrvm3 == 0, vnrvm3 &gt;= 0</span>
-0242 <span class="comment">% For irreversible, it is fairly straight-forward. We just say that flux &gt;= 0.1*Yi, i.e. flux - 0.1*Yi - vnim == 0, 0 &lt;= vnim &lt;= Inf.</span>
-0243 
-0244 
-0245 <span class="comment">%The total matrix then looks like this. Note that we have ordered the categories, two reactions each,</span>
-0246 <span class="comment">%in the S matrix to make it easier to follow the figure. In practice, they come in random order, which</span>
-0247 <span class="comment">%is why the SEye variable is used further down.</span>
-0248 <span class="comment">%all categories below have two columns - the two column starts where label starts</span>
-0249 <span class="comment">%since the label cannot fit in two chars, they are on multiple lines</span>
-0250 <span class="comment">%</span>
-0251 <span class="comment">%The met variables and constraints are not in this figure for practical reasons.</span>
+0190 milpModel = model;
+0191 
+0192 <span class="comment">%These six categories need to be handled separately:</span>
+0193 <span class="comment">%</span>
+0194 <span class="comment">%PosIrrev (positive reaction score, irreversible):</span>
+0195 <span class="comment">%flux &gt;= 0.1*Yi, flux - 0.1*Yi - VPI == 0, 0 &lt;= Yi(onoff) &lt;= 1, 0 &lt;= VPI &lt;= Inf</span>
+0196 <span class="comment">%The nice thing with rxns with positive score is that they do not require a boolean. The optimizer will</span>
+0197 <span class="comment">%strive for maximizing the Yi here, so it can be a continuous variable, where we just force a flux if</span>
+0198 <span class="comment">%the variable is on.</span>
+0199 <span class="comment">%PosRev:</span>
+0200 <span class="comment">% 1: Split up the flux into positive and negative: flux - vnrp + vnrn == 0, 0 &lt;= vprp,vprn &lt;= Inf.</span>
+0201 <span class="comment">% 2. Force one of the fluxes on: vprp + vprn &gt;= 0.1*Yi, vprp + vprn - 0.1*Yi - vprv1 == 0. 0 &lt;= Yi(onoff) &lt;= 1, vprv1 &gt;= 0</span>
+0202 <span class="comment">% 3. We need a bool to make sure that one of vprp and vprn are always zero:</span>
+0203 <span class="comment">%    vprb E {0,1}:  vprp &lt;= 100*vprb (if bool is 0, vprp is zero): vprp - 100*vprb + vprv2 == 0, vprv2 &gt;= 0</span>
+0204 <span class="comment">%    vprn &lt;= (1-vprb)*100 (if bool is one, vprn is zero): vprn + 100*vprb + vprv3 == 0, -100 &lt;= vprv3 &lt;= inf</span>
+0205 <span class="comment">%Neg Irrev:</span>
+0206 <span class="comment">%For negative scores, we need to use an integer, I see no way around that.</span>
+0207 <span class="comment">% flux &lt; 100*Yi, Yi E {0,1}. Flux - 100*Yi + vni == 0</span>
+0208 <span class="comment">%Neg Rev:</span>
+0209 <span class="comment">%Two cases:</span>
+0210 <span class="comment">%A: Without irrev model</span>
+0211 <span class="comment">% 1: Split up the flux into positive and negative: flux - vnrp + vnrn == 0, 0 &lt;= vprp,vprn &lt;= Inf.</span>
+0212 <span class="comment">% 2: Force the Yi (on/off) var on if the flux is on: vnrp + vnrn &lt;= 0.1 * Yi, Yi E {0,1}: vnrp + vnrn - 0.1 * Yi + vnrv1 == 0, vnrv1 &gt;= 0.</span>
+0213 <span class="comment">%B: Irrev model (Not used for now)</span>
+0214 <span class="comment">% 1. We now have two reactions, but still just boolean variable. We know that</span>
+0215 <span class="comment">%    the flux can only be positive, so we just say that flux1 + flux2 &lt;= 0.1 * Yi, Yi E {0,1}: flux1 + flux2 - 0.1 * Yi + vnrv1 == 0, vnrv1 &gt;= 0.</span>
+0216 <span class="comment">%    There is no need to prevent loops - there is no benefit for the objective to generate one, and it does not matter.</span>
+0217 <span class="comment">%Ess Irrev (essential rxn, i.e. forced to carry flux, irreversible):</span>
+0218 <span class="comment">%flux &gt;= 0.1 - solved with lb = 0.1.</span>
+0219 <span class="comment">%Ess Rev (these are not really used):</span>
+0220 <span class="comment">% 1: Split up the flux into positive and negative: flux - verp + vern == 0, 0 &lt;= verp,vern &lt;= Inf.</span>
+0221 <span class="comment">% 2. Force one of the fluxes on: verp + vern &gt;= 0.1, verp + vern - verv1 == 0. verv1 &gt;= 0.1</span>
+0222 <span class="comment">% 3. We need a bool to make sure that one of verp and vern are always zero:</span>
+0223 <span class="comment">%    verb E {0,1}:  verp &lt;= 100*verb (if bool is 0, verp is zero): verp - 100*verb + verv2 == 0, verv2 &gt;= 0</span>
+0224 <span class="comment">%    vern &lt;= (1-verb)*100 (if bool is one, vern is zero): vern + 100*verb + verv3 == 0, -100 &lt;= verv3 &lt;= inf</span>
+0225 
+0226 <span class="comment">% Now metabolomics</span>
+0227 <span class="comment">% The basic idea is that the bonus is gotten if any of the producer reactions are on. We can</span>
+0228 <span class="comment">% therefore use the &quot;on&quot; variables directly for the reactions that are included. We therefore add one variable per met, mon, which can be</span>
+0229 <span class="comment">% continuous and between 0 and 1. We then say that mon &lt;= v1 + v2 + ... + vn, i.e. that</span>
+0230 <span class="comment">% mon + mv1 - v1 - v2 ... - vn == 0, 0 &lt;= mon &lt;= 1, 0 &lt;= mv1 &lt;= inf</span>
+0231 <span class="comment">% mon gets -prodWeight in the c vector (i.e. objective function)</span>
+0232 <span class="comment">% A tricky part is that some of the reactions producing a metabolite are left outside the problem</span>
+0233 <span class="comment">% This is solved by moving them into the problem, but with the score 0. They can still be treated as positive</span>
+0234 <span class="comment">% reactions. In the end, we are not interested if they are on though, but they may</span>
+0235 <span class="comment">% allow for production of a metabolite, giving no benefit of turning on another producer reaction.</span>
+0236 <span class="comment">% Another tricky thing is that some metabolite producers have negative score. There is</span>
+0237 <span class="comment">% no automatic mechanism for forcing flux on if the variable is on - this is simply</span>
+0238 <span class="comment">% not needed for negative variables - unless they are a metabolite producer. We therefore need</span>
+0239 <span class="comment">% to add an extra constraint there, similar to the case of positive. It gets a bit complicated.</span>
+0240 <span class="comment">% For reversible, we need a bool to make sure that one of vnrp and vnrn stays zero:</span>
+0241 <span class="comment">%    vnrbm E {0,1}:  vnrp &lt;= 100*vnrbm (if bool is 0, vnrp is zero): vnrp - 100*vnrbm + vnrvm1 == 0, vnrvm1 &gt;= 0</span>
+0242 <span class="comment">%    vnrn &lt;= (1-vnrbm)*100 (if bool is one, vnrn is zero): vnrn + 100*vnrbm + vnrvm2 == 0, -100 &lt;= vnrvm2 &lt;= inf</span>
+0243 <span class="comment">% We then also say that vnrp + vnrn &gt;= 0.1*Yi, vnrp + vnrn - 0.1*Yi - vnrvm3 == 0, vnrvm3 &gt;= 0</span>
+0244 <span class="comment">% For irreversible, it is fairly straight-forward. We just say that flux &gt;= 0.1*Yi, i.e. flux - 0.1*Yi - vnim == 0, 0 &lt;= vnim &lt;= Inf.</span>
+0245 
+0246 
+0247 <span class="comment">%The total matrix then looks like this. Note that we have ordered the categories, two reactions each,</span>
+0248 <span class="comment">%in the S matrix to make it easier to follow the figure. In practice, they come in random order, which</span>
+0249 <span class="comment">%is why the SEye variable is used further down.</span>
+0250 <span class="comment">%all categories below have two columns - the two column starts where label starts</span>
+0251 <span class="comment">%since the label cannot fit in two chars, they are on multiple lines</span>
 0252 <span class="comment">%</span>
-0253 <span class="comment">%                           vprb  vprv3 vnrn  vern  verv2 mv1</span>
-0254 <span class="comment">% pi  ni  ei  Ypi Yni vpi vprn  vprv2 vnrp  verp  verb  mon</span>
-0255 <span class="comment">%   pr  nr  er  Ypr Ynr vprp  vprv1 vni   vnrv1 verv1 verv3</span>
-0256 <span class="comment">% SSSSSSSSSSSS0000000000000000000000000000000000000000000000</span>
-0257 <span class="comment">% SSSSSSSSSSSS0000000000000000000000000000000000000000000000 S block</span>
+0253 <span class="comment">%The met variables and constraints are not in this figure for practical reasons.</span>
+0254 <span class="comment">%</span>
+0255 <span class="comment">%                           vprb  vprv3 vnrn  vern  verv2 mv1</span>
+0256 <span class="comment">% pi  ni  ei  Ypi Yni vpi vprn  vprv2 vnrp  verp  verb  mon</span>
+0257 <span class="comment">%   pr  nr  er  Ypr Ynr vprp  vprv1 vni   vnrv1 verv1 verv3</span>
 0258 <span class="comment">% SSSSSSSSSSSS0000000000000000000000000000000000000000000000</span>
-0259 <span class="comment">% 1           N       -                                      Pos irrev block</span>
-0260 <span class="comment">%  1           N       -</span>
-0261 <span class="comment">%   1                   - 1                                  Pos rev block 1</span>
-0262 <span class="comment">%    1                   - 1</span>
-0263 <span class="comment">%               N       1 1   -                              Pos rev block 2</span>
-0264 <span class="comment">%                N       1 1   -</span>
-0265 <span class="comment">%                       1   M   1                            Pos rev block 3</span>
-0266 <span class="comment">%                        1   M   1</span>
-0267 <span class="comment">%                         1 C     1                          Pos rev block 4</span>
-0268 <span class="comment">%                          1 C     1</span>
-0269 <span class="comment">%     1           M                 1                        Neg irrev block</span>
-0270 <span class="comment">%      1           M                 1</span>
-0271 <span class="comment">%       1                             - 1                    Neg rev block 1</span>
-0272 <span class="comment">%        1                             - 1</span>
-0273 <span class="comment">%                   M                 1 1 1                  Neg rev block 2</span>
-0274 <span class="comment">%                    M                 1 1 1</span>
-0275 <span class="comment">%           1                               - 1              Ess rev block 1</span>
-0276 <span class="comment">%            1                               - 1</span>
-0277 <span class="comment">%                                           1 1 -            Ess rev block 2</span>
-0278 <span class="comment">%                                            1 1 -</span>
-0279 <span class="comment">%                                           1     M 1        Ess rev block 3</span>
-0280 <span class="comment">%                                            1     M 1</span>
-0281 <span class="comment">%                                             1   C   1      Ess rev block 4</span>
-0282 <span class="comment">%                                              1   C   1</span>
-0283 <span class="comment">%             --------                                  1 1  Met block - Here, we assume that all variables support each met.</span>
-0284 <span class="comment">%             --------                                   1 1             In practice, fewer of the &quot;on&quot; variables with -1 should be included</span>
-0285 <span class="comment">%</span>
-0286 <span class="comment">%</span>
-0287 <span class="comment">%M = -100</span>
-0288 <span class="comment">%N = -0.1</span>
-0289 <span class="comment">%D = 0.1</span>
-0290 <span class="comment">%C = 100</span>
-0291 <span class="comment">%- = -1</span>
-0292 <span class="comment">%</span>
-0293 <span class="comment">%It looks a bit different for the irrev model, but still quite similar</span>
-0294 
-0295 <span class="comment">%build the A matrix</span>
-0296 <span class="comment">%S row</span>
-0297 <span class="comment">%When forcing on essential rxns, use the flux value of the previous run (set to 0.1 the first time)</span>
-0298 <span class="comment">%Do not set it above 0.1, may starve something else out. Leave a margin of 1% from the last run.</span>
-0299 forceOnLim = forceOn;
-0300 forceOnLimEss=min(abs(fluxes)*0.99,0.1);
-0301 forceOnLimEss(essIrrevRxns) = min(forceOnLimEss(essIrrevRxns), milpModel.ub(essIrrevRxns));
-0302 
-0303 <span class="comment">% Per-reaction big-M: use each reaction own flux capacity (capped at 1000).</span>
-0304 <span class="comment">% This replaces the fixed big-M=100, which underestimates capacity for standard</span>
-0305 <span class="comment">% RAVEN models where ub=1000. Must be at least forceOnLim so the constraints are feasible.</span>
-0306 bigMCap = 1000;
-0307 ubSafe = min(milpModel.ub, bigMCap); ubSafe(~isfinite(ubSafe)) = bigMCap;
-0308 lbSafe = min(-milpModel.lb, bigMCap); lbSafe(~isfinite(lbSafe)) = bigMCap; lbSafe = max(lbSafe, 0);
-0309 bigMPosRev   = max(max(ubSafe(posRevRxns),  lbSafe(posRevRxns)),  forceOnLim);
-0310 bigMNegIrrev = max(ubSafe(negIrrevRxns), forceOnLim);
-0311 bigMNegRev   = max(max(ubSafe(negRevRxns),  lbSafe(negRevRxns)),  forceOnLim);
-0312 bigMEssRev   = max(max(ubSafe(essRevRxns),  lbSafe(essRevRxns)),  forceOnLim);
-0313 
-0314 varsPerNegRev = 3;
+0259 <span class="comment">% SSSSSSSSSSSS0000000000000000000000000000000000000000000000 S block</span>
+0260 <span class="comment">% SSSSSSSSSSSS0000000000000000000000000000000000000000000000</span>
+0261 <span class="comment">% 1           N       -                                      Pos irrev block</span>
+0262 <span class="comment">%  1           N       -</span>
+0263 <span class="comment">%   1                   - 1                                  Pos rev block 1</span>
+0264 <span class="comment">%    1                   - 1</span>
+0265 <span class="comment">%               N       1 1   -                              Pos rev block 2</span>
+0266 <span class="comment">%                N       1 1   -</span>
+0267 <span class="comment">%                       1   M   1                            Pos rev block 3</span>
+0268 <span class="comment">%                        1   M   1</span>
+0269 <span class="comment">%                         1 C     1                          Pos rev block 4</span>
+0270 <span class="comment">%                          1 C     1</span>
+0271 <span class="comment">%     1           M                 1                        Neg irrev block</span>
+0272 <span class="comment">%      1           M                 1</span>
+0273 <span class="comment">%       1                             - 1                    Neg rev block 1</span>
+0274 <span class="comment">%        1                             - 1</span>
+0275 <span class="comment">%                   M                 1 1 1                  Neg rev block 2</span>
+0276 <span class="comment">%                    M                 1 1 1</span>
+0277 <span class="comment">%           1                               - 1              Ess rev block 1</span>
+0278 <span class="comment">%            1                               - 1</span>
+0279 <span class="comment">%                                           1 1 -            Ess rev block 2</span>
+0280 <span class="comment">%                                            1 1 -</span>
+0281 <span class="comment">%                                           1     M 1        Ess rev block 3</span>
+0282 <span class="comment">%                                            1     M 1</span>
+0283 <span class="comment">%                                             1   C   1      Ess rev block 4</span>
+0284 <span class="comment">%                                              1   C   1</span>
+0285 <span class="comment">%             --------                                  1 1  Met block - Here, we assume that all variables support each met.</span>
+0286 <span class="comment">%             --------                                   1 1             In practice, fewer of the &quot;on&quot; variables with -1 should be included</span>
+0287 <span class="comment">%</span>
+0288 <span class="comment">%</span>
+0289 <span class="comment">%M = -100</span>
+0290 <span class="comment">%N = -0.1</span>
+0291 <span class="comment">%D = 0.1</span>
+0292 <span class="comment">%C = 100</span>
+0293 <span class="comment">%- = -1</span>
+0294 <span class="comment">%</span>
+0295 <span class="comment">%It looks a bit different for the irrev model, but still quite similar</span>
+0296 
+0297 <span class="comment">%build the A matrix</span>
+0298 <span class="comment">%S row</span>
+0299 <span class="comment">%When forcing on essential rxns, use the flux value of the previous run (set to 0.1 the first time)</span>
+0300 <span class="comment">%Do not set it above 0.1, may starve something else out. Leave a margin of 1% from the last run.</span>
+0301 forceOnLim = forceOn;
+0302 forceOnLimEss=min(abs(fluxes)*0.99,0.1);
+0303 forceOnLimEss(essIrrevRxns) = min(forceOnLimEss(essIrrevRxns), milpModel.ub(essIrrevRxns));
+0304 
+0305 <span class="comment">% Per-reaction big-M: use each reaction own flux capacity (capped at 1000).</span>
+0306 <span class="comment">% This replaces the fixed big-M=100, which underestimates capacity for standard</span>
+0307 <span class="comment">% RAVEN models where ub=1000. Must be at least forceOnLim so the constraints are feasible.</span>
+0308 bigMCap = 1000;
+0309 ubSafe = min(milpModel.ub, bigMCap); ubSafe(~isfinite(ubSafe)) = bigMCap;
+0310 lbSafe = min(-milpModel.lb, bigMCap); lbSafe(~isfinite(lbSafe)) = bigMCap; lbSafe = max(lbSafe, 0);
+0311 bigMPosRev   = max(max(ubSafe(posRevRxns),  lbSafe(posRevRxns)),  forceOnLim);
+0312 bigMNegIrrev = max(ubSafe(negIrrevRxns), forceOnLim);
+0313 bigMNegRev   = max(max(ubSafe(negRevRxns),  lbSafe(negRevRxns)),  forceOnLim);
+0314 bigMEssRev   = max(max(ubSafe(essRevRxns),  lbSafe(essRevRxns)),  forceOnLim);
 0315 
-0316 
-0317 <span class="comment">%Figure out the number of variables needed for metabolomics</span>
-0318 <span class="keyword">if</span> ~isempty(metData)
-0319     nMetVars = 2*size(metData,1) + 4*nMetNegRev + nMetNegIrrev; <span class="comment">%mon,mv1; vnrbm,vnrvm1,vnrvm2,vnrvm3; vnim</span>
-0320 <span class="keyword">else</span>
-0321     nMetVars = 0;
-0322 <span class="keyword">end</span>
-0323 
-0324 
-0325 sRow = [milpModel.S sparse(nMets, nPosIrrev*2+nPosRev*7+nNegIrrev*2+nNegRev*(1+varsPerNegRev)+nEssRev*6 + nMetVars)];
-0326 sEye = speye(nRxns);
-0327 nYBlock = nPosIrrev+nPosRev+nNegIrrev+nNegRev;
-0328 piRows = [sEye(posIrrevRxns,:) speye(nPosIrrev)*-forceOnLim sparse(nPosIrrev,nPosRev+nNegIrrev+nNegRev) speye(nPosIrrev)*-1 sparse(nPosIrrev,nPosRev*6+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
-0329 
-0330 prRows1 = [sEye(posRevRxns,:) sparse(nPosRev,nYBlock + nPosIrrev) speye(nPosRev)*-1 speye(nPosRev) sparse(nPosRev,nPosRev*4+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
-0331 prRows2 = [sparse(nPosRev,nRxns + nPosIrrev) speye(nPosRev)*-forceOnLim sparse(nPosRev,nNegIrrev + nNegRev + nPosIrrev) speye(nPosRev) speye(nPosRev) sparse(nPosRev,nPosRev) speye(nPosRev)*-1 sparse(nPosRev,nPosRev*2+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
-0332 prRows3 = [sparse(nPosRev,nRxns + nYBlock + nPosIrrev) speye(nPosRev) sparse(nPosRev,nPosRev) spdiags(-bigMPosRev,0,nPosRev,nPosRev) sparse(nPosRev,nPosRev) speye(nPosRev) sparse(nPosRev,nPosRev+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
-0333 prRows4 = [sparse(nPosRev,nRxns + nYBlock + nPosIrrev + nPosRev) speye(nPosRev) spdiags(bigMPosRev,0,nPosRev,nPosRev) sparse(nPosRev,nPosRev*2) speye(nPosRev) sparse(nPosRev, nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
-0334 
-0335 niRows = [sEye(negIrrevRxns,:) sparse(nNegIrrev,nPosIrrev + nPosRev) spdiags(-bigMNegIrrev,0,nNegIrrev,nNegIrrev) sparse(nNegIrrev,nNegRev + nPosIrrev + nPosRev*6) speye(nNegIrrev) sparse(nNegIrrev,nNegRev*varsPerNegRev + nEssRev*6+nMetVars)];
+0316 varsPerNegRev = 3;
+0317 
+0318 
+0319 <span class="comment">%Figure out the number of variables needed for metabolomics</span>
+0320 <span class="keyword">if</span> ~isempty(metData)
+0321     nMetVars = 2*size(metData,1) + 4*nMetNegRev + nMetNegIrrev; <span class="comment">%mon,mv1; vnrbm,vnrvm1,vnrvm2,vnrvm3; vnim</span>
+0322 <span class="keyword">else</span>
+0323     nMetVars = 0;
+0324 <span class="keyword">end</span>
+0325 
+0326 
+0327 sRow = [milpModel.S sparse(nMets, nPosIrrev*2+nPosRev*7+nNegIrrev*2+nNegRev*(1+varsPerNegRev)+nEssRev*6 + nMetVars)];
+0328 sEye = speye(nRxns);
+0329 nYBlock = nPosIrrev+nPosRev+nNegIrrev+nNegRev;
+0330 piRows = [sEye(posIrrevRxns,:) speye(nPosIrrev)*-forceOnLim sparse(nPosIrrev,nPosRev+nNegIrrev+nNegRev) speye(nPosIrrev)*-1 sparse(nPosIrrev,nPosRev*6+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
+0331 
+0332 prRows1 = [sEye(posRevRxns,:) sparse(nPosRev,nYBlock + nPosIrrev) speye(nPosRev)*-1 speye(nPosRev) sparse(nPosRev,nPosRev*4+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
+0333 prRows2 = [sparse(nPosRev,nRxns + nPosIrrev) speye(nPosRev)*-forceOnLim sparse(nPosRev,nNegIrrev + nNegRev + nPosIrrev) speye(nPosRev) speye(nPosRev) sparse(nPosRev,nPosRev) speye(nPosRev)*-1 sparse(nPosRev,nPosRev*2+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
+0334 prRows3 = [sparse(nPosRev,nRxns + nYBlock + nPosIrrev) speye(nPosRev) sparse(nPosRev,nPosRev) spdiags(-bigMPosRev,0,nPosRev,nPosRev) sparse(nPosRev,nPosRev) speye(nPosRev) sparse(nPosRev,nPosRev+nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
+0335 prRows4 = [sparse(nPosRev,nRxns + nYBlock + nPosIrrev + nPosRev) speye(nPosRev) spdiags(bigMPosRev,0,nPosRev,nPosRev) sparse(nPosRev,nPosRev*2) speye(nPosRev) sparse(nPosRev, nNegIrrev+nNegRev*varsPerNegRev+nEssRev*6+nMetVars)];
 0336 
-0337 nrRows1 = [sEye(negRevRxns,:) sparse(nNegRev,nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev) speye(nNegRev)*-1 speye(nNegRev) sparse(nNegRev,nNegRev + nEssRev*6+nMetVars)];
-0338 nrRows2 = [sparse(nNegRev,nRxns + nPosIrrev + nPosRev + nNegIrrev) spdiags(-bigMNegRev,0,nNegRev,nNegRev) sparse(nNegRev,nPosIrrev + nPosRev*6 + nNegIrrev) speye(nNegRev) speye(nNegRev) speye(nNegRev) sparse(nNegRev,nEssRev*6+nMetVars)];
-0339 nrRows = [nrRows1;nrRows2];
-0340 
-0341 erRows1 = [sEye(essRevRxns,:) sparse(nEssRev,nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev) speye(nEssRev)*-1 speye(nEssRev) sparse(nEssRev, nEssRev*4+nMetVars)];
-0342 erRows2 = [sparse(nEssRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev) speye(nEssRev) speye(nEssRev) speye(nEssRev)*-1 sparse(nEssRev, nEssRev*3+nMetVars)];
-0343 erRows3 = [sparse(nEssRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev) speye(nEssRev) sparse(nEssRev, nEssRev*2) spdiags(-bigMEssRev,0,nEssRev,nEssRev) speye(nEssRev) sparse(nEssRev, nEssRev+nMetVars)];
-0344 erRows4 = [sparse(nEssRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev) speye(nEssRev) sparse(nEssRev, nEssRev) spdiags(bigMEssRev,0,nEssRev,nEssRev) sparse(nEssRev, nEssRev) speye(nEssRev) sparse(nEssRev, nMetVars)];
-0345 
-0346 <span class="comment">%now the mets</span>
-0347 <span class="keyword">if</span> ~isempty(metData)
-0348     <span class="comment">%Order of rxn &quot;on&quot; vars: Ypi Ypr Yni Ynr. This is a bit messy, since they are not in the</span>
-0349     <span class="comment">%same order as the reactions in the S matrix or metData. We therefore resort the vars in</span>
-0350     <span class="comment">%metData to match the order of the vars.</span>
-0351     srtMetData = sparse([metData(:,posIrrevRxns) metData(:,posRevRxns) metData(:,negIrrevRxns) metData(:,negRevRxns)]);
-0352     
-0353     <span class="comment">%First the setup for giving bonus if the met is included.</span>
-0354     <span class="comment">%The mon vars come first followed by the mv1 vars</span>
-0355     metRows1 = [sparse(nMetabolMets,nRxns) -srtMetData sparse(nMetabolMets,  nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev*6) speye(nMetabolMets) speye(nMetabolMets) sparse(nMetabolMets, 4*nMetNegRev + nMetNegIrrev)];
-0356     <span class="comment">%Then negative rev:</span>
-0357     <span class="comment">% Variable order: eye(vnrbm),eye(vnrvm1),eye(vnrvm2),eye(vnrvm3)</span>
-0358     <span class="comment">% vnrp,vnrn are the two first variables among the neg rev vars.</span>
-0359     <span class="comment">% For reversible, we need a bool to make sure that one of vnrp and vnrn stays zero:</span>
-0360     <span class="comment">%    vnrbm E {0,1}:  vnrp &lt;= 100*vnrbm (if bool is 0, vnrp is zero): vnrp - 100*vnrbm + vnrvm1 == 0, vnrvm1 &gt;= 0 (metRows2)</span>
-0361     <span class="comment">%    vnrn &lt;= (1-vnrbm)*100 (if bool is one, vnrn is zero): vnrn + 100*vnrbm + vnrvm2 == 0, -100 &lt;= vnrvm2 &lt;= inf (metRows3)</span>
-0362     <span class="comment">% We then also say that vnrp + vnrn &gt;= 0.1*Yi, -0.1*Yi + vnrp + vnrn - vnrvm3 == 0, vnrvm3 &gt;= 0 (metRows4)</span>
-0363     nrEye = speye(nNegRev);
-0364     <span class="comment">%Force a column: when no met reaction is negative-reversible, indexing a</span>
-0365     <span class="comment">%scalar bigMNegRev with an all-false mask returns a 0-by-0 empty, which</span>
-0366     <span class="comment">%the spdiags calls below reject (they need a 0-by-1 column).</span>
-0367     bigMMetNegRev = bigMNegRev(metNegRev(negRevRxns));
-0368     bigMMetNegRev = bigMMetNegRev(:);
-0369     <span class="comment">%vnrp - M*vnrbm + vnrvm1 == 0</span>
-0370     metRows2 = [sparse(nMetNegRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrp</span>
-0371                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrp</span>
-0372                 sparse(nMetNegRev, nNegRev*(varsPerNegRev-1) + nEssRev*6 + nMetabolMets*2) <span class="keyword">...</span><span class="comment"> %zeros up to vnrbm</span>
-0373                 spdiags(-bigMMetNegRev,0,nMetNegRev,nMetNegRev) <span class="keyword">...</span><span class="comment"> %vnrbm</span>
-0374                 speye(nMetNegRev) <span class="keyword">...</span><span class="comment"> % vnrvm1</span>
-0375                 sparse(nMetNegRev, nMetNegRev*2 + nMetNegIrrev)];<span class="comment">%fill up the rest with zeros</span>
-0376     <span class="comment">%vnrn + M*vnrbm + vnrvm2 == 0</span>
-0377     metRows3 = [sparse(nMetNegRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrn</span>
-0378                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrp</span>
-0379                 sparse(nMetNegRev, nNegRev*(varsPerNegRev-2) + nEssRev*6 + nMetabolMets*2) <span class="keyword">...</span><span class="comment"> %zeros up to vnrbm</span>
-0380                 spdiags(bigMMetNegRev,0,nMetNegRev,nMetNegRev) <span class="keyword">...</span><span class="comment"> %vnrbm</span>
-0381                 sparse(nMetNegRev, nMetNegRev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrvm2</span>
-0382                 speye(nMetNegRev) <span class="keyword">...</span><span class="comment"> % vnrvm2</span>
-0383                 sparse(nMetNegRev, nMetNegRev + nMetNegIrrev)];<span class="comment">%fill up the rest with zeros</span>
-0384     <span class="comment">%-0.1*Yi + vnrp + vnrn - vnrvm3 == 0</span>
-0385     metRows4 = [sparse(nMetNegRev,nRxns + nPosIrrev + nPosRev + nNegIrrev) <span class="keyword">...</span><span class="comment"> %zeros up to Yi for neg rev</span>
-0386                 nrEye(metNegRev(negRevRxns),:)*-0.1 <span class="keyword">...</span><span class="comment"> %Yi for met neg rev</span>
-0387                 sparse(nMetNegRev, nPosIrrev + nPosRev*6 + nNegIrrev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrp</span>
-0388                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrp</span>
-0389                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrn</span>
-0390                 sparse(nMetNegRev, nNegRev*(varsPerNegRev-2) + nEssRev*6 + nMetabolMets*2 + nMetNegRev*3) <span class="keyword">...</span><span class="comment">%zeros up to vnrvm3</span>
-0391                 speye(nMetNegRev)*-1 <span class="keyword">...</span><span class="comment"> % vnrvm3</span>
-0392                 sparse(nMetNegRev, nMetNegIrrev)];<span class="comment">%fill up the rest with zeros</span>
-0393     
-0394     <span class="comment">%Then negative irrev, i.e. flux - 0.1*Yi - vnim == 0</span>
-0395     niEye = speye(nNegIrrev);
-0396     metRows5 = [sEye(metNegIrrev,:) <span class="keyword">...</span><span class="comment"> %flux</span>
-0397                 sparse(nMetNegIrrev, nPosIrrev + nPosRev) <span class="keyword">...</span><span class="comment"> % zeros up to Yi for neg irrev</span>
-0398                 niEye(metNegIrrev(negIrrevRxns),:)*-0.1 <span class="keyword">...</span><span class="comment"> %Yi for met neg irrev</span>
-0399                 sparse(nMetNegIrrev, nNegRev + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev*6 + nMetabolMets*2 + 4*nMetNegRev) <span class="keyword">...</span><span class="comment"> %zeros up to vnim</span>
-0400                 -speye(nMetNegIrrev) ]; <span class="comment">%vnim</span>
-0401     metRows = [metRows1;metRows2;metRows3;metRows4;metRows5];
-0402     metVarC = [ones(nMetabolMets,1)*-prodWeight;zeros(nMetVars - nMetabolMets,1)];
-0403     <span class="comment">%vnrbm is boolean, so between 0 and 1</span>
-0404     <span class="comment">%vnrvm1 &gt;= 0</span>
-0405     <span class="comment">%-100 &lt;= vnrvm2 &lt;= inf</span>
-0406     <span class="comment">% vnrvm3 &gt;= 0</span>
-0407     <span class="comment">%0 &lt;= vnim &lt;= Inf</span>
-0408     metLb = [zeros(nMetabolMets*2 + 2*nMetNegRev,1);-bigMMetNegRev;zeros(nMetNegRev + nMetNegIrrev,1)];
-0409     metUb = [ones(nMetabolMets,1);inf(nMetabolMets,1);ones(nMetNegRev,1);inf(3*nMetNegRev + nMetNegIrrev,1)];
-0410     metVartype = [repmat(<span class="string">'C'</span>, 1, nMetabolMets*2), <span class="keyword">...</span>
-0411                   repmat(<span class="string">'B'</span>, 1, nMetNegRev), <span class="keyword">...</span>
-0412                   repmat(<span class="string">'C'</span>, 1, 3*nMetNegRev + nMetNegIrrev)];
-0413 
-0414 <span class="keyword">else</span>
-0415     metRows = [];
-0416     metVarC = [];
-0417     metLb = [];
-0418     metUb = [];
-0419     metVartype = [];
-0420 <span class="keyword">end</span>
-0421 
-0422 prob.a = [sRow;piRows;prRows1;prRows2;prRows3;prRows4;niRows;nrRows;erRows1;erRows2;erRows3;erRows4;metRows];
-0423 prob.A = prob.a;
-0424 prob.b = zeros(size(prob.A,1),1);
-0425 prob.c = [zeros(nRxns,1);rxnScores(posIrrevRxns)*-1;rxnScores(posRevRxns)*-1;rxnScores(negIrrevRxns)*-1;rxnScores(negRevRxns)*-1;zeros(nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev*6,1);metVarC];
-0426 prob.lb = [milpModel.lb;zeros(nYBlock + nPosIrrev + 5*nPosRev,1);-bigMPosRev;zeros(nNegIrrev+nNegRev*varsPerNegRev+nEssRev*2,1);ones(nEssRev,1)*forceOnLim;zeros(nEssRev*2,1);-bigMEssRev;metLb];
-0427 prob.lb(essIrrevRxns) = forceOnLimEss(essIrrevRxns);<span class="comment">%force flux for the ess irrev rxns - this is the only way these are handled</span>
-0428 prob.ub = [milpModel.ub;ones(nYBlock,1);inf(nPosIrrev+nPosRev*2,1);ones(nPosRev,1);inf(3*nPosRev+nNegIrrev+varsPerNegRev*nNegRev+3*nEssRev,1);ones(nEssRev,1);inf(2*nEssRev,1);metUb];
-0429 
-0430 prob.vartype = [repmat(<span class="string">'C'</span>, 1, nRxns + nPosIrrev + nPosRev), <span class="keyword">...</span>
-0431                 repmat(<span class="string">'B'</span>, 1, nNegIrrev + nNegRev), <span class="keyword">...</span>
-0432                 repmat(<span class="string">'C'</span>, 1, nPosIrrev + 2*nPosRev), <span class="keyword">...</span><span class="comment"> </span>
-0433                 repmat(<span class="string">'B'</span>, 1, nPosRev), <span class="keyword">...</span>
-0434                 repmat(<span class="string">'C'</span>, 1, 3*nPosRev + nNegIrrev + varsPerNegRev*nNegRev + 3*nEssRev), <span class="keyword">...</span>
-0435                 repmat(<span class="string">'B'</span>, 1, nEssRev), <span class="keyword">...</span>
-0436                 repmat(<span class="string">'C'</span>, 1, 2*nEssRev), <span class="keyword">...</span>
-0437                 metVartype];
-0438             
-0439 onoffVarInd = (1:(nPosIrrev + nPosRev + nNegIrrev + nNegRev)) + nRxns;
-0440 onoffPosIrrev = onoffVarInd(1:nPosIrrev);
-0441 onoffPosRev = onoffVarInd((1:nPosRev)+nPosIrrev);
-0442 onoffNegIrrev = onoffVarInd((1:nNegIrrev)+nPosIrrev+nPosRev);
-0443 onoffNegRev = onoffVarInd((1:nNegRev)+nPosIrrev+nPosRev+nNegIrrev);
-0444 
-0445 metVarInd = (1:nMetabolMets) + (length(prob.vartype) - nMetVars);
+0337 niRows = [sEye(negIrrevRxns,:) sparse(nNegIrrev,nPosIrrev + nPosRev) spdiags(-bigMNegIrrev,0,nNegIrrev,nNegIrrev) sparse(nNegIrrev,nNegRev + nPosIrrev + nPosRev*6) speye(nNegIrrev) sparse(nNegIrrev,nNegRev*varsPerNegRev + nEssRev*6+nMetVars)];
+0338 
+0339 nrRows1 = [sEye(negRevRxns,:) sparse(nNegRev,nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev) speye(nNegRev)*-1 speye(nNegRev) sparse(nNegRev,nNegRev + nEssRev*6+nMetVars)];
+0340 nrRows2 = [sparse(nNegRev,nRxns + nPosIrrev + nPosRev + nNegIrrev) spdiags(-bigMNegRev,0,nNegRev,nNegRev) sparse(nNegRev,nPosIrrev + nPosRev*6 + nNegIrrev) speye(nNegRev) speye(nNegRev) speye(nNegRev) sparse(nNegRev,nEssRev*6+nMetVars)];
+0341 nrRows = [nrRows1;nrRows2];
+0342 
+0343 erRows1 = [sEye(essRevRxns,:) sparse(nEssRev,nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev) speye(nEssRev)*-1 speye(nEssRev) sparse(nEssRev, nEssRev*4+nMetVars)];
+0344 erRows2 = [sparse(nEssRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev) speye(nEssRev) speye(nEssRev) speye(nEssRev)*-1 sparse(nEssRev, nEssRev*3+nMetVars)];
+0345 erRows3 = [sparse(nEssRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev) speye(nEssRev) sparse(nEssRev, nEssRev*2) spdiags(-bigMEssRev,0,nEssRev,nEssRev) speye(nEssRev) sparse(nEssRev, nEssRev+nMetVars)];
+0346 erRows4 = [sparse(nEssRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev) speye(nEssRev) sparse(nEssRev, nEssRev) spdiags(bigMEssRev,0,nEssRev,nEssRev) sparse(nEssRev, nEssRev) speye(nEssRev) sparse(nEssRev, nMetVars)];
+0347 
+0348 <span class="comment">%now the mets</span>
+0349 <span class="keyword">if</span> ~isempty(metData)
+0350     <span class="comment">%Order of rxn &quot;on&quot; vars: Ypi Ypr Yni Ynr. This is a bit messy, since they are not in the</span>
+0351     <span class="comment">%same order as the reactions in the S matrix or metData. We therefore resort the vars in</span>
+0352     <span class="comment">%metData to match the order of the vars.</span>
+0353     srtMetData = sparse([metData(:,posIrrevRxns) metData(:,posRevRxns) metData(:,negIrrevRxns) metData(:,negRevRxns)]);
+0354     
+0355     <span class="comment">%First the setup for giving bonus if the met is included.</span>
+0356     <span class="comment">%The mon vars come first followed by the mv1 vars</span>
+0357     metRows1 = [sparse(nMetabolMets,nRxns) -srtMetData sparse(nMetabolMets,  nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev*6) speye(nMetabolMets) speye(nMetabolMets) sparse(nMetabolMets, 4*nMetNegRev + nMetNegIrrev)];
+0358     <span class="comment">%Then negative rev:</span>
+0359     <span class="comment">% Variable order: eye(vnrbm),eye(vnrvm1),eye(vnrvm2),eye(vnrvm3)</span>
+0360     <span class="comment">% vnrp,vnrn are the two first variables among the neg rev vars.</span>
+0361     <span class="comment">% For reversible, we need a bool to make sure that one of vnrp and vnrn stays zero:</span>
+0362     <span class="comment">%    vnrbm E {0,1}:  vnrp &lt;= 100*vnrbm (if bool is 0, vnrp is zero): vnrp - 100*vnrbm + vnrvm1 == 0, vnrvm1 &gt;= 0 (metRows2)</span>
+0363     <span class="comment">%    vnrn &lt;= (1-vnrbm)*100 (if bool is one, vnrn is zero): vnrn + 100*vnrbm + vnrvm2 == 0, -100 &lt;= vnrvm2 &lt;= inf (metRows3)</span>
+0364     <span class="comment">% We then also say that vnrp + vnrn &gt;= 0.1*Yi, -0.1*Yi + vnrp + vnrn - vnrvm3 == 0, vnrvm3 &gt;= 0 (metRows4)</span>
+0365     nrEye = speye(nNegRev);
+0366     <span class="comment">%Force a column: when no met reaction is negative-reversible, indexing a</span>
+0367     <span class="comment">%scalar bigMNegRev with an all-false mask returns a 0-by-0 empty, which</span>
+0368     <span class="comment">%the spdiags calls below reject (they need a 0-by-1 column).</span>
+0369     bigMMetNegRev = bigMNegRev(metNegRev(negRevRxns));
+0370     bigMMetNegRev = bigMMetNegRev(:);
+0371     <span class="comment">%vnrp - M*vnrbm + vnrvm1 == 0</span>
+0372     metRows2 = [sparse(nMetNegRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrp</span>
+0373                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrp</span>
+0374                 sparse(nMetNegRev, nNegRev*(varsPerNegRev-1) + nEssRev*6 + nMetabolMets*2) <span class="keyword">...</span><span class="comment"> %zeros up to vnrbm</span>
+0375                 spdiags(-bigMMetNegRev,0,nMetNegRev,nMetNegRev) <span class="keyword">...</span><span class="comment"> %vnrbm</span>
+0376                 speye(nMetNegRev) <span class="keyword">...</span><span class="comment"> % vnrvm1</span>
+0377                 sparse(nMetNegRev, nMetNegRev*2 + nMetNegIrrev)];<span class="comment">%fill up the rest with zeros</span>
+0378     <span class="comment">%vnrn + M*vnrbm + vnrvm2 == 0</span>
+0379     metRows3 = [sparse(nMetNegRev,nRxns + nYBlock + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrn</span>
+0380                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrp</span>
+0381                 sparse(nMetNegRev, nNegRev*(varsPerNegRev-2) + nEssRev*6 + nMetabolMets*2) <span class="keyword">...</span><span class="comment"> %zeros up to vnrbm</span>
+0382                 spdiags(bigMMetNegRev,0,nMetNegRev,nMetNegRev) <span class="keyword">...</span><span class="comment"> %vnrbm</span>
+0383                 sparse(nMetNegRev, nMetNegRev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrvm2</span>
+0384                 speye(nMetNegRev) <span class="keyword">...</span><span class="comment"> % vnrvm2</span>
+0385                 sparse(nMetNegRev, nMetNegRev + nMetNegIrrev)];<span class="comment">%fill up the rest with zeros</span>
+0386     <span class="comment">%-0.1*Yi + vnrp + vnrn - vnrvm3 == 0</span>
+0387     metRows4 = [sparse(nMetNegRev,nRxns + nPosIrrev + nPosRev + nNegIrrev) <span class="keyword">...</span><span class="comment"> %zeros up to Yi for neg rev</span>
+0388                 nrEye(metNegRev(negRevRxns),:)*-0.1 <span class="keyword">...</span><span class="comment"> %Yi for met neg rev</span>
+0389                 sparse(nMetNegRev, nPosIrrev + nPosRev*6 + nNegIrrev) <span class="keyword">...</span><span class="comment"> %zeros up to vnrp</span>
+0390                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrp</span>
+0391                 nrEye(metNegRev(negRevRxns),:) <span class="keyword">...</span><span class="comment"> %vnrn</span>
+0392                 sparse(nMetNegRev, nNegRev*(varsPerNegRev-2) + nEssRev*6 + nMetabolMets*2 + nMetNegRev*3) <span class="keyword">...</span><span class="comment">%zeros up to vnrvm3</span>
+0393                 speye(nMetNegRev)*-1 <span class="keyword">...</span><span class="comment"> % vnrvm3</span>
+0394                 sparse(nMetNegRev, nMetNegIrrev)];<span class="comment">%fill up the rest with zeros</span>
+0395     
+0396     <span class="comment">%Then negative irrev, i.e. flux - 0.1*Yi - vnim == 0</span>
+0397     niEye = speye(nNegIrrev);
+0398     metRows5 = [sEye(metNegIrrev,:) <span class="keyword">...</span><span class="comment"> %flux</span>
+0399                 sparse(nMetNegIrrev, nPosIrrev + nPosRev) <span class="keyword">...</span><span class="comment"> % zeros up to Yi for neg irrev</span>
+0400                 niEye(metNegIrrev(negIrrevRxns),:)*-0.1 <span class="keyword">...</span><span class="comment"> %Yi for met neg irrev</span>
+0401                 sparse(nMetNegIrrev, nNegRev + nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev*6 + nMetabolMets*2 + 4*nMetNegRev) <span class="keyword">...</span><span class="comment"> %zeros up to vnim</span>
+0402                 -speye(nMetNegIrrev) ]; <span class="comment">%vnim</span>
+0403     metRows = [metRows1;metRows2;metRows3;metRows4;metRows5];
+0404     metVarC = [ones(nMetabolMets,1)*-prodWeight;zeros(nMetVars - nMetabolMets,1)];
+0405     <span class="comment">%vnrbm is boolean, so between 0 and 1</span>
+0406     <span class="comment">%vnrvm1 &gt;= 0</span>
+0407     <span class="comment">%-100 &lt;= vnrvm2 &lt;= inf</span>
+0408     <span class="comment">% vnrvm3 &gt;= 0</span>
+0409     <span class="comment">%0 &lt;= vnim &lt;= Inf</span>
+0410     metLb = [zeros(nMetabolMets*2 + 2*nMetNegRev,1);-bigMMetNegRev;zeros(nMetNegRev + nMetNegIrrev,1)];
+0411     metUb = [ones(nMetabolMets,1);inf(nMetabolMets,1);ones(nMetNegRev,1);inf(3*nMetNegRev + nMetNegIrrev,1)];
+0412     metVartype = [repmat(<span class="string">'C'</span>, 1, nMetabolMets*2), <span class="keyword">...</span>
+0413                   repmat(<span class="string">'B'</span>, 1, nMetNegRev), <span class="keyword">...</span>
+0414                   repmat(<span class="string">'C'</span>, 1, 3*nMetNegRev + nMetNegIrrev)];
+0415 
+0416 <span class="keyword">else</span>
+0417     metRows = [];
+0418     metVarC = [];
+0419     metLb = [];
+0420     metUb = [];
+0421     metVartype = [];
+0422 <span class="keyword">end</span>
+0423 
+0424 prob.a = [sRow;piRows;prRows1;prRows2;prRows3;prRows4;niRows;nrRows;erRows1;erRows2;erRows3;erRows4;metRows];
+0425 prob.A = prob.a;
+0426 prob.b = zeros(size(prob.A,1),1);
+0427 prob.c = [zeros(nRxns,1);rxnScores(posIrrevRxns)*-1;rxnScores(posRevRxns)*-1;rxnScores(negIrrevRxns)*-1;rxnScores(negRevRxns)*-1;zeros(nPosIrrev + nPosRev*6 + nNegIrrev + nNegRev*varsPerNegRev + nEssRev*6,1);metVarC];
+0428 prob.lb = [milpModel.lb;zeros(nYBlock + nPosIrrev + 5*nPosRev,1);-bigMPosRev;zeros(nNegIrrev+nNegRev*varsPerNegRev+nEssRev*2,1);ones(nEssRev,1)*forceOnLim;zeros(nEssRev*2,1);-bigMEssRev;metLb];
+0429 prob.lb(essIrrevRxns) = forceOnLimEss(essIrrevRxns);<span class="comment">%force flux for the ess irrev rxns - this is the only way these are handled</span>
+0430 prob.ub = [milpModel.ub;ones(nYBlock,1);inf(nPosIrrev+nPosRev*2,1);ones(nPosRev,1);inf(3*nPosRev+nNegIrrev+varsPerNegRev*nNegRev+3*nEssRev,1);ones(nEssRev,1);inf(2*nEssRev,1);metUb];
+0431 
+0432 prob.vartype = [repmat(<span class="string">'C'</span>, 1, nRxns + nPosIrrev + nPosRev), <span class="keyword">...</span>
+0433                 repmat(<span class="string">'B'</span>, 1, nNegIrrev + nNegRev), <span class="keyword">...</span>
+0434                 repmat(<span class="string">'C'</span>, 1, nPosIrrev + 2*nPosRev), <span class="keyword">...</span><span class="comment"> </span>
+0435                 repmat(<span class="string">'B'</span>, 1, nPosRev), <span class="keyword">...</span>
+0436                 repmat(<span class="string">'C'</span>, 1, 3*nPosRev + nNegIrrev + varsPerNegRev*nNegRev + 3*nEssRev), <span class="keyword">...</span>
+0437                 repmat(<span class="string">'B'</span>, 1, nEssRev), <span class="keyword">...</span>
+0438                 repmat(<span class="string">'C'</span>, 1, 2*nEssRev), <span class="keyword">...</span>
+0439                 metVartype];
+0440             
+0441 onoffVarInd = (1:(nPosIrrev + nPosRev + nNegIrrev + nNegRev)) + nRxns;
+0442 onoffPosIrrev = onoffVarInd(1:nPosIrrev);
+0443 onoffPosRev = onoffVarInd((1:nPosRev)+nPosIrrev);
+0444 onoffNegIrrev = onoffVarInd((1:nNegIrrev)+nPosIrrev+nPosRev);
+0445 onoffNegRev = onoffVarInd((1:nNegRev)+nPosIrrev+nPosRev+nNegIrrev);
 0446 
-0447 <span class="keyword">if</span> allowExcretion
-0448     <span class="comment">%S*v &gt;= 0: a metabolite may be produced in excess of what is consumed,</span>
-0449     <span class="comment">%and the surplus is implicitly excreted. 'L' would say S*v &lt;= 0, which</span>
-0450     <span class="comment">%lets a metabolite be consumed without ever being produced -- free</span>
-0451     <span class="comment">%uptake, the opposite of excretion, and enough for the MILP to switch a</span>
-0452     <span class="comment">%reaction on by conjuring its substrates out of nothing.</span>
-0453     prob.csense = [repmat(<span class="string">'G'</span>, 1, length(milpModel.mets)), <span class="keyword">...</span>
-0454                   repmat(<span class="string">'E'</span>, 1, length(prob.b) - length(milpModel.mets))];
-0455 <span class="keyword">else</span>
-0456     <span class="comment">%One character per row: optimizeProb maps csense elementwise for glpk and</span>
-0457     <span class="comment">%cobra, so a scalar '=' only happens to work on gurobi.</span>
-0458     prob.csense = repmat(<span class="string">'E'</span>, 1, length(prob.b));
-0459 <span class="keyword">end</span>
-0460 
-0461 params.intTol = 10^-7; <span class="comment">%This value is very important. If set too low</span>
-0462                        <span class="comment">%there is a risk that gurobi fails due to numerical</span>
-0463                        <span class="comment">%issues - this happened for Gurobi v. 10.0 with TestModelL.</span>
-0464                        <span class="comment">%On the other hand, it should not be too large</span>
-0465                        <span class="comment">%either. With this value, fluxes of 10-7 can slip</span>
-0466                        <span class="comment">%through, which should be fine. Another option if</span>
-0467                        <span class="comment">%this becomes a problem is to set NumericFocus=2,</span>
-0468                        <span class="comment">%which makes the solver slower but fixes the issue</span>
-0469                        <span class="comment">%with TestModelL.</span>
+0447 metVarInd = (1:nMetabolMets) + (length(prob.vartype) - nMetVars);
+0448 
+0449 <span class="keyword">if</span> allowExcretion
+0450     <span class="comment">%S*v &gt;= 0: a metabolite may be produced in excess of what is consumed,</span>
+0451     <span class="comment">%and the surplus is implicitly excreted. 'L' would say S*v &lt;= 0, which</span>
+0452     <span class="comment">%lets a metabolite be consumed without ever being produced -- free</span>
+0453     <span class="comment">%uptake, the opposite of excretion, and enough for the MILP to switch a</span>
+0454     <span class="comment">%reaction on by conjuring its substrates out of nothing.</span>
+0455     prob.csense = [repmat(<span class="string">'G'</span>, 1, length(milpModel.mets)), <span class="keyword">...</span>
+0456                   repmat(<span class="string">'E'</span>, 1, length(prob.b) - length(milpModel.mets))];
+0457 <span class="keyword">else</span>
+0458     <span class="comment">%One character per row: optimizeProb maps csense elementwise for glpk and</span>
+0459     <span class="comment">%cobra, so a scalar '=' only happens to work on gurobi.</span>
+0460     prob.csense = repmat(<span class="string">'E'</span>, 1, length(prob.b));
+0461 <span class="keyword">end</span>
+0462 
+0463 <span class="comment">%Flux up to this value times the big-M can pass a reaction that is off. Gurobi</span>
+0464 <span class="comment">%solves the problem at its smallest tolerance, the other solvers get a wider one</span>
+0465 <span class="keyword">if</span> strcmp(getRavenSolver(),<span class="string">'gurobi'</span>)
+0466     params.IntFeasTol = 10^-9;
+0467 <span class="keyword">else</span>
+0468     params.IntFeasTol = 10^-7;
+0469 <span class="keyword">end</span>
 0470 
 0471 prob.osense = 1; <span class="comment">%minimize</span>
 0472 

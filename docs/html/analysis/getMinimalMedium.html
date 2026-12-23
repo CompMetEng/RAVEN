@@ -43,9 +43,8 @@
  --------------------
  minGrowth : double
      minimum objective value (growth rate) the medium must support. If
-     empty, 10 % of the optimum objective value under the current bounds,
-     which requires one extra FBA call. A value given explicitly avoids
-     that call (for example 'minGrowth', 0.1) (default empty).
+     empty, 10 % of the optimum objective value under the current bounds
+     (default empty).
  verbose : logical
      print the resulting minimal medium (default true).
 
@@ -72,12 +71,23 @@
    minimise  sum(y_i)
    s.t.      S v = 0
              c' v &gt;= minGrowth
-             v_i &gt;= lb_i * y_i   for each candidate uptake reaction i
+             v_i &gt;= -m_i * y_i   for each candidate uptake reaction i
              lb_j &lt;= v_j &lt;= ub_j for all reactions j
              y_i in {0, 1}
 
+ The uptake of a nutrient is at most 1000, and m_i is the largest uptake that
+ the model allows. A nutrient without which the target cannot be reached has
+ y_i = 1 from the start. Both matter for trace nutrients: with an uptake of
+ 1e-7 and m_i = 1000, y_i = 1e-10 satisfies the constraint and is an integer
+ within the tolerance of the solver. The medium is also checked with an FBA
+ in which all other uptake is closed. If the target is not reached, a
+ constraint is added that at least one of the closed nutrients is part of
+ the medium, and the MILP is solved again. An uptake below about 1e-8 is
+ within the feasibility tolerance of the solvers and cannot be told from no
+ uptake.
+
  A y_i = 0 forces reaction i to carry non-negative flux (no net uptake);
- y_i = 1 allows it to carry flux as low as lb_i.
+ y_i = 1 allows it to carry flux as low as -m_i.
 
  The number of uptake reactions is minimal, but the medium is not
  necessarily unique: when several media of the same size support the
@@ -101,7 +111,7 @@ This function is called by:
 
 <h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="#_sub1" class="code">function printMedium_(model, medium, mediumIdx, minGrowth, nCandidates)</a></li></ul>
+<li><a href="#_sub1" class="code">function growth = growthOn_(model, closedRxns)</a></li><li><a href="#_sub2" class="code">function printNoMedium_(verbose, minGrowth)</a></li><li><a href="#_sub3" class="code">function printMedium_(model, medium, mediumIdx, minGrowth, nCandidates)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [medium, mediumIdx] = getMinimalMedium(model, varargin)</a>
@@ -121,175 +131,243 @@ This function is called by:
 0015 <span class="comment">% --------------------</span>
 0016 <span class="comment">% minGrowth : double</span>
 0017 <span class="comment">%     minimum objective value (growth rate) the medium must support. If</span>
-0018 <span class="comment">%     empty, 10 % of the optimum objective value under the current bounds,</span>
-0019 <span class="comment">%     which requires one extra FBA call. A value given explicitly avoids</span>
-0020 <span class="comment">%     that call (for example 'minGrowth', 0.1) (default empty).</span>
-0021 <span class="comment">% verbose : logical</span>
-0022 <span class="comment">%     print the resulting minimal medium (default true).</span>
-0023 <span class="comment">%</span>
-0024 <span class="comment">% Returns</span>
-0025 <span class="comment">% -------</span>
-0026 <span class="comment">% medium : cell</span>
-0027 <span class="comment">%     cell array of reaction IDs that form the minimal medium. Empty if</span>
-0028 <span class="comment">%     no feasible medium can support the requested growth.</span>
-0029 <span class="comment">% mediumIdx : double</span>
-0030 <span class="comment">%     column vector of reaction indices corresponding to medium.</span>
-0031 <span class="comment">%</span>
-0032 <span class="comment">% Examples</span>
-0033 <span class="comment">% --------</span>
-0034 <span class="comment">%     [med, idx] = getMinimalMedium(model)</span>
-0035 <span class="comment">%     [med, idx] = getMinimalMedium(model, 'minGrowth', 0.05)</span>
-0036 <span class="comment">%     [med, idx] = getMinimalMedium(model, 'verbose', false)</span>
-0037 <span class="comment">%</span>
-0038 <span class="comment">% Notes</span>
-0039 <span class="comment">% -----</span>
-0040 <span class="comment">% Only exchange reactions with lb &lt; 0 are candidate uptake reactions.</span>
-0041 <span class="comment">% Exchange reactions with lb &gt;= 0 are not included.</span>
-0042 <span class="comment">%</span>
-0043 <span class="comment">% The MILP formulation:</span>
-0044 <span class="comment">%   minimise  sum(y_i)</span>
-0045 <span class="comment">%   s.t.      S v = 0</span>
-0046 <span class="comment">%             c' v &gt;= minGrowth</span>
-0047 <span class="comment">%             v_i &gt;= lb_i * y_i   for each candidate uptake reaction i</span>
-0048 <span class="comment">%             lb_j &lt;= v_j &lt;= ub_j for all reactions j</span>
-0049 <span class="comment">%             y_i in {0, 1}</span>
-0050 <span class="comment">%</span>
-0051 <span class="comment">% A y_i = 0 forces reaction i to carry non-negative flux (no net uptake);</span>
-0052 <span class="comment">% y_i = 1 allows it to carry flux as low as lb_i.</span>
-0053 <span class="comment">%</span>
-0054 <span class="comment">% The number of uptake reactions is minimal, but the medium is not</span>
-0055 <span class="comment">% necessarily unique: when several media of the same size support the</span>
-0056 <span class="comment">% growth rate, the solver returns one of them, and another solver or</span>
-0057 <span class="comment">% solver version can return a different one.</span>
-0058 <span class="comment">%</span>
-0059 <span class="comment">% The MILP is solved with the solver set by setRavenSolver. RAVEN's bundled</span>
-0060 <span class="comment">% GLPK solves it for small models. The RAVEN:glpkMILP warning issued with</span>
-0061 <span class="comment">% GLPK states that GLPK works for small problems and that Gurobi is much</span>
-0062 <span class="comment">% faster and more reliable for larger ones (setRavenSolver('gurobi')).</span>
-0063 
-0064 p = parseRAVENargs(varargin, {<span class="string">'minGrowth'</span>,[]; <span class="string">'verbose'</span>,true});
-0065 minGrowth = p.minGrowth;
-0066 verbose   = p.verbose;
-0067 
-0068 medium    = {};
-0069 mediumIdx = zeros(0,1);
-0070 
-0071 <span class="comment">% ---- Resolve minGrowth ----</span>
-0072 <span class="keyword">if</span> isempty(minGrowth)
-0073     sol0 = solveLP(model);
-0074     <span class="keyword">if</span> sol0.stat ~= 1
-0075         error(<span class="string">'RAVEN:infeasible'</span>, <span class="keyword">...</span>
-0076             <span class="string">'getMinimalMedium: model is infeasible under current bounds.'</span>);
-0077     <span class="keyword">end</span>
-0078     minGrowth = 0.1 * sol0.f;
-0079 <span class="keyword">end</span>
+0018 <span class="comment">%     empty, 10 % of the optimum objective value under the current bounds</span>
+0019 <span class="comment">%     (default empty).</span>
+0020 <span class="comment">% verbose : logical</span>
+0021 <span class="comment">%     print the resulting minimal medium (default true).</span>
+0022 <span class="comment">%</span>
+0023 <span class="comment">% Returns</span>
+0024 <span class="comment">% -------</span>
+0025 <span class="comment">% medium : cell</span>
+0026 <span class="comment">%     cell array of reaction IDs that form the minimal medium. Empty if</span>
+0027 <span class="comment">%     no feasible medium can support the requested growth.</span>
+0028 <span class="comment">% mediumIdx : double</span>
+0029 <span class="comment">%     column vector of reaction indices corresponding to medium.</span>
+0030 <span class="comment">%</span>
+0031 <span class="comment">% Examples</span>
+0032 <span class="comment">% --------</span>
+0033 <span class="comment">%     [med, idx] = getMinimalMedium(model)</span>
+0034 <span class="comment">%     [med, idx] = getMinimalMedium(model, 'minGrowth', 0.05)</span>
+0035 <span class="comment">%     [med, idx] = getMinimalMedium(model, 'verbose', false)</span>
+0036 <span class="comment">%</span>
+0037 <span class="comment">% Notes</span>
+0038 <span class="comment">% -----</span>
+0039 <span class="comment">% Only exchange reactions with lb &lt; 0 are candidate uptake reactions.</span>
+0040 <span class="comment">% Exchange reactions with lb &gt;= 0 are not included.</span>
+0041 <span class="comment">%</span>
+0042 <span class="comment">% The MILP formulation:</span>
+0043 <span class="comment">%   minimise  sum(y_i)</span>
+0044 <span class="comment">%   s.t.      S v = 0</span>
+0045 <span class="comment">%             c' v &gt;= minGrowth</span>
+0046 <span class="comment">%             v_i &gt;= -m_i * y_i   for each candidate uptake reaction i</span>
+0047 <span class="comment">%             lb_j &lt;= v_j &lt;= ub_j for all reactions j</span>
+0048 <span class="comment">%             y_i in {0, 1}</span>
+0049 <span class="comment">%</span>
+0050 <span class="comment">% The uptake of a nutrient is at most 1000, and m_i is the largest uptake that</span>
+0051 <span class="comment">% the model allows. A nutrient without which the target cannot be reached has</span>
+0052 <span class="comment">% y_i = 1 from the start. Both matter for trace nutrients: with an uptake of</span>
+0053 <span class="comment">% 1e-7 and m_i = 1000, y_i = 1e-10 satisfies the constraint and is an integer</span>
+0054 <span class="comment">% within the tolerance of the solver. The medium is also checked with an FBA</span>
+0055 <span class="comment">% in which all other uptake is closed. If the target is not reached, a</span>
+0056 <span class="comment">% constraint is added that at least one of the closed nutrients is part of</span>
+0057 <span class="comment">% the medium, and the MILP is solved again. An uptake below about 1e-8 is</span>
+0058 <span class="comment">% within the feasibility tolerance of the solvers and cannot be told from no</span>
+0059 <span class="comment">% uptake.</span>
+0060 <span class="comment">%</span>
+0061 <span class="comment">% A y_i = 0 forces reaction i to carry non-negative flux (no net uptake);</span>
+0062 <span class="comment">% y_i = 1 allows it to carry flux as low as -m_i.</span>
+0063 <span class="comment">%</span>
+0064 <span class="comment">% The number of uptake reactions is minimal, but the medium is not</span>
+0065 <span class="comment">% necessarily unique: when several media of the same size support the</span>
+0066 <span class="comment">% growth rate, the solver returns one of them, and another solver or</span>
+0067 <span class="comment">% solver version can return a different one.</span>
+0068 <span class="comment">%</span>
+0069 <span class="comment">% The MILP is solved with the solver set by setRavenSolver. RAVEN's bundled</span>
+0070 <span class="comment">% GLPK solves it for small models. The RAVEN:glpkMILP warning issued with</span>
+0071 <span class="comment">% GLPK states that GLPK works for small problems and that Gurobi is much</span>
+0072 <span class="comment">% faster and more reliable for larger ones (setRavenSolver('gurobi')).</span>
+0073 
+0074 p = parseRAVENargs(varargin, {<span class="string">'minGrowth'</span>,[]; <span class="string">'verbose'</span>,true});
+0075 minGrowth = p.minGrowth;
+0076 verbose   = p.verbose;
+0077 
+0078 medium    = {};
+0079 mediumIdx = zeros(0,1);
 0080 
-0081 <span class="keyword">if</span> minGrowth &lt;= 0
-0082     warning(<span class="string">'getMinimalMedium:zeroGrowth'</span>, <span class="keyword">...</span>
-0083         <span class="string">'minGrowth &lt;= 0; the MILP will accept a zero-growth solution.'</span>);
-0084 <span class="keyword">end</span>
-0085 
-0086 <span class="comment">% ---- Identify candidate uptake reactions ----</span>
-0087 [~, exchIdx] = getExchangeRxns(model);
-0088 <span class="comment">% Only consider exchange reactions with lb &lt; 0 (able to take up)</span>
-0089 lb_cap = max(model.lb(exchIdx), -1000);  <span class="comment">% cap at -1000 for numerical safety</span>
-0090 isUptake = lb_cap &lt; 0;
-0091 uptakeIdx = exchIdx(isUptake);           <span class="comment">% indices into model.rxns</span>
-0092 uptakeLb  = lb_cap(isUptake);           <span class="comment">% effective lower bounds (negative)</span>
-0093 n_uptake  = numel(uptakeIdx);
-0094 
-0095 <span class="keyword">if</span> n_uptake == 0
-0096     <span class="keyword">if</span> verbose
-0097         fprintf(<span class="string">'getMinimalMedium: no exchange reactions with lb &lt; 0 found.\n'</span>);
-0098     <span class="keyword">end</span>
-0099     <span class="keyword">return</span>
-0100 <span class="keyword">end</span>
-0101 
-0102 <span class="comment">% ---- Build MILP ----</span>
-0103 n_mets = numel(model.mets);
-0104 n_rxns = numel(model.rxns);
-0105 n_vars = n_rxns + n_uptake;   <span class="comment">% [flux vars | binary uptake indicators]</span>
-0106 
-0107 <span class="comment">% Objective: minimise sum(y)</span>
-0108 obj = [zeros(n_rxns,1); ones(n_uptake,1)];
-0109 
-0110 <span class="comment">% 1. Steady-state: S*v = 0   (n_mets rows)</span>
-0111 A_ss = [model.S, sparse(n_mets, n_uptake)];
-0112 b_ss = zeros(n_mets, 1);
-0113 
-0114 <span class="comment">% 2. Growth lower bound: c'*v &gt;= minGrowth   (1 row)</span>
-0115 A_grw = [model.c', sparse(1, n_uptake)];
-0116 b_grw = minGrowth;
-0117 
-0118 <span class="comment">% 3. Uptake coupling: v_i - lb_i*y_k &gt;= 0   (n_uptake rows)</span>
-0119 <span class="comment">%    coefficient of v_i (in flux block) = 1</span>
-0120 <span class="comment">%    coefficient of y_k (in binary block, k-th uptake var) = -lb_i (&gt; 0)</span>
-0121 rows  = (1:n_uptake)';
-0122 colsV = uptakeIdx;
-0123 colsY = n_rxns + (1:n_uptake)';
-0124 A_upt = sparse([rows; rows], [colsV; colsY], [ones(n_uptake,1); -uptakeLb], n_uptake, n_vars);
-0125 b_upt = zeros(n_uptake, 1);
-0126 
-0127 <span class="comment">% Assemble — prob.a is the &quot;original&quot; A (without solver slack columns) and</span>
-0128 <span class="comment">% is used by optimizeProb to know how many variables to return in res.full.</span>
-0129 prob.A       = [A_ss; A_grw; A_upt];
-0130 prob.a       = prob.A;
-0131 prob.b       = [b_ss; b_grw; b_upt];
-0132 prob.csense  = [repmat(<span class="string">'E'</span>,1,n_mets), <span class="string">'G'</span>, repmat(<span class="string">'G'</span>,1,n_uptake)];
-0133 prob.c       = obj;
-0134 prob.osense  = 1;   <span class="comment">% minimise</span>
-0135 lb_forProb              = model.lb;
-0136 lb_forProb(uptakeIdx)   = uptakeLb;   <span class="comment">% cap at -1000 for numerical safety</span>
-0137 prob.lb      = [lb_forProb; zeros(n_uptake,1)];
-0138 prob.ub      = [model.ub; ones(n_uptake,1)];
-0139 prob.vartype = [repmat(<span class="string">'C'</span>, 1, n_rxns), repmat(<span class="string">'I'</span>, 1, n_uptake)];
-0140 
-0141 <span class="comment">% ---- Solve ----</span>
-0142 sol = optimizeProb(prob, [], false);
-0143 isFeasible = checkSolution(sol);
-0144 
-0145 <span class="keyword">if</span> ~isFeasible
-0146     <span class="keyword">if</span> verbose
-0147         fprintf(<span class="string">'getMinimalMedium: MILP returned no feasible solution.\n'</span>);
-0148         fprintf(<span class="string">'  The model may not be able to grow at minGrowth=%.4g with any medium.\n'</span>, minGrowth);
-0149     <span class="keyword">end</span>
-0150     <span class="keyword">return</span>
-0151 <span class="keyword">end</span>
-0152 
-0153 <span class="comment">% ---- Extract result ----</span>
-0154 y_sol     = sol.full(n_rxns + 1 : end);
-0155 inMedium  = y_sol &gt; 0.5;
-0156 mediumIdx = uptakeIdx(inMedium);
-0157 medium    = model.rxns(mediumIdx);
+0081 <span class="comment">% ---- Identify candidate uptake reactions ----</span>
+0082 [~, exchIdx] = getExchangeRxns(model);
+0083 <span class="comment">% Only consider exchange reactions with lb &lt; 0 (able to take up)</span>
+0084 lb_cap = max(model.lb(exchIdx), -1000);  <span class="comment">% cap at -1000 for numerical safety</span>
+0085 isUptake = lb_cap &lt; 0;
+0086 uptakeIdx = exchIdx(isUptake);           <span class="comment">% indices into model.rxns</span>
+0087 uptakeLb  = lb_cap(isUptake);           <span class="comment">% effective lower bounds (negative)</span>
+0088 model.lb(uptakeIdx) = uptakeLb;
+0089 n_uptake  = numel(uptakeIdx);
+0090 
+0091 <span class="comment">% ---- Resolve minGrowth ----</span>
+0092 sol0 = solveLP(model);
+0093 <span class="keyword">if</span> isempty(minGrowth)
+0094     <span class="keyword">if</span> sol0.stat ~= 1
+0095         error(<span class="string">'RAVEN:infeasible'</span>, <span class="keyword">...</span>
+0096             <span class="string">'getMinimalMedium: no optimal growth rate under the current bounds. %s.'</span>, sol0.msg);
+0097     <span class="keyword">end</span>
+0098     minGrowth = 0.1 * sol0.f;
+0099 <span class="keyword">end</span>
+0100 <span class="keyword">if</span> minGrowth &lt;= 0
+0101     warning(<span class="string">'getMinimalMedium:zeroGrowth'</span>, <span class="keyword">...</span>
+0102         <span class="string">'minGrowth &lt;= 0; the MILP will accept a zero-growth solution.'</span>);
+0103 <span class="keyword">end</span>
+0104 isEnough = @(growth) growth &gt;= minGrowth - 1e-6*abs(minGrowth);
+0105 
+0106 <span class="keyword">if</span> n_uptake == 0
+0107     <span class="keyword">if</span> verbose
+0108         fprintf(<span class="string">'getMinimalMedium: no exchange reactions with lb &lt; 0 found.\n'</span>);
+0109     <span class="keyword">end</span>
+0110     <span class="keyword">return</span>
+0111 <span class="keyword">end</span>
+0112 <span class="keyword">if</span> isempty(sol0.f) || ~isEnough(sol0.f)
+0113     <a href="#_sub2" class="code" title="subfunction printNoMedium_(verbose, minGrowth)">printNoMedium_</a>(verbose, minGrowth);
+0114     <span class="keyword">return</span>
+0115 <span class="keyword">end</span>
+0116 
+0117 <span class="comment">% ---- Nutrients that every medium needs ----</span>
+0118 <span class="comment">% Only a nutrient that is taken up in a solution can be one of them</span>
+0119 isNeeded = model.ub(uptakeIdx) &lt; 0;
+0120 <span class="keyword">for</span> i = find(sol0.x(uptakeIdx) &lt; 0 &amp; ~isNeeded)'
+0121     isOpen = true(n_uptake,1);
+0122     isOpen(i) = false;
+0123     isNeeded(i) = ~isEnough(<a href="#_sub1" class="code" title="subfunction growth = growthOn_(model, closedRxns)">growthOn_</a>(model, uptakeIdx(~isOpen)));
+0124 <span class="keyword">end</span>
+0125 
+0126 <span class="comment">% ---- Largest possible uptake of the other nutrients ----</span>
+0127 <span class="comment">% As coefficient of the indicator it keeps the uptake of a trace nutrient</span>
+0128 <span class="comment">% comparable to the coefficient</span>
+0129 maxUptake = -uptakeLb;
+0130 testModel = model;
+0131 hsSol = [];
+0132 <span class="keyword">for</span> i = find(~isNeeded)'
+0133     testModel.c(:) = 0;
+0134     testModel.c(uptakeIdx(i)) = -1;
+0135     [sol, hsSol] = solveLP(testModel, 0, [], hsSol);
+0136     <span class="keyword">if</span> ~isempty(sol.f)
+0137         maxUptake(i) = min(maxUptake(i), 1.01*sol.f);
+0138     <span class="keyword">end</span>
+0139 <span class="keyword">end</span>
+0140 canTakeUp = isNeeded | maxUptake &gt; 1e-9;
+0141 maxUptake(~canTakeUp) = 1;
+0142 
+0143 <span class="comment">% ---- Build MILP ----</span>
+0144 n_mets = numel(model.mets);
+0145 n_rxns = numel(model.rxns);
+0146 n_vars = n_rxns + n_uptake;   <span class="comment">% [flux vars | binary uptake indicators]</span>
+0147 
+0148 <span class="comment">% Objective: minimise sum(y)</span>
+0149 obj = [zeros(n_rxns,1); ones(n_uptake,1)];
+0150 
+0151 <span class="comment">% 1. Steady-state: S*v = 0   (n_mets rows)</span>
+0152 A_ss = [model.S, sparse(n_mets, n_uptake)];
+0153 b_ss = zeros(n_mets, 1);
+0154 
+0155 <span class="comment">% 2. Growth lower bound: c'*v &gt;= minGrowth   (1 row)</span>
+0156 A_grw = [model.c', sparse(1, n_uptake)];
+0157 b_grw = minGrowth;
 0158 
-0159 <span class="keyword">if</span> verbose
-0160     <a href="#_sub1" class="code" title="subfunction printMedium_(model, medium, mediumIdx, minGrowth, nCandidates)">printMedium_</a>(model, medium, mediumIdx, minGrowth, n_uptake);
-0161 <span class="keyword">end</span>
-0162 <span class="keyword">end</span>
-0163 
-0164 <span class="comment">%--------------------------------------------------------------------------</span>
-0165 <a name="_sub1" href="#_subfunctions" class="code">function printMedium_(model, medium, mediumIdx, minGrowth, nCandidates)</a>
-0166     W = 62;
-0167     fprintf(<span class="string">'\n%s\n'</span>, repmat(<span class="string">'='</span>, 1, W));
-0168     fprintf(<span class="string">'  Minimal medium  (%d of %d candidate uptake reactions)\n'</span>, <span class="keyword">...</span>
-0169         numel(medium), nCandidates);
-0170     fprintf(<span class="string">'  Target growth: %.4g\n'</span>, minGrowth);
-0171     fprintf(<span class="string">'%s\n'</span>, repmat(<span class="string">'-'</span>, 1, W));
-0172     <span class="keyword">if</span> isempty(medium)
-0173         fprintf(<span class="string">'  (none — model can grow without any uptake)\n'</span>);
-0174     <span class="keyword">else</span>
-0175         <span class="keyword">for</span> i = 1:numel(medium)
-0176             ri  = mediumIdx(i);
-0177             nm  = <span class="string">''</span>;
-0178             <span class="keyword">if</span> isfield(model,<span class="string">'rxnNames'</span>) &amp;&amp; ri &lt;= numel(model.rxnNames)
-0179                 nm = char(model.rxnNames{ri});
-0180             <span class="keyword">end</span>
-0181             <span class="keyword">if</span> numel(nm) &gt; 35, nm = [nm(1:32) <span class="string">'...'</span>]; <span class="keyword">end</span>
-0182             fprintf(<span class="string">'  %-20s  %s\n'</span>, medium{i}, nm);
-0183         <span class="keyword">end</span>
-0184     <span class="keyword">end</span>
-0185     fprintf(<span class="string">'%s\n\n'</span>, repmat(<span class="string">'='</span>, 1, W));
-0186 <span class="keyword">end</span></pre></div>
+0159 <span class="comment">% 3. Uptake coupling: v_i + maxUptake_i*y_k &gt;= 0   (n_uptake rows)</span>
+0160 <span class="comment">%    coefficient of v_i (in flux block) = 1</span>
+0161 <span class="comment">%    coefficient of y_k (in binary block, k-th uptake var) = maxUptake_i (&gt; 0)</span>
+0162 rows  = (1:n_uptake)';
+0163 colsV = uptakeIdx;
+0164 colsY = n_rxns + (1:n_uptake)';
+0165 A_upt = sparse([rows; rows], [colsV; colsY], [ones(n_uptake,1); maxUptake], n_uptake, n_vars);
+0166 b_upt = zeros(n_uptake, 1);
+0167 
+0168 <span class="comment">% Assemble — prob.a is the &quot;original&quot; A (without solver slack columns) and</span>
+0169 <span class="comment">% is used by optimizeProb to know how many variables to return in res.full.</span>
+0170 prob.A       = [A_ss; A_grw; A_upt];
+0171 prob.a       = prob.A;
+0172 prob.b       = [b_ss; b_grw; b_upt];
+0173 prob.csense  = [repmat(<span class="string">'E'</span>,1,n_mets), <span class="string">'G'</span>, repmat(<span class="string">'G'</span>,1,n_uptake)];
+0174 prob.c       = obj;
+0175 prob.osense  = 1;   <span class="comment">% minimise</span>
+0176 prob.lb      = [model.lb; double(isNeeded)];
+0177 prob.ub      = [model.ub; double(canTakeUp)];
+0178 prob.vartype = [repmat(<span class="string">'C'</span>, 1, n_rxns), repmat(<span class="string">'I'</span>, 1, n_uptake)];
+0179 
+0180 <span class="comment">% ---- Solve ----</span>
+0181 <span class="keyword">while</span> true
+0182     sol = optimizeProb(prob, [], false);
+0183     <span class="keyword">if</span> ~checkSolution(sol)
+0184         <a href="#_sub2" class="code" title="subfunction printNoMedium_(verbose, minGrowth)">printNoMedium_</a>(verbose, minGrowth);
+0185         <span class="keyword">return</span>
+0186     <span class="keyword">end</span>
+0187     inMedium = sol.full(n_rxns + 1 : end) &gt; 0.5;
+0188     <span class="keyword">if</span> isEnough(<a href="#_sub1" class="code" title="subfunction growth = growthOn_(model, closedRxns)">growthOn_</a>(model, uptakeIdx(~inMedium)))
+0189         <span class="keyword">break</span>
+0190     <span class="keyword">end</span>
+0191     <span class="comment">% Open nutrients as long as the target is not reached. The medium needs at</span>
+0192     <span class="comment">% least one of those that are then still closed</span>
+0193     isClosed = ~inMedium;
+0194     <span class="keyword">for</span> i = find(isClosed)'
+0195         isClosed(i) = false;
+0196         <span class="keyword">if</span> isEnough(<a href="#_sub1" class="code" title="subfunction growth = growthOn_(model, closedRxns)">growthOn_</a>(model, uptakeIdx(isClosed)))
+0197             isClosed(i) = true;
+0198         <span class="keyword">end</span>
+0199     <span class="keyword">end</span>
+0200     prob.A(end+1, n_rxns + find(isClosed)) = 1;
+0201     prob.a = prob.A;
+0202     prob.b(end+1) = 1;
+0203     prob.csense(end+1) = <span class="string">'G'</span>;
+0204 <span class="keyword">end</span>
+0205 
+0206 <span class="comment">% ---- Extract result ----</span>
+0207 mediumIdx = uptakeIdx(inMedium);
+0208 medium    = model.rxns(mediumIdx);
+0209 
+0210 <span class="keyword">if</span> verbose
+0211     <a href="#_sub3" class="code" title="subfunction printMedium_(model, medium, mediumIdx, minGrowth, nCandidates)">printMedium_</a>(model, medium, mediumIdx, minGrowth, n_uptake);
+0212 <span class="keyword">end</span>
+0213 <span class="keyword">end</span>
+0214 
+0215 <span class="comment">%--------------------------------------------------------------------------</span>
+0216 <a name="_sub1" href="#_subfunctions" class="code">function growth = growthOn_(model, closedRxns)</a>
+0217 <span class="comment">% Maximal growth without uptake by closedRxns</span>
+0218     model.lb(closedRxns) = 0;
+0219     sol = solveLP(model);
+0220     growth = sol.f;
+0221     <span class="keyword">if</span> isempty(growth)
+0222         growth = -Inf;
+0223     <span class="keyword">end</span>
+0224 <span class="keyword">end</span>
+0225 
+0226 <a name="_sub2" href="#_subfunctions" class="code">function printNoMedium_(verbose, minGrowth)</a>
+0227     <span class="keyword">if</span> verbose
+0228         fprintf(<span class="string">'getMinimalMedium: no feasible solution.\n'</span>);
+0229         fprintf(<span class="string">'  The model may not be able to grow at minGrowth=%.4g with any medium.\n'</span>, minGrowth);
+0230     <span class="keyword">end</span>
+0231 <span class="keyword">end</span>
+0232 
+0233 <a name="_sub3" href="#_subfunctions" class="code">function printMedium_(model, medium, mediumIdx, minGrowth, nCandidates)</a>
+0234     W = 62;
+0235     fprintf(<span class="string">'\n%s\n'</span>, repmat(<span class="string">'='</span>, 1, W));
+0236     fprintf(<span class="string">'  Minimal medium  (%d of %d candidate uptake reactions)\n'</span>, <span class="keyword">...</span>
+0237         numel(medium), nCandidates);
+0238     fprintf(<span class="string">'  Target growth: %.4g\n'</span>, minGrowth);
+0239     fprintf(<span class="string">'%s\n'</span>, repmat(<span class="string">'-'</span>, 1, W));
+0240     <span class="keyword">if</span> isempty(medium)
+0241         fprintf(<span class="string">'  (none — model can grow without any uptake)\n'</span>);
+0242     <span class="keyword">else</span>
+0243         <span class="keyword">for</span> i = 1:numel(medium)
+0244             ri  = mediumIdx(i);
+0245             nm  = <span class="string">''</span>;
+0246             <span class="keyword">if</span> isfield(model,<span class="string">'rxnNames'</span>) &amp;&amp; ri &lt;= numel(model.rxnNames)
+0247                 nm = char(model.rxnNames{ri});
+0248             <span class="keyword">end</span>
+0249             <span class="keyword">if</span> numel(nm) &gt; 35, nm = [nm(1:32) <span class="string">'...'</span>]; <span class="keyword">end</span>
+0250             fprintf(<span class="string">'  %-20s  %s\n'</span>, medium{i}, nm);
+0251         <span class="keyword">end</span>
+0252     <span class="keyword">end</span>
+0253     fprintf(<span class="string">'%s\n\n'</span>, repmat(<span class="string">'='</span>, 1, W));
+0254 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

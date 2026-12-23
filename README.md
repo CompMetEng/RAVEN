@@ -16,7 +16,7 @@ The **RAVEN** (Reconstruction, Analysis and Visualization of Metabolic Networks)
 
 RAVEN has a Python port, [raven-toolbox](https://github.com/CompMetEng/raven-toolbox), built on [cobrapy](https://github.com/opencobra/cobrapy). The documentation covers both toolboxes, and [Comparison of RAVEN and raven-toolbox](https://raven-docs.readthedocs.io/en/latest/raven3-vs-raven-toolbox.html) describes the functions that exist in one of them and the functions that return a different result in each. [Find a function](https://raven-docs.readthedocs.io/en/latest/find-a-function.html) lists every function with its counterpart in the other language.
 
-RAVEN 3 is developed in this repository. It is a breaking release for users of RAVEN 2: the code is reorganised into functional folders, optional function arguments are passed by position, by name or both, external binaries and KEGG reference data are fetched on demand, several MATLAB toolbox dependencies are dropped, and low-value and duplicate functions are removed. The last RAVEN 2 release is 2.11.4, maintained in [SysBioChalmers/RAVEN](https://github.com/SysBioChalmers/RAVEN). [Upgrade from RAVEN 2](https://raven-docs.readthedocs.io/en/latest/raven3-migration.html) lists the changes and has a checklist for the upgrade.
+RAVEN 3 is hosted in the GitHub organisation [CompMetEng](https://github.com/CompMetEng). It is a breaking release for users of RAVEN 2: the code is reorganised into functional folders, optional function arguments are passed by position, by name or both, external binaries and KEGG reference data are fetched on demand, several MATLAB toolbox dependencies are dropped, and low-value and duplicate functions are removed. The last release of RAVEN 2 is 2.11.5, in [SysBioChalmers/RAVEN](https://github.com/SysBioChalmers/RAVEN). RAVEN 2 receives no further updates. [Upgrade from RAVEN 2](https://raven-docs.readthedocs.io/en/latest/raven3-migration.html) lists the changes and has a checklist for the upgrade.
 
 ## Get started
 
@@ -43,4 +43,4 @@ Name the version that you used, which `checkRaven` prints. The releases of RAVEN
 
 ## Contributing
 
-Contributions are welcome. Read the [contributing guidelines](https://github.com/CompMetEng/RAVEN/blob/develop/.github/CONTRIBUTING.md) first. RAVEN 3 is developed on the `develop` branch, and RAVEN 2 is maintained in [SysBioChalmers/RAVEN](https://github.com/SysBioChalmers/RAVEN).
+Contributions are welcome. Read the [contributing guidelines](https://github.com/CompMetEng/RAVEN/blob/develop/.github/CONTRIBUTING.md) first.

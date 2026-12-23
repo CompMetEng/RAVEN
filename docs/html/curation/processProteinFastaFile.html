@@ -33,9 +33,11 @@
  and replaces each sequence header with the value from the specified
  geneTable column. A sequence is matched to a row through the
  GenBank_protein accession, which is the first token of the original
- FASTA header. Sequences whose accession is not found in geneTable keep
- their original header. The numbers of renamed and kept sequences are
- printed.
+ FASTA header. A sequence whose accession is not found in geneTable, or has
+ no value in the column, keeps its original header. A sequence whose
+ accession belongs to several values, such as identical proteins of
+ different genes, is written once per value. The numbers of renamed and
+ kept sequences are printed.
 
  Parameters
  ----------
@@ -103,143 +105,147 @@ This function is called by:
 0005 <span class="comment">% and replaces each sequence header with the value from the specified</span>
 0006 <span class="comment">% geneTable column. A sequence is matched to a row through the</span>
 0007 <span class="comment">% GenBank_protein accession, which is the first token of the original</span>
-0008 <span class="comment">% FASTA header. Sequences whose accession is not found in geneTable keep</span>
-0009 <span class="comment">% their original header. The numbers of renamed and kept sequences are</span>
-0010 <span class="comment">% printed.</span>
-0011 <span class="comment">%</span>
-0012 <span class="comment">% Parameters</span>
-0013 <span class="comment">% ----------</span>
-0014 <span class="comment">% faaFile : char</span>
-0015 <span class="comment">%     Path to the protein FASTA file (.faa) to process.</span>
-0016 <span class="comment">% geneTable : char | table</span>
-0017 <span class="comment">%     Either a path to a tab-delimited .tsv file produced by getGeneData,</span>
-0018 <span class="comment">%     or a MATLAB table variable. It must contain the columns</span>
-0019 <span class="comment">%     'GenBank_protein' and the column named by headerCol.</span>
-0020 <span class="comment">% headerCol : char</span>
-0021 <span class="comment">%     Name of the geneTable column whose values will replace each FASTA</span>
-0022 <span class="comment">%     header (for example 'locus_tag', 'gene_name', 'GenBank_protein').</span>
-0023 <span class="comment">%</span>
-0024 <span class="comment">% Name-Value Arguments</span>
-0025 <span class="comment">% --------------------</span>
-0026 <span class="comment">% outputDir : char</span>
-0027 <span class="comment">%     Directory where the processed FASTA file is saved. It is created if</span>
-0028 <span class="comment">%     missing. The output file name is the original base name with</span>
-0029 <span class="comment">%     '_processed' appended before the extension (default: current working</span>
-0030 <span class="comment">%     directory).</span>
-0031 <span class="comment">%</span>
-0032 <span class="comment">% Returns</span>
-0033 <span class="comment">% -------</span>
-0034 <span class="comment">% processedFaaFile : char</span>
-0035 <span class="comment">%     Full path to the written processed FASTA file.</span>
-0036 <span class="comment">%</span>
-0037 <span class="comment">% Examples</span>
-0038 <span class="comment">% --------</span>
-0039 <span class="comment">%     % Rename headers using locus_tag</span>
-0040 <span class="comment">%     [~, faa]  = downloadGenomeData('GCF_000002595.2');</span>
-0041 <span class="comment">%     geneTable = getGeneData('GCF_000002595.2', 'chlamy.tsv');</span>
-0042 <span class="comment">%     outFile   = processProteinFastaFile(faa, geneTable, 'locus_tag');</span>
-0043 <span class="comment">%</span>
-0044 <span class="comment">%     % Load both inputs from saved files, use gene_name as header</span>
-0045 <span class="comment">%     outFile = processProteinFastaFile('GCF_000002595.2_protein.faa', 'chlamy.tsv', 'gene_name');</span>
-0046 <span class="comment">%</span>
-0047 <span class="comment">%     % Save the processed file to a specific directory</span>
-0048 <span class="comment">%     outFile = processProteinFastaFile(faa, 'chlamy.tsv', 'locus_tag', 'results/');</span>
-0049 <span class="comment">%</span>
-0050 <span class="comment">% Notes</span>
-0051 <span class="comment">% -----</span>
-0052 <span class="comment">% GenBank_protein must contain accessions equal to the first</span>
-0053 <span class="comment">% whitespace-delimited token of each FASTA header (after '&gt;'), for example</span>
-0054 <span class="comment">% WP_012345678.1. getGeneData takes the accession from the protein_id</span>
-0055 <span class="comment">% attribute of the CDS features of the GFF3 annotation, or from a GenBank</span>
-0056 <span class="comment">% entry of the Dbxref attribute when protein_id is empty.</span>
-0057     
-0058     <span class="keyword">if</span> nargin &lt; 1 || isempty(faaFile)
-0059         error(<span class="string">'processProteinFastaFile:missingInput'</span>, <span class="keyword">...</span>
-0060             <span class="string">'faaFile is required. Provide a path to a protein FASTA (.faa) file.'</span>);
-0061     <span class="keyword">end</span>
-0062     faaFile = char(faaFile);
-0063     <span class="keyword">if</span> ~isfile(faaFile)
-0064         error(<span class="string">'processProteinFastaFile:fileNotFound'</span>, <span class="keyword">...</span>
-0065             <span class="string">'FASTA file not found: ''%s''.'</span>, faaFile);
-0066     <span class="keyword">end</span>
-0067 
-0068     <span class="keyword">if</span> nargin &lt; 2 || isempty(geneTable)
-0069         error(<span class="string">'processProteinFastaFile:missingInput'</span>, <span class="keyword">...</span>
-0070             <span class="string">'geneTable is required. Provide a table variable or a path to a .tsv file.'</span>);
-0071     <span class="keyword">end</span>
-0072 
-0073     <span class="keyword">if</span> nargin &lt; 3 || isempty(headerCol)
-0074         error(<span class="string">'processProteinFastaFile:missingInput'</span>, <span class="keyword">...</span>
-0075             <span class="string">'headerCol is required. Specify the geneTable column to use as the new FASTA header (e.g. ''locus_tag'').'</span>);
-0076     <span class="keyword">end</span>
-0077     headerCol = char(headerCol);
-0078 
-0079     p = parseRAVENargs(varargin, {<span class="string">'outputDir'</span>, pwd});
-0080     outputDir = char(p.outputDir);
-0081 
-0082     <span class="comment">% Load gene table</span>
-0083     <span class="keyword">if</span> ischar(geneTable) || isstring(geneTable)
-0084         tsvPath = char(geneTable);
-0085         <span class="keyword">if</span> ~isfile(tsvPath)
-0086             error(<span class="string">'processProteinFastaFile:fileNotFound'</span>, <span class="keyword">...</span>
-0087                 <span class="string">'Gene table file not found: ''%s''.'</span>, tsvPath);
-0088         <span class="keyword">end</span>
-0089         geneTable = readtable(tsvPath, <span class="string">'FileType'</span>, <span class="string">'text'</span>, <span class="string">'Delimiter'</span>, <span class="string">'\t'</span>, <span class="string">'TextType'</span>, <span class="string">'char'</span>);
-0090     <span class="keyword">end</span>
-0091 
-0092     <span class="keyword">if</span> ~istable(geneTable)
-0093         error(<span class="string">'processProteinFastaFile:badInput'</span>, <span class="keyword">...</span>
-0094             <span class="string">'geneTable must be a MATLAB table or a path to a .tsv file.'</span>);
-0095     <span class="keyword">end</span>
-0096 
-0097     <span class="keyword">for</span> col = {<span class="string">'GenBank_protein'</span>, headerCol}
-0098         <span class="keyword">if</span> ~ismember(col{1}, geneTable.Properties.VariableNames)
-0099             error(<span class="string">'processProteinFastaFile:missingColumn'</span>, <span class="keyword">...</span>
-0100                 <span class="string">'geneTable is missing required column: ''%s''.'</span>, col{1});
-0101         <span class="keyword">end</span>
-0102     <span class="keyword">end</span>
-0103 
-0104     <span class="comment">% Build protein-accession → header-value lookup map</span>
-0105     proteinIDs = geneTable.GenBank_protein;
-0106     <span class="keyword">if</span> ~iscell(proteinIDs), proteinIDs = cellstr(proteinIDs); <span class="keyword">end</span>
-0107 
-0108     headerValues = geneTable.(headerCol);
-0109     <span class="keyword">if</span> ~iscell(headerValues), headerValues = cellstr(headerValues); <span class="keyword">end</span>
-0110 
-0111     <span class="comment">% Keep only rows with a non-empty protein accession</span>
-0112     validMask  = ~cellfun(@isempty, proteinIDs);
-0113     proteinMap = containers.Map(proteinIDs(validMask), num2cell(find(validMask)));
-0114 
-0115 
-0116     <span class="comment">% Prepare output path</span>
-0117     <span class="keyword">if</span> ~exist(outputDir, <span class="string">'dir'</span>)
-0118         mkdir(outputDir);
-0119     <span class="keyword">end</span>
-0120     [~, baseName, ext] = fileparts(faaFile);
-0121     processedFaaFile   = fullfile(outputDir, [baseName <span class="string">'_processed'</span> ext]);
-0122 
-0123 
-0124     <span class="comment">% Read the FASTA, rename headers, write the result</span>
-0125     fastaStruct = readFasta(faaFile);
-0126     nMatched    = 0;
-0127     <span class="keyword">for</span> i = 1:numel(fastaStruct)
-0128         <span class="comment">% The protein accession is the first whitespace-delimited token of</span>
-0129         <span class="comment">% the header (readFasta strips the leading '&gt;')</span>
-0130         tokens     = strsplit(fastaStruct(i).Header);
-0131         proteinAcc = tokens{1};
-0132         <span class="keyword">if</span> isKey(proteinMap, proteinAcc)
-0133             fastaStruct(i).Header = headerValues{proteinMap(proteinAcc)};
-0134             nMatched = nMatched + 1;
-0135         <span class="keyword">end</span>
-0136         <span class="comment">% Sequences with no match keep their original header</span>
-0137     <span class="keyword">end</span>
-0138     writeFasta(processedFaaFile, fastaStruct);
-0139 
-0140     fprintf(<span class="string">'Processed FASTA written to: %s\n'</span>, processedFaaFile);
-0141     fprintf(<span class="string">'  Total sequences  : %d\n'</span>, numel(fastaStruct));
-0142     fprintf(<span class="string">'  Renamed          : %d\n'</span>, nMatched);
-0143     fprintf(<span class="string">'  Kept (no match)  : %d\n'</span>, numel(fastaStruct) - nMatched);
-0144 <span class="keyword">end</span></pre></div>
+0008 <span class="comment">% FASTA header. A sequence whose accession is not found in geneTable, or has</span>
+0009 <span class="comment">% no value in the column, keeps its original header. A sequence whose</span>
+0010 <span class="comment">% accession belongs to several values, such as identical proteins of</span>
+0011 <span class="comment">% different genes, is written once per value. The numbers of renamed and</span>
+0012 <span class="comment">% kept sequences are printed.</span>
+0013 <span class="comment">%</span>
+0014 <span class="comment">% Parameters</span>
+0015 <span class="comment">% ----------</span>
+0016 <span class="comment">% faaFile : char</span>
+0017 <span class="comment">%     Path to the protein FASTA file (.faa) to process.</span>
+0018 <span class="comment">% geneTable : char | table</span>
+0019 <span class="comment">%     Either a path to a tab-delimited .tsv file produced by getGeneData,</span>
+0020 <span class="comment">%     or a MATLAB table variable. It must contain the columns</span>
+0021 <span class="comment">%     'GenBank_protein' and the column named by headerCol.</span>
+0022 <span class="comment">% headerCol : char</span>
+0023 <span class="comment">%     Name of the geneTable column whose values will replace each FASTA</span>
+0024 <span class="comment">%     header (for example 'locus_tag', 'gene_name', 'GenBank_protein').</span>
+0025 <span class="comment">%</span>
+0026 <span class="comment">% Name-Value Arguments</span>
+0027 <span class="comment">% --------------------</span>
+0028 <span class="comment">% outputDir : char</span>
+0029 <span class="comment">%     Directory where the processed FASTA file is saved. It is created if</span>
+0030 <span class="comment">%     missing. The output file name is the original base name with</span>
+0031 <span class="comment">%     '_processed' appended before the extension (default: current working</span>
+0032 <span class="comment">%     directory).</span>
+0033 <span class="comment">%</span>
+0034 <span class="comment">% Returns</span>
+0035 <span class="comment">% -------</span>
+0036 <span class="comment">% processedFaaFile : char</span>
+0037 <span class="comment">%     Full path to the written processed FASTA file.</span>
+0038 <span class="comment">%</span>
+0039 <span class="comment">% Examples</span>
+0040 <span class="comment">% --------</span>
+0041 <span class="comment">%     % Rename headers using locus_tag</span>
+0042 <span class="comment">%     [~, faa]  = downloadGenomeData('GCF_000002595.2');</span>
+0043 <span class="comment">%     geneTable = getGeneData('GCF_000002595.2', 'chlamy.tsv');</span>
+0044 <span class="comment">%     outFile   = processProteinFastaFile(faa, geneTable, 'locus_tag');</span>
+0045 <span class="comment">%</span>
+0046 <span class="comment">%     % Load both inputs from saved files, use gene_name as header</span>
+0047 <span class="comment">%     outFile = processProteinFastaFile('GCF_000002595.2_protein.faa', 'chlamy.tsv', 'gene_name');</span>
+0048 <span class="comment">%</span>
+0049 <span class="comment">%     % Save the processed file to a specific directory</span>
+0050 <span class="comment">%     outFile = processProteinFastaFile(faa, 'chlamy.tsv', 'locus_tag', 'results/');</span>
+0051 <span class="comment">%</span>
+0052 <span class="comment">% Notes</span>
+0053 <span class="comment">% -----</span>
+0054 <span class="comment">% GenBank_protein must contain accessions equal to the first</span>
+0055 <span class="comment">% whitespace-delimited token of each FASTA header (after '&gt;'), for example</span>
+0056 <span class="comment">% WP_012345678.1. getGeneData takes the accession from the protein_id</span>
+0057 <span class="comment">% attribute of the CDS features of the GFF3 annotation, or from a GenBank</span>
+0058 <span class="comment">% entry of the Dbxref attribute when protein_id is empty.</span>
+0059     
+0060     <span class="keyword">if</span> nargin &lt; 1 || isempty(faaFile)
+0061         error(<span class="string">'processProteinFastaFile:missingInput'</span>, <span class="keyword">...</span>
+0062             <span class="string">'faaFile is required. Provide a path to a protein FASTA (.faa) file.'</span>);
+0063     <span class="keyword">end</span>
+0064     faaFile = char(faaFile);
+0065     <span class="keyword">if</span> ~isfile(faaFile)
+0066         error(<span class="string">'processProteinFastaFile:fileNotFound'</span>, <span class="keyword">...</span>
+0067             <span class="string">'FASTA file not found: ''%s''.'</span>, faaFile);
+0068     <span class="keyword">end</span>
+0069 
+0070     <span class="keyword">if</span> nargin &lt; 2 || isempty(geneTable)
+0071         error(<span class="string">'processProteinFastaFile:missingInput'</span>, <span class="keyword">...</span>
+0072             <span class="string">'geneTable is required. Provide a table variable or a path to a .tsv file.'</span>);
+0073     <span class="keyword">end</span>
+0074 
+0075     <span class="keyword">if</span> nargin &lt; 3 || isempty(headerCol)
+0076         error(<span class="string">'processProteinFastaFile:missingInput'</span>, <span class="keyword">...</span>
+0077             <span class="string">'headerCol is required. Specify the geneTable column to use as the new FASTA header (e.g. ''locus_tag'').'</span>);
+0078     <span class="keyword">end</span>
+0079     headerCol = char(headerCol);
+0080 
+0081     p = parseRAVENargs(varargin, {<span class="string">'outputDir'</span>, pwd});
+0082     outputDir = char(p.outputDir);
+0083 
+0084     <span class="comment">% Load gene table</span>
+0085     <span class="keyword">if</span> ischar(geneTable) || isstring(geneTable)
+0086         tsvPath = char(geneTable);
+0087         <span class="keyword">if</span> ~isfile(tsvPath)
+0088             error(<span class="string">'processProteinFastaFile:fileNotFound'</span>, <span class="keyword">...</span>
+0089                 <span class="string">'Gene table file not found: ''%s''.'</span>, tsvPath);
+0090         <span class="keyword">end</span>
+0091         geneTable = readGeneTable(tsvPath);
+0092     <span class="keyword">end</span>
+0093 
+0094     <span class="keyword">if</span> ~istable(geneTable)
+0095         error(<span class="string">'processProteinFastaFile:badInput'</span>, <span class="keyword">...</span>
+0096             <span class="string">'geneTable must be a MATLAB table or a path to a .tsv file.'</span>);
+0097     <span class="keyword">end</span>
+0098     geneTable = readGeneTable(geneTable);
+0099 
+0100     <span class="keyword">for</span> col = {<span class="string">'GenBank_protein'</span>, headerCol}
+0101         <span class="keyword">if</span> ~ismember(col{1}, geneTable.Properties.VariableNames)
+0102             error(<span class="string">'processProteinFastaFile:missingColumn'</span>, <span class="keyword">...</span>
+0103                 <span class="string">'geneTable is missing required column: ''%s''.'</span>, col{1});
+0104         <span class="keyword">end</span>
+0105     <span class="keyword">end</span>
+0106 
+0107     <span class="comment">% Rows of geneTable per protein accession, without the rows that lack a value</span>
+0108     isValid      = ~cellfun(@isempty, geneTable.GenBank_protein) &amp; ~cellfun(@isempty, geneTable.(headerCol));
+0109     headerValues = geneTable.(headerCol)(isValid);
+0110     [proteinIDs, ~, group] = unique(geneTable.GenBank_protein(isValid));
+0111     rowsOfProtein = accumarray(group(:), (1:numel(group))', [], @(x) {sort(x)});
+0112 
+0113     <span class="comment">% Prepare output path</span>
+0114     <span class="keyword">if</span> ~exist(outputDir, <span class="string">'dir'</span>)
+0115         mkdir(outputDir);
+0116     <span class="keyword">end</span>
+0117     [~, baseName, ext] = fileparts(faaFile);
+0118     processedFaaFile   = fullfile(outputDir, [baseName <span class="string">'_processed'</span> ext]);
+0119 
+0120 
+0121     <span class="comment">% The protein accession is the first whitespace-delimited token of the</span>
+0122     <span class="comment">% header (readFasta strips the leading '&gt;')</span>
+0123     fastaStruct = readFasta(faaFile);
+0124     accessions  = cellfun(@(x) strtok(x), {fastaStruct.Header}, <span class="string">'UniformOutput'</span>, false);
+0125     [isMatched, proteinIdx] = ismember(accessions, proteinIDs);
+0126 
+0127     <span class="comment">% Genes with identical proteins can share one accession, so a sequence is</span>
+0128     <span class="comment">% written once per distinct header value</span>
+0129     records = cell(1, numel(fastaStruct));
+0130     <span class="keyword">for</span> i = 1:numel(fastaStruct)
+0131         record = fastaStruct(i);
+0132         <span class="keyword">if</span> isMatched(i)
+0133             newHeaders = unique(headerValues(rowsOfProtein{proteinIdx(i)}), <span class="string">'stable'</span>);
+0134             record = repmat(record, 1, numel(newHeaders));
+0135             [record.Header] = newHeaders{:};
+0136         <span class="keyword">end</span>
+0137         records{i} = record;
+0138     <span class="keyword">end</span>
+0139     writtenFasta = [records{:}];
+0140     nMatched     = sum(isMatched);
+0141     writeFasta(processedFaaFile, writtenFasta);
+0142 
+0143     fprintf(<span class="string">'Processed FASTA written to: %s\n'</span>, processedFaaFile);
+0144     fprintf(<span class="string">'  Total sequences  : %d\n'</span>, numel(fastaStruct));
+0145     fprintf(<span class="string">'  Renamed          : %d\n'</span>, nMatched);
+0146     fprintf(<span class="string">'  Sequences written: %d\n'</span>, numel(writtenFasta));
+0147     fprintf(<span class="string">'  Kept (no match)  : %d\n'</span>, numel(fastaStruct) - nMatched);
+0148 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

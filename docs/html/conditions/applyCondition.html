@@ -80,6 +80,11 @@
            - { rxn: r_1654, lb: -1000 }
            - { rxn: r_1992, lb: 0 }
            - { rxn: r_1663, lb: 0, ub: 0 }
+           - { rxn: r_0714, lb: 0, ub: 0, copies: true }
+
+     copies: true sets the same lb and/or ub also on the copies of the
+     reaction in an enzyme-constrained model: &lt;id&gt;_REV, &lt;id&gt;_EXP_&lt;n&gt; and
+     &lt;id&gt;_REV_EXP_&lt;n&gt;, where they exist.
 
          expected_uptake_count: 15
 
@@ -164,119 +169,141 @@ This function is called by:
 0052 <span class="comment">%           - { rxn: r_1654, lb: -1000 }</span>
 0053 <span class="comment">%           - { rxn: r_1992, lb: 0 }</span>
 0054 <span class="comment">%           - { rxn: r_1663, lb: 0, ub: 0 }</span>
-0055 <span class="comment">%</span>
-0056 <span class="comment">%         expected_uptake_count: 15</span>
-0057 <span class="comment">%</span>
-0058 <span class="comment">% Returns</span>
-0059 <span class="comment">% -------</span>
-0060 <span class="comment">% model : struct</span>
-0061 <span class="comment">%     Model with the condition applied.</span>
+0055 <span class="comment">%           - { rxn: r_0714, lb: 0, ub: 0, copies: true }</span>
+0056 <span class="comment">%</span>
+0057 <span class="comment">%     copies: true sets the same lb and/or ub also on the copies of the</span>
+0058 <span class="comment">%     reaction in an enzyme-constrained model: &lt;id&gt;_REV, &lt;id&gt;_EXP_&lt;n&gt; and</span>
+0059 <span class="comment">%     &lt;id&gt;_REV_EXP_&lt;n&gt;, where they exist.</span>
+0060 <span class="comment">%</span>
+0061 <span class="comment">%         expected_uptake_count: 15</span>
 0062 <span class="comment">%</span>
-0063 <span class="comment">% Examples</span>
-0064 <span class="comment">% --------</span>
-0065 <span class="comment">%     model = applyCondition(model, 'data/conditions/anaerobic.yml');</span>
-0066 <span class="comment">%     model = applyCondition(model, parseYAML('data/conditions/anaerobic.yml'));</span>
+0063 <span class="comment">% Returns</span>
+0064 <span class="comment">% -------</span>
+0065 <span class="comment">% model : struct</span>
+0066 <span class="comment">%     Model with the condition applied.</span>
 0067 <span class="comment">%</span>
-0068 <span class="comment">% See also</span>
+0068 <span class="comment">% Examples</span>
 0069 <span class="comment">% --------</span>
-0070 <span class="comment">% parseYAML</span>
-0071 
-0072 <span class="keyword">if</span> ischar(condition) || isstring(condition)
-0073     cond = parseYAML(char(condition));
-0074 <span class="keyword">elseif</span> isstruct(condition)
-0075     cond = condition;
-0076 <span class="keyword">else</span>
-0077     error(<span class="string">'applyCondition:invalidCondition'</span>, <span class="keyword">...</span>
-0078         <span class="string">'condition must be a YAML file path or a struct.'</span>);
-0079 <span class="keyword">end</span>
-0080 
-0081 <span class="comment">% --- Step 1: prelude ---------------------------------------------------</span>
-0082 <span class="keyword">if</span> isfield(cond, <span class="string">'prelude'</span>) &amp;&amp; isfield(cond.prelude, <span class="string">'reset_exchanges'</span>)
-0083     [~, exchangeRxns] = getExchangeRxns(model, cond.prelude.reset_exchanges);
-0084     model.lb(exchangeRxns) = 0;
-0085     model.ub(exchangeRxns) = 1000;
-0086 <span class="keyword">end</span>
-0087 
-0088 <span class="comment">% --- Step 2: cofactor pseudoreaction edits ----------------------------</span>
-0089 <span class="keyword">if</span> isfield(cond, <span class="string">'cofactor_pseudoreaction'</span>)
-0090     cp = cond.cofactor_pseudoreaction;
-0091     cofacIdx = getIndexes(model, cp.rxn_id, <span class="string">'rxns'</span>);
-0092     <span class="keyword">if</span> isfield(cp, <span class="string">'remove_mets'</span>)
-0093         <span class="keyword">for</span> i = 1:numel(cp.remove_mets)
-0094             metIdx = getIndexes(model, cp.remove_mets{i}.met, <span class="string">'mets'</span>);
-0095             model.S(metIdx, cofacIdx) = 0;
-0096         <span class="keyword">end</span>
-0097     <span class="keyword">end</span>
-0098     <span class="keyword">if</span> isfield(cp, <span class="string">'charge_balance_met'</span>)
-0099         balanceIdx = find(strcmp(model.mets, cp.charge_balance_met));
-0100         model.S(balanceIdx, cofacIdx) = 0;
-0101         <span class="comment">% Only the participating metabolites may be summed: S is sparse and</span>
-0102         <span class="comment">% 0*NaN is NaN, while 'omitnan' would treat an unset charge as</span>
-0103         <span class="comment">% neutral and silently write the wrong balancing coefficient.</span>
-0104         metIdx = find(model.S(:, cofacIdx));
-0105         <span class="keyword">if</span> ~isfield(model, <span class="string">'metCharges'</span>)
-0106             error(<span class="string">'applyCondition:noCharges'</span>, <span class="keyword">...</span>
-0107                 [<span class="string">'Cannot charge balance %s: the model has no metCharges '</span> <span class="keyword">...</span>
-0108                  <span class="string">'field.'</span>], cp.rxn_id);
-0109         <span class="keyword">end</span>
-0110         unknown = metIdx(isnan(model.metCharges(metIdx)));
-0111         <span class="keyword">if</span> ~isempty(unknown)
-0112             error(<span class="string">'applyCondition:unknownCharge'</span>, <span class="keyword">...</span>
-0113                 [<span class="string">'Cannot charge balance %s: the following metabolites have '</span> <span class="keyword">...</span>
-0114                  <span class="string">'no charge, so the charge balance is unknown rather than '</span> <span class="keyword">...</span>
-0115                  <span class="string">'zero:\n\t%s'</span>], cp.rxn_id, strjoin(model.mets(unknown), <span class="string">', '</span>));
-0116         <span class="keyword">end</span>
-0117         model.S(balanceIdx, cofacIdx) = <span class="keyword">...</span>
-0118             -sum(full(model.S(metIdx, cofacIdx)) .* model.metCharges(metIdx));
-0119     <span class="keyword">end</span>
-0120 <span class="keyword">end</span>
-0121 
-0122 <span class="comment">% --- Step 3: biomass stoichiometry delta ------------------------------</span>
-0123 <span class="keyword">if</span> isfield(cond, <span class="string">'biomass_stoichiometry_delta'</span>)
-0124     delta = cond.biomass_stoichiometry_delta;
-0125     bioIdx = getIndexes(model, delta.rxn_id, <span class="string">'rxns'</span>);
-0126     <span class="keyword">if</span> isfield(delta, <span class="string">'add'</span>)
-0127         <span class="keyword">for</span> i = 1:numel(delta.add)
-0128             entry = delta.add{i};
-0129             metIdx = getIndexes(model, entry.met, <span class="string">'mets'</span>);
-0130             model.S(metIdx, bioIdx) = full(model.S(metIdx, bioIdx)) + entry.coef;
-0131         <span class="keyword">end</span>
-0132     <span class="keyword">end</span>
-0133 <span class="keyword">end</span>
-0134 
-0135 <span class="comment">% --- Step 4: bounds ---------------------------------------------------</span>
-0136 nUptake = 0;
-0137 <span class="keyword">if</span> isfield(cond, <span class="string">'bounds'</span>)
-0138     <span class="keyword">for</span> i = 1:numel(cond.bounds)
-0139         b = cond.bounds{i};
-0140         rxnIdx = find(strcmp(model.rxns, b.rxn));
-0141         <span class="keyword">if</span> isempty(rxnIdx)
-0142             warning(<span class="string">'applyCondition:missingRxn'</span>, <span class="keyword">...</span>
-0143                 <span class="string">'Reaction %s not found in model; skipping.'</span>, b.rxn);
-0144             <span class="keyword">continue</span>;
-0145         <span class="keyword">end</span>
-0146         <span class="keyword">if</span> isfield(b, <span class="string">'lb'</span>)
-0147             model.lb(rxnIdx) = b.lb;
-0148             <span class="keyword">if</span> b.lb == -1000
-0149                 nUptake = nUptake + 1;
-0150             <span class="keyword">end</span>
-0151         <span class="keyword">end</span>
-0152         <span class="keyword">if</span> isfield(b, <span class="string">'ub'</span>)
-0153             model.ub(rxnIdx) = b.ub;
-0154         <span class="keyword">end</span>
-0155     <span class="keyword">end</span>
-0156 <span class="keyword">end</span>
-0157 
-0158 <span class="comment">% --- Step 5: uptake sanity check --------------------------------------</span>
-0159 <span class="keyword">if</span> isfield(cond, <span class="string">'expected_uptake_count'</span>)
-0160     <span class="keyword">if</span> nUptake ~= cond.expected_uptake_count
-0161         warning(<span class="string">'applyCondition:uptakeCountMismatch'</span>, <span class="keyword">...</span>
-0162             <span class="string">'Expected %d uptake reactions, applied %d. Some may be missing from the model.'</span>, <span class="keyword">...</span>
-0163             cond.expected_uptake_count, nUptake);
-0164     <span class="keyword">end</span>
-0165 <span class="keyword">end</span>
-0166 
-0167 <span class="keyword">end</span></pre></div>
+0070 <span class="comment">%     model = applyCondition(model, 'data/conditions/anaerobic.yml');</span>
+0071 <span class="comment">%     model = applyCondition(model, parseYAML('data/conditions/anaerobic.yml'));</span>
+0072 <span class="comment">%</span>
+0073 <span class="comment">% See also</span>
+0074 <span class="comment">% --------</span>
+0075 <span class="comment">% parseYAML</span>
+0076 
+0077 <span class="keyword">if</span> ischar(condition) || isstring(condition)
+0078     cond = parseYAML(char(condition));
+0079 <span class="keyword">elseif</span> isstruct(condition)
+0080     cond = condition;
+0081 <span class="keyword">else</span>
+0082     error(<span class="string">'applyCondition:invalidCondition'</span>, <span class="keyword">...</span>
+0083         <span class="string">'condition must be a YAML file path or a struct.'</span>);
+0084 <span class="keyword">end</span>
+0085 
+0086 <span class="comment">% --- Step 1: prelude ---------------------------------------------------</span>
+0087 <span class="keyword">if</span> isfield(cond, <span class="string">'prelude'</span>) &amp;&amp; isfield(cond.prelude, <span class="string">'reset_exchanges'</span>)
+0088     [~, exchangeRxns] = getExchangeRxns(model, cond.prelude.reset_exchanges);
+0089     model.lb(exchangeRxns) = 0;
+0090     model.ub(exchangeRxns) = 1000;
+0091 <span class="keyword">end</span>
+0092 
+0093 <span class="comment">% --- Step 2: cofactor pseudoreaction edits ----------------------------</span>
+0094 <span class="keyword">if</span> isfield(cond, <span class="string">'cofactor_pseudoreaction'</span>)
+0095     cp = cond.cofactor_pseudoreaction;
+0096     cofacIdx = getIndexes(model, cp.rxn_id, <span class="string">'rxns'</span>);
+0097     <span class="keyword">if</span> isfield(cp, <span class="string">'remove_mets'</span>)
+0098         <span class="keyword">for</span> i = 1:numel(cp.remove_mets)
+0099             metIdx = getIndexes(model, cp.remove_mets{i}.met, <span class="string">'mets'</span>);
+0100             model.S(metIdx, cofacIdx) = 0;
+0101         <span class="keyword">end</span>
+0102     <span class="keyword">end</span>
+0103     <span class="keyword">if</span> isfield(cp, <span class="string">'charge_balance_met'</span>)
+0104         balanceIdx = getIndexes(model, cp.charge_balance_met, <span class="string">'mets'</span>);
+0105         model.S(balanceIdx, cofacIdx) = 0;
+0106         <span class="comment">% Only the participating metabolites may be summed: S is sparse and</span>
+0107         <span class="comment">% 0*NaN is NaN, while 'omitnan' would treat an unset charge as</span>
+0108         <span class="comment">% neutral and silently write the wrong balancing coefficient.</span>
+0109         metIdx = find(model.S(:, cofacIdx));
+0110         <span class="keyword">if</span> ~isfield(model, <span class="string">'metCharges'</span>)
+0111             error(<span class="string">'applyCondition:noCharges'</span>, <span class="keyword">...</span>
+0112                 [<span class="string">'Cannot charge balance %s: the model has no metCharges '</span> <span class="keyword">...</span>
+0113                  <span class="string">'field.'</span>], cp.rxn_id);
+0114         <span class="keyword">end</span>
+0115         unknown = metIdx(isnan(model.metCharges(metIdx)));
+0116         <span class="keyword">if</span> ~isempty(unknown)
+0117             error(<span class="string">'applyCondition:unknownCharge'</span>, <span class="keyword">...</span>
+0118                 [<span class="string">'Cannot charge balance %s: the following metabolites have '</span> <span class="keyword">...</span>
+0119                  <span class="string">'no charge, so the charge balance is unknown rather than '</span> <span class="keyword">...</span>
+0120                  <span class="string">'zero:\n\t%s'</span>], cp.rxn_id, strjoin(model.mets(unknown), <span class="string">', '</span>));
+0121         <span class="keyword">end</span>
+0122         model.S(balanceIdx, cofacIdx) = <span class="keyword">...</span>
+0123             -sum(full(model.S(metIdx, cofacIdx)) .* model.metCharges(metIdx));
+0124     <span class="keyword">end</span>
+0125 <span class="keyword">end</span>
+0126 
+0127 <span class="comment">% --- Step 3: biomass stoichiometry delta ------------------------------</span>
+0128 <span class="keyword">if</span> isfield(cond, <span class="string">'biomass_stoichiometry_delta'</span>)
+0129     delta = cond.biomass_stoichiometry_delta;
+0130     bioIdx = getIndexes(model, delta.rxn_id, <span class="string">'rxns'</span>);
+0131     <span class="keyword">if</span> isfield(delta, <span class="string">'add'</span>)
+0132         <span class="keyword">for</span> i = 1:numel(delta.add)
+0133             entry = delta.add{i};
+0134             metIdx = getIndexes(model, entry.met, <span class="string">'mets'</span>);
+0135             model.S(metIdx, bioIdx) = full(model.S(metIdx, bioIdx)) + entry.coef;
+0136         <span class="keyword">end</span>
+0137     <span class="keyword">end</span>
+0138 <span class="keyword">end</span>
+0139 
+0140 <span class="comment">% --- Step 4: bounds ---------------------------------------------------</span>
+0141 nUptake = 0;
+0142 <span class="keyword">if</span> isfield(cond, <span class="string">'bounds'</span>)
+0143     <span class="keyword">for</span> i = 1:numel(cond.bounds)
+0144         b = cond.bounds{i};
+0145         rxnIdx = find(strcmp(model.rxns, b.rxn));
+0146         <span class="keyword">if</span> isempty(rxnIdx)
+0147             warning(<span class="string">'applyCondition:missingRxn'</span>, <span class="keyword">...</span>
+0148                 <span class="string">'Reaction %s not found in model; skipping.'</span>, b.rxn);
+0149             <span class="keyword">continue</span>;
+0150         <span class="keyword">end</span>
+0151         <span class="keyword">if</span> isfield(b, <span class="string">'lb'</span>)
+0152             model.lb(rxnIdx) = b.lb;
+0153             <span class="keyword">if</span> b.lb == -1000
+0154                 nUptake = nUptake + 1;
+0155             <span class="keyword">end</span>
+0156         <span class="keyword">end</span>
+0157         <span class="keyword">if</span> isfield(b, <span class="string">'ub'</span>)
+0158             model.ub(rxnIdx) = b.ub;
+0159         <span class="keyword">end</span>
+0160         <span class="keyword">if</span> isfield(b, <span class="string">'copies'</span>)
+0161             <span class="keyword">if</span> ~islogical(b.copies) || ~isscalar(b.copies)
+0162                 error(<span class="string">'applyCondition:invalidCopies'</span>, <span class="keyword">...</span>
+0163                     <span class="string">'%s: copies must be true or false.'</span>, b.rxn);
+0164             <span class="keyword">end</span>
+0165             <span class="keyword">if</span> b.copies
+0166                 pattern = [<span class="string">'^'</span> regexptranslate(<span class="string">'escape'</span>, b.rxn) <span class="keyword">...</span>
+0167                     <span class="string">'(_REV(_EXP_\d+)?|_EXP_\d+)$'</span>];
+0168                 isCopy = ~cellfun(@isempty, regexp(model.rxns, pattern, <span class="string">'once'</span>));
+0169                 <span class="keyword">if</span> isfield(b, <span class="string">'lb'</span>)
+0170                     model.lb(isCopy) = b.lb;
+0171                 <span class="keyword">end</span>
+0172                 <span class="keyword">if</span> isfield(b, <span class="string">'ub'</span>)
+0173                     model.ub(isCopy) = b.ub;
+0174                 <span class="keyword">end</span>
+0175             <span class="keyword">end</span>
+0176         <span class="keyword">end</span>
+0177     <span class="keyword">end</span>
+0178 <span class="keyword">end</span>
+0179 
+0180 <span class="comment">% --- Step 5: uptake sanity check --------------------------------------</span>
+0181 <span class="keyword">if</span> isfield(cond, <span class="string">'expected_uptake_count'</span>)
+0182     <span class="keyword">if</span> nUptake ~= cond.expected_uptake_count
+0183         warning(<span class="string">'applyCondition:uptakeCountMismatch'</span>, <span class="keyword">...</span>
+0184             <span class="string">'Expected %d uptake reactions, applied %d. Some may be missing from the model.'</span>, <span class="keyword">...</span>
+0185             cond.expected_uptake_count, nUptake);
+0186     <span class="keyword">end</span>
+0187 <span class="keyword">end</span>
+0188 
+0189 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

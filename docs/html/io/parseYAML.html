@@ -29,10 +29,12 @@
 <h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre class="comment"> parseYAML  Read a YAML file into a tree of MATLAB structs and cells.
 
- Supports block-style mappings and sequences (indentation-based),
+ Supports block-style mappings and sequences (indentation-based, including
+ sequences of mappings written as `- key: value`),
  flow-style mappings and sequences (`{ key: value }`, `[a, b]`), quoted
  and unquoted scalars, and comments. Does not support multi-document
- files, anchors, aliases, tags, or block scalars (`|`, `&gt;`).
+ files, anchors, aliases, tags, block scalars (`|`, `&gt;`), or scalars that
+ span several lines. A line that cannot be placed raises an error.
 
  The function parses YAML configuration and data files with nested
  mappings, sequences and scalars (for example condition files consumed by
@@ -52,7 +54,7 @@
      - mapping  -&gt; struct (keys sanitised to valid MATLAB field names)
      - sequence -&gt; cell column vector
      - quoted or unquoted string -&gt; char
-     - integer or float -&gt; double
+     - integer or float, .inf and .nan -&gt; double
      - true, false -&gt; logical
      - null / ~ / empty value -&gt; []
 
@@ -76,290 +78,325 @@ This function is called by:
 
 <h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="#_sub1" class="code">function [lines, indents] = readYAMLLines(filename)</a></li><li><a href="#_sub2" class="code">function line = stripComment(line)</a></li><li><a href="#_sub3" class="code">function [value, nextIdx] = parseNode(lines, idx, indents)</a></li><li><a href="#_sub4" class="code">function tf = startsWithDash(s)</a></li><li><a href="#_sub5" class="code">function [value, nextIdx] = parseMapping(lines, idx, indents)</a></li><li><a href="#_sub6" class="code">function [value, nextIdx] = parseSequence(lines, idx, indents)</a></li><li><a href="#_sub7" class="code">function [key, rest] = splitKeyValue(line)</a></li><li><a href="#_sub8" class="code">function value = parseScalarOrFlow(s)</a></li><li><a href="#_sub9" class="code">function value = parseFlowMap(s)</a></li><li><a href="#_sub10" class="code">function value = parseFlowSeq(s)</a></li><li><a href="#_sub11" class="code">function parts = splitTopLevel(s, delim)</a></li><li><a href="#_sub12" class="code">function value = parseScalar(s)</a></li><li><a href="#_sub13" class="code">function name = matlabFieldName(key)</a></li></ul>
+<li><a href="#_sub1" class="code">function [lines, indents] = readYAMLLines(filename)</a></li><li><a href="#_sub2" class="code">function line = stripComment(line)</a></li><li><a href="#_sub3" class="code">function inside = insideQuotes(s)</a></li><li><a href="#_sub4" class="code">function [value, nextIdx] = parseNode(lines, idx, indents)</a></li><li><a href="#_sub5" class="code">function tf = startsWithDash(s)</a></li><li><a href="#_sub6" class="code">function [value, nextIdx] = parseMapping(lines, idx, indents)</a></li><li><a href="#_sub7" class="code">function [value, nextIdx] = parseSequence(lines, idx, indents)</a></li><li><a href="#_sub8" class="code">function tf = startsMappingEntry(s)</a></li><li><a href="#_sub9" class="code">function [key, rest] = splitKeyValue(line)</a></li><li><a href="#_sub10" class="code">function value = parseScalarOrFlow(s)</a></li><li><a href="#_sub11" class="code">function value = parseFlowMap(s)</a></li><li><a href="#_sub12" class="code">function value = parseFlowSeq(s)</a></li><li><a href="#_sub13" class="code">function parts = splitTopLevel(s, delim)</a></li><li><a href="#_sub14" class="code">function value = parseScalar(s)</a></li><li><a href="#_sub15" class="code">function name = matlabFieldName(key)</a></li></ul>
 
 <h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 <div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function out = parseYAML(filename)</a>
 0002 <span class="comment">% parseYAML  Read a YAML file into a tree of MATLAB structs and cells.</span>
 0003 <span class="comment">%</span>
-0004 <span class="comment">% Supports block-style mappings and sequences (indentation-based),</span>
-0005 <span class="comment">% flow-style mappings and sequences (`{ key: value }`, `[a, b]`), quoted</span>
-0006 <span class="comment">% and unquoted scalars, and comments. Does not support multi-document</span>
-0007 <span class="comment">% files, anchors, aliases, tags, or block scalars (`|`, `&gt;`).</span>
-0008 <span class="comment">%</span>
-0009 <span class="comment">% The function parses YAML configuration and data files with nested</span>
-0010 <span class="comment">% mappings, sequences and scalars (for example condition files consumed by</span>
-0011 <span class="comment">% applyCondition). readYAMLmodel loads a cobra-format model YAML: it applies</span>
-0012 <span class="comment">% the model schema and returns a populated RAVEN model struct.</span>
-0013 <span class="comment">%</span>
-0014 <span class="comment">% Parameters</span>
-0015 <span class="comment">% ----------</span>
-0016 <span class="comment">% filename : char</span>
-0017 <span class="comment">%     path to the YAML file.</span>
-0018 <span class="comment">%</span>
-0019 <span class="comment">% Returns</span>
-0020 <span class="comment">% -------</span>
-0021 <span class="comment">% out : struct or cell or char or double or logical or []</span>
-0022 <span class="comment">%     MATLAB representation of the document:</span>
-0023 <span class="comment">%</span>
-0024 <span class="comment">%     - mapping  -&gt; struct (keys sanitised to valid MATLAB field names)</span>
-0025 <span class="comment">%     - sequence -&gt; cell column vector</span>
-0026 <span class="comment">%     - quoted or unquoted string -&gt; char</span>
-0027 <span class="comment">%     - integer or float -&gt; double</span>
-0028 <span class="comment">%     - true, false -&gt; logical</span>
-0029 <span class="comment">%     - null / ~ / empty value -&gt; []</span>
-0030 <span class="comment">%</span>
-0031 <span class="comment">% Examples</span>
-0032 <span class="comment">% --------</span>
-0033 <span class="comment">%     cfg = parseYAML('data/conditions/anaerobic.yml');</span>
-0034 <span class="comment">%</span>
-0035 <span class="comment">% See also</span>
-0036 <span class="comment">% --------</span>
-0037 <span class="comment">% readYAMLmodel</span>
-0038 
-0039 <span class="keyword">if</span> ~isfile(filename)
-0040     error(<span class="string">'parseYAML:fileNotFound'</span>, <span class="string">'File not found: %s'</span>, filename);
-0041 <span class="keyword">end</span>
-0042 
-0043 [lines, indents] = <a href="#_sub1" class="code" title="subfunction [lines, indents] = readYAMLLines(filename)">readYAMLLines</a>(filename);
-0044 <span class="keyword">if</span> isempty(lines)
-0045     out = struct();
-0046     <span class="keyword">return</span>
-0047 <span class="keyword">end</span>
-0048 [out, ~] = <a href="#_sub3" class="code" title="subfunction [value, nextIdx] = parseNode(lines, idx, indents)">parseNode</a>(lines, 1, indents);
+0004 <span class="comment">% Supports block-style mappings and sequences (indentation-based, including</span>
+0005 <span class="comment">% sequences of mappings written as `- key: value`),</span>
+0006 <span class="comment">% flow-style mappings and sequences (`{ key: value }`, `[a, b]`), quoted</span>
+0007 <span class="comment">% and unquoted scalars, and comments. Does not support multi-document</span>
+0008 <span class="comment">% files, anchors, aliases, tags, block scalars (`|`, `&gt;`), or scalars that</span>
+0009 <span class="comment">% span several lines. A line that cannot be placed raises an error.</span>
+0010 <span class="comment">%</span>
+0011 <span class="comment">% The function parses YAML configuration and data files with nested</span>
+0012 <span class="comment">% mappings, sequences and scalars (for example condition files consumed by</span>
+0013 <span class="comment">% applyCondition). readYAMLmodel loads a cobra-format model YAML: it applies</span>
+0014 <span class="comment">% the model schema and returns a populated RAVEN model struct.</span>
+0015 <span class="comment">%</span>
+0016 <span class="comment">% Parameters</span>
+0017 <span class="comment">% ----------</span>
+0018 <span class="comment">% filename : char</span>
+0019 <span class="comment">%     path to the YAML file.</span>
+0020 <span class="comment">%</span>
+0021 <span class="comment">% Returns</span>
+0022 <span class="comment">% -------</span>
+0023 <span class="comment">% out : struct or cell or char or double or logical or []</span>
+0024 <span class="comment">%     MATLAB representation of the document:</span>
+0025 <span class="comment">%</span>
+0026 <span class="comment">%     - mapping  -&gt; struct (keys sanitised to valid MATLAB field names)</span>
+0027 <span class="comment">%     - sequence -&gt; cell column vector</span>
+0028 <span class="comment">%     - quoted or unquoted string -&gt; char</span>
+0029 <span class="comment">%     - integer or float, .inf and .nan -&gt; double</span>
+0030 <span class="comment">%     - true, false -&gt; logical</span>
+0031 <span class="comment">%     - null / ~ / empty value -&gt; []</span>
+0032 <span class="comment">%</span>
+0033 <span class="comment">% Examples</span>
+0034 <span class="comment">% --------</span>
+0035 <span class="comment">%     cfg = parseYAML('data/conditions/anaerobic.yml');</span>
+0036 <span class="comment">%</span>
+0037 <span class="comment">% See also</span>
+0038 <span class="comment">% --------</span>
+0039 <span class="comment">% readYAMLmodel</span>
+0040 
+0041 <span class="keyword">if</span> ~isfile(filename)
+0042     error(<span class="string">'parseYAML:fileNotFound'</span>, <span class="string">'File not found: %s'</span>, filename);
+0043 <span class="keyword">end</span>
+0044 
+0045 [lines, indents] = <a href="#_sub1" class="code" title="subfunction [lines, indents] = readYAMLLines(filename)">readYAMLLines</a>(filename);
+0046 <span class="keyword">if</span> isempty(lines)
+0047     out = struct();
+0048     <span class="keyword">return</span>
 0049 <span class="keyword">end</span>
-0050 
-0051 
-0052 <a name="_sub1" href="#_subfunctions" class="code">function [lines, indents] = readYAMLLines(filename)</a>
-0053 <span class="comment">% Read filename into non-blank, comment-stripped content lines, paired</span>
-0054 <span class="comment">% with each line's leading-space indentation count. Document markers</span>
-0055 <span class="comment">% (`---`, `...`) are dropped.</span>
-0056 fid = fopen(filename, <span class="string">'r'</span>);
-0057 cleanup = onCleanup(@() fclose(fid));
-0058 
-0059 lines = {};
-0060 indents = [];
-0061 tline = fgetl(fid);
-0062 <span class="keyword">while</span> ischar(tline)
-0063     content = <a href="#_sub2" class="code" title="subfunction line = stripComment(line)">stripComment</a>(tline);
-0064     trimmed = strtrim(content);
-0065     <span class="keyword">if</span> ~isempty(trimmed) &amp;&amp; ~strcmp(trimmed, <span class="string">'---'</span>) &amp;&amp; ~strcmp(trimmed, <span class="string">'...'</span>)
-0066         indents(end+1,1) = numel(content) - numel(regexprep(content, <span class="string">'^ +'</span>, <span class="string">''</span>)); <span class="comment">%#ok&lt;AGROW&gt;</span>
-0067         lines{end+1,1} = trimmed; <span class="comment">%#ok&lt;AGROW&gt;</span>
-0068     <span class="keyword">end</span>
-0069     tline = fgetl(fid);
-0070 <span class="keyword">end</span>
-0071 <span class="keyword">end</span>
-0072 
-0073 
-0074 <a name="_sub2" href="#_subfunctions" class="code">function line = stripComment(line)</a>
-0075 <span class="comment">% Strip a trailing `# comment`, ignoring `#` inside a quoted string.</span>
-0076 inSingle = false;
-0077 inDouble = false;
-0078 <span class="keyword">for</span> i = 1:numel(line)
-0079     c = line(i);
-0080     <span class="keyword">if</span> c == <span class="string">''''</span> &amp;&amp; ~inDouble
-0081         inSingle = ~inSingle;
-0082     <span class="keyword">elseif</span> c == <span class="string">'&quot;'</span> &amp;&amp; ~inSingle
-0083         inDouble = ~inDouble;
-0084     <span class="keyword">elseif</span> c == <span class="string">'#'</span> &amp;&amp; ~inSingle &amp;&amp; ~inDouble
-0085         line = line(1:i-1);
-0086         <span class="keyword">break</span>
-0087     <span class="keyword">end</span>
+0050 [out, nextIdx] = <a href="#_sub4" class="code" title="subfunction [value, nextIdx] = parseNode(lines, idx, indents)">parseNode</a>(lines, 1, indents);
+0051 <span class="keyword">if</span> nextIdx &lt;= numel(lines)
+0052     error(<span class="string">'parseYAML:invalidLine'</span>, <span class="keyword">...</span>
+0053         <span class="string">'The indentation or the format of this line is not supported: %s'</span>, lines{nextIdx});
+0054 <span class="keyword">end</span>
+0055 <span class="keyword">end</span>
+0056 
+0057 
+0058 <a name="_sub1" href="#_subfunctions" class="code">function [lines, indents] = readYAMLLines(filename)</a>
+0059 <span class="comment">% Read filename into non-blank, comment-stripped content lines, paired</span>
+0060 <span class="comment">% with each line's leading-space indentation count. Document markers</span>
+0061 <span class="comment">% (`---`, `...`) are dropped.</span>
+0062 fid = fopen(filename, <span class="string">'r'</span>);
+0063 cleanup = onCleanup(@() fclose(fid));
+0064 
+0065 lines = {};
+0066 indents = [];
+0067 tline = fgetl(fid);
+0068 <span class="keyword">while</span> ischar(tline)
+0069     content = <a href="#_sub2" class="code" title="subfunction line = stripComment(line)">stripComment</a>(tline);
+0070     trimmed = strtrim(content);
+0071     <span class="keyword">if</span> ~isempty(trimmed) &amp;&amp; ~strcmp(trimmed, <span class="string">'---'</span>) &amp;&amp; ~strcmp(trimmed, <span class="string">'...'</span>)
+0072         indents(end+1,1) = numel(content) - numel(regexprep(content, <span class="string">'^ +'</span>, <span class="string">''</span>)); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0073         lines{end+1,1} = trimmed; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0074     <span class="keyword">end</span>
+0075     tline = fgetl(fid);
+0076 <span class="keyword">end</span>
+0077 <span class="keyword">end</span>
+0078 
+0079 
+0080 <a name="_sub2" href="#_subfunctions" class="code">function line = stripComment(line)</a>
+0081 <span class="comment">% Strip a trailing `# comment`. A `#` inside a quoted string or directly after another</span>
+0082 <span class="comment">% character is part of the text.</span>
+0083 <span class="keyword">if</span> ~any(line == <span class="string">'#'</span>)
+0084     <span class="keyword">return</span>
+0085 <span class="keyword">end</span>
+0086 isComment = line == <span class="string">'#'</span> &amp; [true, isspace(line(1:end-1))] &amp; ~<a href="#_sub3" class="code" title="subfunction inside = insideQuotes(s)">insideQuotes</a>(line);
+0087 line = line(1:find([isComment, true], 1) - 1);
 0088 <span class="keyword">end</span>
-0089 <span class="keyword">end</span>
+0089 
 0090 
-0091 
-0092 <a name="_sub3" href="#_subfunctions" class="code">function [value, nextIdx] = parseNode(lines, idx, indents)</a>
-0093 <span class="comment">% Dispatch to a block sequence or block mapping, based on whether the</span>
-0094 <span class="comment">% line at idx starts a sequence item (`-`) or a mapping key.</span>
-0095 <span class="keyword">if</span> <a href="#_sub4" class="code" title="subfunction tf = startsWithDash(s)">startsWithDash</a>(lines{idx})
-0096     [value, nextIdx] = <a href="#_sub6" class="code" title="subfunction [value, nextIdx] = parseSequence(lines, idx, indents)">parseSequence</a>(lines, idx, indents);
-0097 <span class="keyword">else</span>
-0098     [value, nextIdx] = <a href="#_sub5" class="code" title="subfunction [value, nextIdx] = parseMapping(lines, idx, indents)">parseMapping</a>(lines, idx, indents);
-0099 <span class="keyword">end</span>
-0100 <span class="keyword">end</span>
-0101 
-0102 
-0103 <a name="_sub4" href="#_subfunctions" class="code">function tf = startsWithDash(s)</a>
-0104 tf = ~isempty(s) &amp;&amp; (strcmp(s, <span class="string">'-'</span>) || (numel(s) &gt;= 2 &amp;&amp; s(1) == <span class="string">'-'</span> &amp;&amp; s(2) == <span class="string">' '</span>));
-0105 <span class="keyword">end</span>
-0106 
-0107 
-0108 <a name="_sub5" href="#_subfunctions" class="code">function [value, nextIdx] = parseMapping(lines, idx, indents)</a>
-0109 baseIndent = indents(idx);
-0110 value = struct();
-0111 <span class="keyword">while</span> idx &lt;= numel(lines) &amp;&amp; indents(idx) == baseIndent &amp;&amp; ~<a href="#_sub4" class="code" title="subfunction tf = startsWithDash(s)">startsWithDash</a>(lines{idx})
-0112     [key, rest] = <a href="#_sub7" class="code" title="subfunction [key, rest] = splitKeyValue(line)">splitKeyValue</a>(lines{idx});
-0113     key = <a href="#_sub13" class="code" title="subfunction name = matlabFieldName(key)">matlabFieldName</a>(key);
-0114     <span class="keyword">if</span> isempty(rest)
-0115         <span class="keyword">if</span> idx+1 &lt;= numel(lines) &amp;&amp; indents(idx+1) &gt; baseIndent
-0116             [childVal, idx] = <a href="#_sub3" class="code" title="subfunction [value, nextIdx] = parseNode(lines, idx, indents)">parseNode</a>(lines, idx+1, indents);
-0117         <span class="keyword">else</span>
-0118             childVal = [];
-0119             idx = idx + 1;
-0120         <span class="keyword">end</span>
-0121     <span class="keyword">else</span>
-0122         childVal = <a href="#_sub8" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(rest);
-0123         idx = idx + 1;
-0124     <span class="keyword">end</span>
-0125     value.(key) = childVal;
-0126 <span class="keyword">end</span>
-0127 nextIdx = idx;
-0128 <span class="keyword">end</span>
-0129 
-0130 
-0131 <a name="_sub6" href="#_subfunctions" class="code">function [value, nextIdx] = parseSequence(lines, idx, indents)</a>
-0132 baseIndent = indents(idx);
-0133 items = {};
-0134 <span class="keyword">while</span> idx &lt;= numel(lines) &amp;&amp; indents(idx) == baseIndent &amp;&amp; <a href="#_sub4" class="code" title="subfunction tf = startsWithDash(s)">startsWithDash</a>(lines{idx})
-0135     rest = strtrim(lines{idx}(2:end));
-0136     <span class="keyword">if</span> isempty(rest)
-0137         <span class="keyword">if</span> idx+1 &lt;= numel(lines) &amp;&amp; indents(idx+1) &gt; baseIndent
-0138             [itemVal, idx] = <a href="#_sub3" class="code" title="subfunction [value, nextIdx] = parseNode(lines, idx, indents)">parseNode</a>(lines, idx+1, indents);
-0139         <span class="keyword">else</span>
-0140             itemVal = [];
-0141             idx = idx + 1;
-0142         <span class="keyword">end</span>
-0143     <span class="keyword">else</span>
-0144         itemVal = <a href="#_sub8" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(rest);
-0145         idx = idx + 1;
-0146     <span class="keyword">end</span>
-0147     items{end+1,1} = itemVal; <span class="comment">%#ok&lt;AGROW&gt;</span>
-0148 <span class="keyword">end</span>
-0149 value = items;
-0150 nextIdx = idx;
-0151 <span class="keyword">end</span>
-0152 
-0153 
-0154 <a name="_sub7" href="#_subfunctions" class="code">function [key, rest] = splitKeyValue(line)</a>
-0155 <span class="comment">% Split &quot;key: value&quot; (or &quot;key:&quot;) on the first top-level colon.</span>
-0156 inSingle = false;
-0157 inDouble = false;
-0158 colonPos = 0;
-0159 <span class="keyword">for</span> i = 1:numel(line)
-0160     c = line(i);
-0161     <span class="keyword">if</span> c == <span class="string">''''</span> &amp;&amp; ~inDouble
-0162         inSingle = ~inSingle;
-0163     <span class="keyword">elseif</span> c == <span class="string">'&quot;'</span> &amp;&amp; ~inSingle
-0164         inDouble = ~inDouble;
-0165     <span class="keyword">elseif</span> c == <span class="string">':'</span> &amp;&amp; ~inSingle &amp;&amp; ~inDouble
-0166         colonPos = i;
-0167         <span class="keyword">break</span>
-0168     <span class="keyword">end</span>
-0169 <span class="keyword">end</span>
-0170 <span class="keyword">if</span> colonPos == 0
-0171     error(<span class="string">'parseYAML:invalidLine'</span>, <span class="string">'Expected &quot;key: value&quot; or &quot;key:&quot;, got: %s'</span>, line);
-0172 <span class="keyword">end</span>
-0173 key = strtrim(line(1:colonPos-1));
-0174 key = strrep(strrep(key, <span class="string">'&quot;'</span>, <span class="string">''</span>), <span class="string">''''</span>, <span class="string">''</span>);
-0175 rest = strtrim(line(colonPos+1:end));
-0176 <span class="keyword">end</span>
-0177 
-0178 
-0179 <a name="_sub8" href="#_subfunctions" class="code">function value = parseScalarOrFlow(s)</a>
-0180 s = strtrim(s);
-0181 <span class="keyword">if</span> ~isempty(s) &amp;&amp; s(1) == <span class="string">'{'</span>
-0182     value = <a href="#_sub9" class="code" title="subfunction value = parseFlowMap(s)">parseFlowMap</a>(s);
-0183 <span class="keyword">elseif</span> ~isempty(s) &amp;&amp; s(1) == <span class="string">'['</span>
-0184     value = <a href="#_sub10" class="code" title="subfunction value = parseFlowSeq(s)">parseFlowSeq</a>(s);
-0185 <span class="keyword">else</span>
-0186     value = <a href="#_sub12" class="code" title="subfunction value = parseScalar(s)">parseScalar</a>(s);
-0187 <span class="keyword">end</span>
+0091 <a name="_sub3" href="#_subfunctions" class="code">function inside = insideQuotes(s)</a>
+0092 <span class="comment">% True for the characters of quoted scalars. A quote opens a scalar only where a scalar can</span>
+0093 <span class="comment">% start, so that an apostrophe in plain text (5'-AMP) is an ordinary character.</span>
+0094 inside = false(1, numel(s));
+0095 <span class="keyword">if</span> ~any(s == <span class="string">''''</span> | s == <span class="string">'&quot;'</span>)
+0096     <span class="keyword">return</span>
+0097 <span class="keyword">end</span>
+0098 quote = <span class="string">''</span>;
+0099 i = 1;
+0100 <span class="keyword">while</span> i &lt;= numel(s)
+0101     <span class="keyword">if</span> isempty(quote)
+0102         <span class="keyword">if</span> (s(i) == <span class="string">''''</span> || s(i) == <span class="string">'&quot;'</span>) &amp;&amp; <span class="keyword">...</span>
+0103                 ~isempty(regexp(s(1:i-1), <span class="string">'(^[-\s]*|[:,\[{]\s*)$'</span>, <span class="string">'once'</span>))
+0104             quote = s(i);
+0105             inside(i) = true;
+0106         <span class="keyword">end</span>
+0107     <span class="keyword">else</span>
+0108         inside(i) = true;
+0109         isEscape = i &lt; numel(s) &amp;&amp; ((quote == <span class="string">'&quot;'</span> &amp;&amp; s(i) == <span class="string">'\'</span>) || <span class="keyword">...</span>
+0110             (quote == <span class="string">''''</span> &amp;&amp; s(i) == <span class="string">''''</span> &amp;&amp; s(i+1) == <span class="string">''''</span>));
+0111         <span class="keyword">if</span> isEscape
+0112             i = i + 1;
+0113             inside(i) = true;
+0114         <span class="keyword">elseif</span> s(i) == quote
+0115             quote = <span class="string">''</span>;
+0116         <span class="keyword">end</span>
+0117     <span class="keyword">end</span>
+0118     i = i + 1;
+0119 <span class="keyword">end</span>
+0120 <span class="keyword">end</span>
+0121 
+0122 
+0123 <a name="_sub4" href="#_subfunctions" class="code">function [value, nextIdx] = parseNode(lines, idx, indents)</a>
+0124 <span class="comment">% Dispatch to a block sequence or block mapping, based on whether the</span>
+0125 <span class="comment">% line at idx starts a sequence item (`-`) or a mapping key.</span>
+0126 <span class="keyword">if</span> <a href="#_sub5" class="code" title="subfunction tf = startsWithDash(s)">startsWithDash</a>(lines{idx})
+0127     [value, nextIdx] = <a href="#_sub7" class="code" title="subfunction [value, nextIdx] = parseSequence(lines, idx, indents)">parseSequence</a>(lines, idx, indents);
+0128 <span class="keyword">else</span>
+0129     [value, nextIdx] = <a href="#_sub6" class="code" title="subfunction [value, nextIdx] = parseMapping(lines, idx, indents)">parseMapping</a>(lines, idx, indents);
+0130 <span class="keyword">end</span>
+0131 <span class="keyword">end</span>
+0132 
+0133 
+0134 <a name="_sub5" href="#_subfunctions" class="code">function tf = startsWithDash(s)</a>
+0135 tf = ~isempty(s) &amp;&amp; (strcmp(s, <span class="string">'-'</span>) || (numel(s) &gt;= 2 &amp;&amp; s(1) == <span class="string">'-'</span> &amp;&amp; s(2) == <span class="string">' '</span>));
+0136 <span class="keyword">end</span>
+0137 
+0138 
+0139 <a name="_sub6" href="#_subfunctions" class="code">function [value, nextIdx] = parseMapping(lines, idx, indents)</a>
+0140 <span class="comment">% A sequence may have the same indent as the key it belongs to.</span>
+0141 baseIndent = indents(idx);
+0142 value = struct();
+0143 <span class="keyword">while</span> idx &lt;= numel(lines) &amp;&amp; indents(idx) == baseIndent &amp;&amp; ~<a href="#_sub5" class="code" title="subfunction tf = startsWithDash(s)">startsWithDash</a>(lines{idx})
+0144     [key, rest] = <a href="#_sub9" class="code" title="subfunction [key, rest] = splitKeyValue(line)">splitKeyValue</a>(lines{idx});
+0145     key = <a href="#_sub15" class="code" title="subfunction name = matlabFieldName(key)">matlabFieldName</a>(key);
+0146     <span class="keyword">if</span> isempty(rest)
+0147         <span class="keyword">if</span> idx+1 &lt;= numel(lines) &amp;&amp; (indents(idx+1) &gt; baseIndent || <span class="keyword">...</span>
+0148                 (indents(idx+1) == baseIndent &amp;&amp; <a href="#_sub5" class="code" title="subfunction tf = startsWithDash(s)">startsWithDash</a>(lines{idx+1})))
+0149             [childVal, idx] = <a href="#_sub4" class="code" title="subfunction [value, nextIdx] = parseNode(lines, idx, indents)">parseNode</a>(lines, idx+1, indents);
+0150         <span class="keyword">else</span>
+0151             childVal = [];
+0152             idx = idx + 1;
+0153         <span class="keyword">end</span>
+0154     <span class="keyword">else</span>
+0155         childVal = <a href="#_sub10" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(rest);
+0156         idx = idx + 1;
+0157     <span class="keyword">end</span>
+0158     value.(key) = childVal;
+0159 <span class="keyword">end</span>
+0160 nextIdx = idx;
+0161 <span class="keyword">end</span>
+0162 
+0163 
+0164 <a name="_sub7" href="#_subfunctions" class="code">function [value, nextIdx] = parseSequence(lines, idx, indents)</a>
+0165 baseIndent = indents(idx);
+0166 items = {};
+0167 <span class="keyword">while</span> idx &lt;= numel(lines) &amp;&amp; indents(idx) == baseIndent &amp;&amp; <a href="#_sub5" class="code" title="subfunction tf = startsWithDash(s)">startsWithDash</a>(lines{idx})
+0168     rest = strtrim(lines{idx}(2:end));
+0169     <span class="keyword">if</span> isempty(rest)
+0170         <span class="keyword">if</span> idx+1 &lt;= numel(lines) &amp;&amp; indents(idx+1) &gt; baseIndent
+0171             [itemVal, idx] = <a href="#_sub4" class="code" title="subfunction [value, nextIdx] = parseNode(lines, idx, indents)">parseNode</a>(lines, idx+1, indents);
+0172         <span class="keyword">else</span>
+0173             itemVal = [];
+0174             idx = idx + 1;
+0175         <span class="keyword">end</span>
+0176     <span class="keyword">elseif</span> <a href="#_sub8" class="code" title="subfunction tf = startsMappingEntry(s)">startsMappingEntry</a>(rest)
+0177         <span class="comment">% &quot;- key: value&quot; opens a mapping whose further keys are indented to the column of</span>
+0178         <span class="comment">% the first key. The line is rewritten as if the key stood on its own line.</span>
+0179         offset = find(lines{idx}(2:end) ~= <span class="string">' '</span>, 1);
+0180         lines{idx} = [repmat(<span class="string">' '</span>, 1, offset) rest];
+0181         indents(idx) = baseIndent + offset;
+0182         [itemVal, idx] = <a href="#_sub6" class="code" title="subfunction [value, nextIdx] = parseMapping(lines, idx, indents)">parseMapping</a>(lines, idx, indents);
+0183     <span class="keyword">else</span>
+0184         itemVal = <a href="#_sub10" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(rest);
+0185         idx = idx + 1;
+0186     <span class="keyword">end</span>
+0187     items{end+1,1} = itemVal; <span class="comment">%#ok&lt;AGROW&gt;</span>
 0188 <span class="keyword">end</span>
-0189 
-0190 
-0191 <a name="_sub9" href="#_subfunctions" class="code">function value = parseFlowMap(s)</a>
-0192 inner = strtrim(s(2:end-1));
-0193 value = struct();
-0194 <span class="keyword">if</span> isempty(inner)
-0195     <span class="keyword">return</span>
-0196 <span class="keyword">end</span>
-0197 parts = <a href="#_sub11" class="code" title="subfunction parts = splitTopLevel(s, delim)">splitTopLevel</a>(inner, <span class="string">','</span>);
-0198 <span class="keyword">for</span> i = 1:numel(parts)
-0199     [key, rest] = <a href="#_sub7" class="code" title="subfunction [key, rest] = splitKeyValue(line)">splitKeyValue</a>(parts{i});
-0200     value.(<a href="#_sub13" class="code" title="subfunction name = matlabFieldName(key)">matlabFieldName</a>(key)) = <a href="#_sub8" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(rest);
-0201 <span class="keyword">end</span>
-0202 <span class="keyword">end</span>
-0203 
-0204 
-0205 <a name="_sub10" href="#_subfunctions" class="code">function value = parseFlowSeq(s)</a>
-0206 inner = strtrim(s(2:end-1));
-0207 <span class="keyword">if</span> isempty(inner)
-0208     value = cell(0,1);
-0209     <span class="keyword">return</span>
-0210 <span class="keyword">end</span>
-0211 parts = <a href="#_sub11" class="code" title="subfunction parts = splitTopLevel(s, delim)">splitTopLevel</a>(inner, <span class="string">','</span>);
-0212 value = cell(numel(parts), 1);
-0213 <span class="keyword">for</span> i = 1:numel(parts)
-0214     value{i} = <a href="#_sub8" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(parts{i});
+0189 value = items;
+0190 nextIdx = idx;
+0191 <span class="keyword">end</span>
+0192 
+0193 
+0194 <a name="_sub8" href="#_subfunctions" class="code">function tf = startsMappingEntry(s)</a>
+0195 <span class="comment">% True for text such as &quot;key: value&quot; or &quot;key:&quot;, not for a quoted or flow scalar or for</span>
+0196 <span class="comment">% a scalar that holds a colon without a space after it (16:0, a URL).</span>
+0197 tf = ~isempty(regexp(s, <span class="string">'^[^&quot;''\[{#][^:]*:(\s|$)'</span>, <span class="string">'once'</span>));
+0198 <span class="keyword">end</span>
+0199 
+0200 
+0201 <a name="_sub9" href="#_subfunctions" class="code">function [key, rest] = splitKeyValue(line)</a>
+0202 <span class="comment">% Split &quot;key: value&quot; (or &quot;key:&quot;) on the first colon that is followed by a space or ends the</span>
+0203 <span class="comment">% line, or on the first colon if there is no such colon (as in {&quot;a&quot;:1}).</span>
+0204 isColon = line == <span class="string">':'</span> &amp; ~<a href="#_sub3" class="code" title="subfunction inside = insideQuotes(s)">insideQuotes</a>(line);
+0205 colonPos = find(isColon &amp; [isspace(line(2:end)), true], 1);
+0206 <span class="keyword">if</span> isempty(colonPos)
+0207     colonPos = find(isColon, 1);
+0208 <span class="keyword">end</span>
+0209 <span class="keyword">if</span> isempty(colonPos)
+0210     error(<span class="string">'parseYAML:invalidLine'</span>, <span class="string">'Expected &quot;key: value&quot; or &quot;key:&quot;, got: %s'</span>, line);
+0211 <span class="keyword">end</span>
+0212 key = strtrim(line(1:colonPos-1));
+0213 key = strrep(strrep(key, <span class="string">'&quot;'</span>, <span class="string">''</span>), <span class="string">''''</span>, <span class="string">''</span>);
+0214 rest = strtrim(line(colonPos+1:end));
 0215 <span class="keyword">end</span>
-0216 <span class="keyword">end</span>
+0216 
 0217 
-0218 
-0219 <a name="_sub11" href="#_subfunctions" class="code">function parts = splitTopLevel(s, delim)</a>
-0220 <span class="comment">% Split s on delim, ignoring delim inside quotes or nested {}/[].</span>
-0221 parts = {};
-0222 depth = 0;
-0223 inSingle = false;
-0224 inDouble = false;
-0225 last = 1;
-0226 <span class="keyword">for</span> i = 1:numel(s)
-0227     c = s(i);
-0228     <span class="keyword">if</span> c == <span class="string">''''</span> &amp;&amp; ~inDouble
-0229         inSingle = ~inSingle;
-0230     <span class="keyword">elseif</span> c == <span class="string">'&quot;'</span> &amp;&amp; ~inSingle
-0231         inDouble = ~inDouble;
-0232     <span class="keyword">elseif</span> ~inSingle &amp;&amp; ~inDouble
-0233         <span class="keyword">if</span> c == <span class="string">'{'</span> || c == <span class="string">'['</span>
-0234             depth = depth + 1;
-0235         <span class="keyword">elseif</span> c == <span class="string">'}'</span> || c == <span class="string">']'</span>
-0236             depth = depth - 1;
-0237         <span class="keyword">elseif</span> c == delim &amp;&amp; depth == 0
-0238             parts{end+1} = s(last:i-1); <span class="comment">%#ok&lt;AGROW&gt;</span>
-0239             last = i + 1;
-0240         <span class="keyword">end</span>
-0241     <span class="keyword">end</span>
-0242 <span class="keyword">end</span>
-0243 parts{end+1} = s(last:end); <span class="comment">%#ok&lt;AGROW&gt;</span>
-0244 parts = strtrim(parts);
-0245 <span class="keyword">end</span>
-0246 
-0247 
-0248 <a name="_sub12" href="#_subfunctions" class="code">function value = parseScalar(s)</a>
-0249 <span class="keyword">if</span> isempty(s) || strcmp(s, <span class="string">'~'</span>) || strcmpi(s, <span class="string">'null'</span>)
-0250     value = [];
-0251     <span class="keyword">return</span>
-0252 <span class="keyword">end</span>
-0253 <span class="keyword">if</span> numel(s) &gt;= 2 &amp;&amp; ((s(1) == <span class="string">'&quot;'</span> &amp;&amp; s(end) == <span class="string">'&quot;'</span>) || (s(1) == <span class="string">''''</span> &amp;&amp; s(end) == <span class="string">''''</span>))
-0254     value = s(2:end-1);
-0255     <span class="keyword">return</span>
-0256 <span class="keyword">end</span>
-0257 <span class="keyword">if</span> strcmpi(s, <span class="string">'true'</span>)
-0258     value = true;
-0259     <span class="keyword">return</span>
-0260 <span class="keyword">end</span>
-0261 <span class="keyword">if</span> strcmpi(s, <span class="string">'false'</span>)
-0262     value = false;
-0263     <span class="keyword">return</span>
-0264 <span class="keyword">end</span>
-0265 <span class="keyword">if</span> ~isempty(regexp(s, <span class="string">'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$'</span>, <span class="string">'once'</span>))
-0266     value = str2double(s);
-0267     <span class="keyword">return</span>
-0268 <span class="keyword">end</span>
-0269 value = s;
-0270 <span class="keyword">end</span>
-0271 
-0272 
-0273 <a name="_sub13" href="#_subfunctions" class="code">function name = matlabFieldName(key)</a>
-0274 <span class="comment">% Sanitise a YAML key into a valid MATLAB field name. Replaces non-</span>
-0275 <span class="comment">% alphanumeric characters with underscores; prefixes a digit-starting</span>
-0276 <span class="comment">% key with 'f_'.</span>
-0277 name = regexprep(key, <span class="string">'[^A-Za-z0-9_]'</span>, <span class="string">'_'</span>);
-0278 <span class="keyword">if</span> isempty(name) || ~isstrprop(name(1), <span class="string">'alpha'</span>)
-0279     name = [<span class="string">'f_'</span> name];
-0280 <span class="keyword">end</span>
-0281 <span class="keyword">end</span></pre></div>
+0218 <a name="_sub10" href="#_subfunctions" class="code">function value = parseScalarOrFlow(s)</a>
+0219 s = strtrim(s);
+0220 <span class="keyword">if</span> ~isempty(s) &amp;&amp; s(1) == <span class="string">'{'</span>
+0221     value = <a href="#_sub11" class="code" title="subfunction value = parseFlowMap(s)">parseFlowMap</a>(s);
+0222 <span class="keyword">elseif</span> ~isempty(s) &amp;&amp; s(1) == <span class="string">'['</span>
+0223     value = <a href="#_sub12" class="code" title="subfunction value = parseFlowSeq(s)">parseFlowSeq</a>(s);
+0224 <span class="keyword">else</span>
+0225     value = <a href="#_sub14" class="code" title="subfunction value = parseScalar(s)">parseScalar</a>(s);
+0226 <span class="keyword">end</span>
+0227 <span class="keyword">end</span>
+0228 
+0229 
+0230 <a name="_sub11" href="#_subfunctions" class="code">function value = parseFlowMap(s)</a>
+0231 inner = strtrim(s(2:end-1));
+0232 value = struct();
+0233 <span class="keyword">if</span> isempty(inner)
+0234     <span class="keyword">return</span>
+0235 <span class="keyword">end</span>
+0236 parts = <a href="#_sub13" class="code" title="subfunction parts = splitTopLevel(s, delim)">splitTopLevel</a>(inner, <span class="string">','</span>);
+0237 <span class="keyword">for</span> i = 1:numel(parts)
+0238     [key, rest] = <a href="#_sub9" class="code" title="subfunction [key, rest] = splitKeyValue(line)">splitKeyValue</a>(parts{i});
+0239     value.(<a href="#_sub15" class="code" title="subfunction name = matlabFieldName(key)">matlabFieldName</a>(key)) = <a href="#_sub10" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(rest);
+0240 <span class="keyword">end</span>
+0241 <span class="keyword">end</span>
+0242 
+0243 
+0244 <a name="_sub12" href="#_subfunctions" class="code">function value = parseFlowSeq(s)</a>
+0245 inner = strtrim(s(2:end-1));
+0246 <span class="keyword">if</span> isempty(inner)
+0247     value = cell(0,1);
+0248     <span class="keyword">return</span>
+0249 <span class="keyword">end</span>
+0250 parts = <a href="#_sub13" class="code" title="subfunction parts = splitTopLevel(s, delim)">splitTopLevel</a>(inner, <span class="string">','</span>);
+0251 value = cell(numel(parts), 1);
+0252 <span class="keyword">for</span> i = 1:numel(parts)
+0253     value{i} = <a href="#_sub10" class="code" title="subfunction value = parseScalarOrFlow(s)">parseScalarOrFlow</a>(parts{i});
+0254 <span class="keyword">end</span>
+0255 <span class="keyword">end</span>
+0256 
+0257 
+0258 <a name="_sub13" href="#_subfunctions" class="code">function parts = splitTopLevel(s, delim)</a>
+0259 <span class="comment">% Split s on delim, ignoring delim inside quotes or nested {}/[].</span>
+0260 parts = {};
+0261 depth = 0;
+0262 last = 1;
+0263 <span class="keyword">for</span> i = find(~<a href="#_sub3" class="code" title="subfunction inside = insideQuotes(s)">insideQuotes</a>(s))
+0264     c = s(i);
+0265     <span class="keyword">if</span> c == <span class="string">'{'</span> || c == <span class="string">'['</span>
+0266         depth = depth + 1;
+0267     <span class="keyword">elseif</span> c == <span class="string">'}'</span> || c == <span class="string">']'</span>
+0268         depth = depth - 1;
+0269     <span class="keyword">elseif</span> c == delim &amp;&amp; depth == 0
+0270         parts{end+1} = s(last:i-1);
+0271         last = i + 1;
+0272     <span class="keyword">end</span>
+0273 <span class="keyword">end</span>
+0274 parts{end+1} = s(last:end); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0275 parts = strtrim(parts);
+0276 <span class="keyword">end</span>
+0277 
+0278 
+0279 <a name="_sub14" href="#_subfunctions" class="code">function value = parseScalar(s)</a>
+0280 <span class="keyword">if</span> isempty(s) || strcmp(s, <span class="string">'~'</span>) || strcmpi(s, <span class="string">'null'</span>)
+0281     value = [];
+0282     <span class="keyword">return</span>
+0283 <span class="keyword">end</span>
+0284 <span class="keyword">if</span> numel(s) &gt;= 2 &amp;&amp; ((s(1) == <span class="string">'&quot;'</span> &amp;&amp; s(end) == <span class="string">'&quot;'</span>) || (s(1) == <span class="string">''''</span> &amp;&amp; s(end) == <span class="string">''''</span>))
+0285     value = unescapeYAML(s(2:end-1), s(1));
+0286     <span class="keyword">return</span>
+0287 <span class="keyword">end</span>
+0288 <span class="keyword">if</span> strcmpi(s, <span class="string">'true'</span>)
+0289     value = true;
+0290     <span class="keyword">return</span>
+0291 <span class="keyword">end</span>
+0292 <span class="keyword">if</span> strcmpi(s, <span class="string">'false'</span>)
+0293     value = false;
+0294     <span class="keyword">return</span>
+0295 <span class="keyword">end</span>
+0296 <span class="keyword">if</span> ~isempty(regexp(s, <span class="string">'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$'</span>, <span class="string">'once'</span>))
+0297     value = str2double(s);
+0298     <span class="keyword">return</span>
+0299 <span class="keyword">end</span>
+0300 <span class="keyword">if</span> ~isempty(regexp(s, <span class="string">'^([+-]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$'</span>, <span class="string">'once'</span>))
+0301     value = str2double(strrep(lower(s), <span class="string">'.'</span>, <span class="string">''</span>));
+0302     <span class="keyword">return</span>
+0303 <span class="keyword">end</span>
+0304 value = s;
+0305 <span class="keyword">end</span>
+0306 
+0307 
+0308 <a name="_sub15" href="#_subfunctions" class="code">function name = matlabFieldName(key)</a>
+0309 <span class="comment">% Sanitise a YAML key into a valid MATLAB field name. Replaces non-</span>
+0310 <span class="comment">% alphanumeric characters with underscores; prefixes a digit-starting</span>
+0311 <span class="comment">% key with 'f_'.</span>
+0312 name = regexprep(key, <span class="string">'[^A-Za-z0-9_]'</span>, <span class="string">'_'</span>);
+0313 <span class="keyword">if</span> isempty(name) || ~isstrprop(name(1), <span class="string">'alpha'</span>)
+0314     name = [<span class="string">'f_'</span> name];
+0315 <span class="keyword">end</span>
+0316 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>

@@ -1,0 +1,1205 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+                "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<head>
+  <title>Description of sampleCRHMC</title>
+  <meta name="keywords" content="sampleCRHMC">
+  <meta name="description" content="sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta name="generator" content="m2html v1.5 &copy; 2003-2005 Guillaume Flandin">
+  <meta name="robots" content="index, follow">
+  <link type="text/css" rel="stylesheet" href="../m2html.css">
+</head>
+<body>
+<a name="_top"></a>
+<div><a href="../index.html">Home</a> &gt;  <a href="index.html">analysis</a> &gt; sampleCRHMC.m</div>
+
+<!--<table width="100%"><tr><td align="left"><a href="../index.html"><img alt="<" border="0" src="../left.png">&nbsp;Master index</a></td>
+<td align="right"><a href="index.html">Index for analysis&nbsp;<img alt=">" border="0" src="../right.png"></a></td></tr></table>-->
+
+<h1>sampleCRHMC
+</h1>
+
+<h2><a name="_name"></a>PURPOSE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.</strong></div>
+
+<h2><a name="_synopsis"></a>SYNOPSIS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="box"><strong>function [solutions, info] = sampleCRHMC(model, varargin) </strong></div>
+
+<h2><a name="_description"></a>DESCRIPTION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre class="comment"> sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.
+
+ Draws near-uniform flux vectors from the flux polytope
+ {v : S*v = 0, lb &lt;= v &lt;= ub}, using Constrained Riemannian Hamiltonian
+ Monte Carlo (Kook, Lee, Shen and Vempala 2022, NeurIPS, arXiv:2202.01908)
+ as implemented in the MATLAB package PolytopeSampler (Chen et al. 2023,
+ https://github.com/ConstrainedSampler/PolytopeSamplerMatlab, GPL-3.0),
+ which is included in src/external/PolytopeSampler with the changes listed in
+ its README. The chain moves in the subspace S*v = 0 with the Hessian of the
+ logarithmic barrier of the bounds as Riemannian metric, so the step shrinks
+ near a bound and stretches along the long directions of the polytope. The
+ package removes reactions that are fixed by the stoichiometry and the bounds
+ with an interior-point method, tunes the step size and the regularisation
+ while it samples, and stops when the effective sample size reaches nSamples,
+ so the returned columns are close to independent. The method needs neither
+ rounding nor a nullspace basis and works with the sparse stoichiometric
+ matrix, which makes it suited to large and ill-conditioned polytopes such as
+ enzyme-constrained models.
+
+ Constraints to condition on (for example a biomass lower bound or measured
+ exchange fluxes) are set on the model before the call.
+
+ Reactions whose flux range is below minFluxWidth (default 1e-6) are fixed
+ before sampling, unless fixing them takes range away from a reaction that is
+ wider than minFluxWidth. A reaction with a range of almost zero slows the
+ sampler down when it is sampled exactly. On yeast-GEM, 17 reactions have a
+ range between 1e-9 and 1e-6 and are coupled to 170 wider reactions (growth
+ among them, with a range of 0.08) through coefficients of about 1e-6. 300
+ steps of the sampler took 13 to 19 s with them free and 3 s with them fixed,
+ but fixing them fixed the 170 wider reactions as well (growth was then
+ sampled as 0).
+ A reaction that is blocked (range below 1e-9) is fixed at once. A
+ reaction with a small range above that is fixed to the end of its range
+ nearest to zero only after a second flux variability analysis of the wider
+ reactions shows that none of them loses range. A reaction that is coupled to
+ a wider one (for example an enzyme usage that is 1e-7 times the flux through
+ its reaction) stays free and is sampled exactly (info.thinFreeRxns). The
+ ranges come from flux variability analysis, which takes two LPs per
+ reaction; pass fluxBounds from an earlier run (info.fluxBounds) to skip the
+ first analysis (the second one still runs when such reactions exist).
+
+ Parameters
+ ----------
+ model : struct
+     a model structure. Every reaction must have a finite range, either from
+     its own bounds or implied by the other constraints.
+
+ Name-Value Arguments
+ --------------------
+ nSamples : double
+     number of flux vectors to return, a positive integer (default 1000). The
+     sampler runs until the estimated effective sample sizes of all chains
+     (lanes and workers) together exceed this number (each chain then holds
+     about nSamples divided by the number of chains effective draws). The
+     draws that it keeps can be a few percent fewer than nSamples
+     (info.nSamplesDrawn), in which case all of them are returned; if there
+     are more, exactly nSamples columns are returned, and the number of
+     draws of the chains (info.nReturned) differs by at most one: a chain
+     with fewer draws returns all of them and the other chains share the
+     rest. If nSamples is below the number of chains, only some chains
+     contribute. The draws of a chain are evenly spaced over its length, in
+     draw order, and the columns of one chain are consecutive.
+ seed : double
+     random seed for reproducibility, a non-negative integer below 2^32
+     (default: a new seed from the clock and the process, so that runs
+     differ also between MATLAB sessions; it is returned in info.seed). The
+     global random stream of the caller is neither used nor changed. The chains
+     of several workers use independent random streams of this seed. The same
+     seed gives the same samples only with the same solver files (see the
+     README of the package).
+ maxTime : double
+     longest run time of the sampler in seconds (default 28800, 8 hours). If the
+     effective sample size has not reached nSamples by then, the samples drawn
+     so far are returned with a warning. On ecYeastGEM and Human-GEM, runs of
+     4 hours on up to 3 cores agreed with each other.
+ nWorkers : double
+     number of parallel chains of the sampler (default 1). The returned
+     samples come from all chains. Requires the MATLAB Parallel Computing
+     Toolbox.
+ minFluxWidth : double
+     reactions whose flux range (from flux variability analysis) is below
+     this value are fixed before sampling if that takes no range away from a
+     wider reaction (see above); a finite non-negative number (default 1e-6).
+     0 samples the exact polytope, which can be slower when some reactions
+     have a very small range.
+ fluxBounds : double
+     nRxns-by-2 matrix of the minimal and maximal flux of every reaction (as
+     returned by getAllowedBounds, or in info.fluxBounds of an earlier call
+     with the same constraints; no lower value above its upper value).
+     Default: calculated with getAllowedBounds when minFluxWidth is above 0,
+     without the linear program of an end that an earlier solution already
+     has at the model bound (option verifyEnds of getAllowedBounds); the ends
+     then differ from the solver's optimum by at most 1e-9.
+ solverThreshold : double
+     the sampler recomputes a lane of its linear algebra in double-double
+     precision when the accuracy estimate of the double precision result is
+     above this value (default 1e-1). A larger value is faster and less
+     accurate. On Human-GEM, 1e-1 lets 28% of the lanes use the double
+     precision result instead of 4% at 1e-2; the log-density error over all
+     lanes is about 0.04 (standard deviation) and the acceptance rate does
+     not change. On ecYeastGEM the accuracy estimates of all lanes are above
+     both values, so every lane is recomputed in double-double precision at
+     1e-2 and at 1e-1, and the value changes nothing. Use 1e-2 for the most
+     accurate steps.
+ solverBuild : char
+     which compiled solver to use: 'auto' (default), 'openmp' or 'serial'.
+     'openmp' runs the double-double lanes in parallel threads and is
+     available for Linux. 'serial' is available on every platform. 'auto'
+     takes 'openmp' where it is available and loads, and 'serial' otherwise
+     (with a warning, RAVEN:sampling, if the OpenMP files do not load, for
+     example without libgomp.so.1). An explicit 'openmp' stops with an error
+     in that case. Both give
+     the same numbers bit by bit. The files come from the toolbox-assets
+     repository (see downloadPolytopeSolver).
+ threads : double
+     number of threads of the 'openmp' solver build (at most 4, the number of
+     lanes of the solver). Default: maxNumCompThreads for one worker and 1
+     for several workers. Ignored by the 'serial' build.
+ maxStep : double
+     largest number of steps of the sampler (default Inf), for runs of fixed
+     length.
+ runParallel : logical
+     run the flux variability analysis of minFluxWidth in parallel (default
+     true; requires the MATLAB Parallel Computing Toolbox, without it the
+     analysis runs serially).
+ fallback : logical
+     if the exact treatment of thin reactions that are coupled to wider ones
+     (they stay free, see above) makes the problem numerically unsamplable,
+     redo the run with these reactions fixed (default true). The condition is
+     the error of the sampler that the flux ranges are too small or too
+     different for the solver (Polytope:Numerical), or draws that miss the
+     mass balances by more than 1e-4 of the size of the terms. The reactions
+     are then fixed to the end of their range nearest to zero in one feasible
+     flux distribution, as for minFluxWidth above; the reactions that they
+     leave with a range below minFluxWidth (a flux variability analysis of the
+     model with them fixed) are fixed at the same flux distribution. The run
+     is repeated (with the same maxTime), the draws are checked again, and a
+     warning with the identifier RAVEN:sampling names the number of fixed
+     reactions. The
+     reactions that are coupled to them can lose range in this run (the
+     draws are skewed), and info.fallback is true. With false, the function
+     stops with an error after the first failure, so that only the exact
+     treatment is used. If the repeated run fails as well, the function
+     stops with an error that gives both reasons.
+
+ Returns
+ -------
+ solutions : double
+     nRxns-by-nSamples matrix of flux vectors.
+ info : struct
+     nSamplesDrawn (columns drawn before the selection of nSamples), prepareTime,
+     sampleTime (summed over the workers) and fvaTime in seconds,
+     nDimensions (the number of free variables after the removal of fixed
+     reactions, not the dimension of the polytope: it ignores the equality
+     constraints that remain), dimension (nDimensions minus the rank of the
+     remaining equality constraints, the dimension of the polytope that is
+     sampled; this assumes that the remaining equality constraints have full
+     rank), rhat (split R-hat of every reaction over the chains, each
+     chain cut in two halves; below 1.01 means the chains agree; it uses all
+     drawn columns, also those that are not returned), rhatMax (its
+     maximum), ess (smallest effective sample size over the free reactions,
+     for each chain, calculated from the returned draws when fewer than
+     the drawn ones are returned), nDraws (draws of each chain, after thinning by the sampler and
+     before the selection of nSamples), nReturned (draws of each chain in
+     solutions), terminate (1 if the effective sample size was
+     reached, 2 for maxTime, maxStep or the memory limit, 3 if the step size
+     became too small, negative if another worker stopped) and
+     terminateReason ('samples', 'maxTime', 'maxStep', 'memory', 'stepSize' or
+     'other worker') of each chain, fixedRxns (indices of the reactions
+     fixed because of minFluxWidth), thinFreeRxns (reactions with a range
+     below minFluxWidth that stay free because they are coupled to a wider
+     reaction), fluxBounds (the flux ranges used, empty if minFluxWidth is 0
+     and none were given), seed (the seed of the sampler), solverBuild
+     ('openmp' or 'serial') and threads (threads used by the solver),
+     fallback (true if the run was repeated with the thin reactions fixed, see
+     the option fallback) and fallbackReason (why the first run failed, empty
+     if there was no fallback). With a fallback, fixedRxns and thinFreeRxns
+     describe the repeated run (no reaction stays free as a thin one).
+
+ Notes
+ -----
+ The PolytopeSampler code is on the MATLAB path only while this function
+ runs. The sampler needs its compiled mex solver (a sparse Cholesky
+ factorisation); there is no MATLAB version of it. The files are downloaded
+ on first use (downloadPolytopeSolver). If there is no bundle for the platform
+ (Linux on ARM) or it cannot be downloaded, the function stops
+ with an error that names the cause. Point the environment variable
+ RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle to use files that you
+ have. The bundles are built from the C++ source in the toolbox-assets
+ repository (third_party/PolytopeSamplerMatlab and polytope-solver); RAVEN
+ holds no C++ source of the solver.
+
+ The sampler warns if it stopped before nSamples effective samples were
+ reached, if the samples violate a constraint, or if a variable is unbounded
+ (sample:terminate, sample:residual and Polytope:Unbounded). It errors if
+ the model has no feasible flux distribution, and if the flux ranges are so
+ small or so different that the solver cannot keep the mass balances even
+ after the fallback (the draws are not returned then). It warns (with the
+ identifier RAVEN:sampling) if it had to fix thin reactions that are coupled
+ to wider ones to get draws.
+
+ Recommended run configuration, from timings on yeast-GEM and an enzyme
+ constrained yeast model. A chain is serial in its main loop; the solver
+ threads speed up only the double-double part. For many chains, run
+ independent chains with one core each (for example one MATLAB process or job
+ per chain with 'threads', 1, or 'nWorkers' with one core per worker) and
+ combine the draws; this gives the most effective samples per core-second. To
+ get one long chain on a large model (several thousand reactions) quickly,
+ use the 'openmp' build with up to 4 threads on 4 cores. Do not ask for more
+ threads or workers than cores: oversubscribed cores slow every chain down.
+ Check info.rhatMax (below 1.01) and info.terminateReason ('samples').
+
+ Examples
+ --------
+     solutions = sampleCRHMC(model, 1000, 1);
+     solutions = randomSampling(model, 1000, 'method', 'crhmc', 'seed', 1);
+     % exact polytope, reuse of flux ranges
+     [~, info] = sampleCRHMC(model, 500, 1, 'minFluxWidth', 0);
+     solutions = sampleCRHMC(model, 500, 2, 'fluxBounds', info.fluxBounds);
+
+ See also
+ --------
+ <a href="randomSampling.html" class="code" title="function [solutions, goodRxns, info]=randomSampling(model,varargin)">randomSampling</a>, <a href="sampleCHRR.html" class="code" title="function [solutions, info] = sampleCHRR(model, nSamples, thinning, nBurnin, seed, fixedWidthTol, runParallel)">sampleCHRR</a>, <a href="sampleACHR.html" class="code" title="function solutions = sampleACHR(model, nSamples, thinning, warmup, seed)">sampleACHR</a>, <a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varargin)">getAllowedBounds</a>, downloadPolytopeSolver</pre></div>
+
+<!-- crossreference -->
+<h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+This function calls:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varargin)">getAllowedBounds</a>	getAllowedBounds  Return the minimal and maximal fluxes through reactions.</li><li><a href="selectCRHMCDraws.html" class="code" title="function cols = selectCRHMCDraws(nDraws, nSamples)">selectCRHMCDraws</a>	selectCRHMCDraws  Choose the columns to return from the draws of several chains.</li></ul>
+This function is called by:
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="randomSampling.html" class="code" title="function [solutions, goodRxns, info]=randomSampling(model,varargin)">randomSampling</a>	randomSampling  Sample the flux solution space (entry point for all samplers).</li></ul>
+<!-- crossreference -->
+
+<h2><a name="_subfunctions"></a>SUBFUNCTIONS <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<ul style="list-style-image:url(../matlabicon.gif)">
+<li><a href="#_sub1" class="code">function mode = getInject(inject, k)</a></li><li><a href="#_sub2" class="code">function [out, reason] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, inject)</a></li><li><a href="#_sub3" class="code">function ess = returnedESS(T, solutions, nReturned)</a></li><li><a href="#_sub4" class="code">function tf = isRealScalar(x)</a></li><li><a href="#_sub5" class="code">function [binDir, build, reason] = selectSolver(solverBuild)</a></li><li><a href="#_sub6" class="code">function checkSolver(binDir, reason, build)</a></li><li><a href="#_sub7" class="code">function [ok, cause] = solverLoads()</a></li><li><a href="#_sub8" class="code">function clearSolverNames()</a></li><li><a href="#_sub9" class="code">function [lb, ub, fixedRxns, thinFree] = fixThinReactions(model, fb, minFluxWidth, runParallel)</a></li><li><a href="#_sub10" class="code">function [lbf, ubf] = pin(idx)</a></li><li><a href="#_sub11" class="code">function lostIdx = rangeLost(set1, set2, check, quick, anyOnly)</a></li><li><a href="#_sub12" class="code">function cur = keepBlocked(cur, check)</a></li><li><a href="#_sub13" class="code">function acc = resolve(set2, check)</a></li><li><a href="#_sub14" class="code">function [lbf, ubf, x] = pinAtVertex(model, fb, idx)</a></li><li><a href="#_sub15" class="code">function loss = rangeLoss(model, idx, fb0, tol, runParallel, anyOnly)</a></li><li><a href="#_sub16" class="code">function [loss, nSolved] = rangeLossChunk(model, idx, fb0, tol, anyOnly)</a></li><li><a href="#_sub17" class="code">function [x, hs] = solveEnd(model, idx, j, sgn, hs)</a></li></ul>
+
+<h2><a name="_source"></a>SOURCE CODE <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
+<div class="fragment"><pre>0001 <a name="_sub0" href="#_subfunctions" class="code">function [solutions, info] = sampleCRHMC(model, varargin)</a>
+0002 <span class="comment">% sampleCRHMC  Constrained Riemannian Hamiltonian Monte Carlo flux sampling.</span>
+0003 <span class="comment">%</span>
+0004 <span class="comment">% Draws near-uniform flux vectors from the flux polytope</span>
+0005 <span class="comment">% {v : S*v = 0, lb &lt;= v &lt;= ub}, using Constrained Riemannian Hamiltonian</span>
+0006 <span class="comment">% Monte Carlo (Kook, Lee, Shen and Vempala 2022, NeurIPS, arXiv:2202.01908)</span>
+0007 <span class="comment">% as implemented in the MATLAB package PolytopeSampler (Chen et al. 2023,</span>
+0008 <span class="comment">% https://github.com/ConstrainedSampler/PolytopeSamplerMatlab, GPL-3.0),</span>
+0009 <span class="comment">% which is included in src/external/PolytopeSampler with the changes listed in</span>
+0010 <span class="comment">% its README. The chain moves in the subspace S*v = 0 with the Hessian of the</span>
+0011 <span class="comment">% logarithmic barrier of the bounds as Riemannian metric, so the step shrinks</span>
+0012 <span class="comment">% near a bound and stretches along the long directions of the polytope. The</span>
+0013 <span class="comment">% package removes reactions that are fixed by the stoichiometry and the bounds</span>
+0014 <span class="comment">% with an interior-point method, tunes the step size and the regularisation</span>
+0015 <span class="comment">% while it samples, and stops when the effective sample size reaches nSamples,</span>
+0016 <span class="comment">% so the returned columns are close to independent. The method needs neither</span>
+0017 <span class="comment">% rounding nor a nullspace basis and works with the sparse stoichiometric</span>
+0018 <span class="comment">% matrix, which makes it suited to large and ill-conditioned polytopes such as</span>
+0019 <span class="comment">% enzyme-constrained models.</span>
+0020 <span class="comment">%</span>
+0021 <span class="comment">% Constraints to condition on (for example a biomass lower bound or measured</span>
+0022 <span class="comment">% exchange fluxes) are set on the model before the call.</span>
+0023 <span class="comment">%</span>
+0024 <span class="comment">% Reactions whose flux range is below minFluxWidth (default 1e-6) are fixed</span>
+0025 <span class="comment">% before sampling, unless fixing them takes range away from a reaction that is</span>
+0026 <span class="comment">% wider than minFluxWidth. A reaction with a range of almost zero slows the</span>
+0027 <span class="comment">% sampler down when it is sampled exactly. On yeast-GEM, 17 reactions have a</span>
+0028 <span class="comment">% range between 1e-9 and 1e-6 and are coupled to 170 wider reactions (growth</span>
+0029 <span class="comment">% among them, with a range of 0.08) through coefficients of about 1e-6. 300</span>
+0030 <span class="comment">% steps of the sampler took 13 to 19 s with them free and 3 s with them fixed,</span>
+0031 <span class="comment">% but fixing them fixed the 170 wider reactions as well (growth was then</span>
+0032 <span class="comment">% sampled as 0).</span>
+0033 <span class="comment">% A reaction that is blocked (range below 1e-9) is fixed at once. A</span>
+0034 <span class="comment">% reaction with a small range above that is fixed to the end of its range</span>
+0035 <span class="comment">% nearest to zero only after a second flux variability analysis of the wider</span>
+0036 <span class="comment">% reactions shows that none of them loses range. A reaction that is coupled to</span>
+0037 <span class="comment">% a wider one (for example an enzyme usage that is 1e-7 times the flux through</span>
+0038 <span class="comment">% its reaction) stays free and is sampled exactly (info.thinFreeRxns). The</span>
+0039 <span class="comment">% ranges come from flux variability analysis, which takes two LPs per</span>
+0040 <span class="comment">% reaction; pass fluxBounds from an earlier run (info.fluxBounds) to skip the</span>
+0041 <span class="comment">% first analysis (the second one still runs when such reactions exist).</span>
+0042 <span class="comment">%</span>
+0043 <span class="comment">% Parameters</span>
+0044 <span class="comment">% ----------</span>
+0045 <span class="comment">% model : struct</span>
+0046 <span class="comment">%     a model structure. Every reaction must have a finite range, either from</span>
+0047 <span class="comment">%     its own bounds or implied by the other constraints.</span>
+0048 <span class="comment">%</span>
+0049 <span class="comment">% Name-Value Arguments</span>
+0050 <span class="comment">% --------------------</span>
+0051 <span class="comment">% nSamples : double</span>
+0052 <span class="comment">%     number of flux vectors to return, a positive integer (default 1000). The</span>
+0053 <span class="comment">%     sampler runs until the estimated effective sample sizes of all chains</span>
+0054 <span class="comment">%     (lanes and workers) together exceed this number (each chain then holds</span>
+0055 <span class="comment">%     about nSamples divided by the number of chains effective draws). The</span>
+0056 <span class="comment">%     draws that it keeps can be a few percent fewer than nSamples</span>
+0057 <span class="comment">%     (info.nSamplesDrawn), in which case all of them are returned; if there</span>
+0058 <span class="comment">%     are more, exactly nSamples columns are returned, and the number of</span>
+0059 <span class="comment">%     draws of the chains (info.nReturned) differs by at most one: a chain</span>
+0060 <span class="comment">%     with fewer draws returns all of them and the other chains share the</span>
+0061 <span class="comment">%     rest. If nSamples is below the number of chains, only some chains</span>
+0062 <span class="comment">%     contribute. The draws of a chain are evenly spaced over its length, in</span>
+0063 <span class="comment">%     draw order, and the columns of one chain are consecutive.</span>
+0064 <span class="comment">% seed : double</span>
+0065 <span class="comment">%     random seed for reproducibility, a non-negative integer below 2^32</span>
+0066 <span class="comment">%     (default: a new seed from the clock and the process, so that runs</span>
+0067 <span class="comment">%     differ also between MATLAB sessions; it is returned in info.seed). The</span>
+0068 <span class="comment">%     global random stream of the caller is neither used nor changed. The chains</span>
+0069 <span class="comment">%     of several workers use independent random streams of this seed. The same</span>
+0070 <span class="comment">%     seed gives the same samples only with the same solver files (see the</span>
+0071 <span class="comment">%     README of the package).</span>
+0072 <span class="comment">% maxTime : double</span>
+0073 <span class="comment">%     longest run time of the sampler in seconds (default 28800, 8 hours). If the</span>
+0074 <span class="comment">%     effective sample size has not reached nSamples by then, the samples drawn</span>
+0075 <span class="comment">%     so far are returned with a warning. On ecYeastGEM and Human-GEM, runs of</span>
+0076 <span class="comment">%     4 hours on up to 3 cores agreed with each other.</span>
+0077 <span class="comment">% nWorkers : double</span>
+0078 <span class="comment">%     number of parallel chains of the sampler (default 1). The returned</span>
+0079 <span class="comment">%     samples come from all chains. Requires the MATLAB Parallel Computing</span>
+0080 <span class="comment">%     Toolbox.</span>
+0081 <span class="comment">% minFluxWidth : double</span>
+0082 <span class="comment">%     reactions whose flux range (from flux variability analysis) is below</span>
+0083 <span class="comment">%     this value are fixed before sampling if that takes no range away from a</span>
+0084 <span class="comment">%     wider reaction (see above); a finite non-negative number (default 1e-6).</span>
+0085 <span class="comment">%     0 samples the exact polytope, which can be slower when some reactions</span>
+0086 <span class="comment">%     have a very small range.</span>
+0087 <span class="comment">% fluxBounds : double</span>
+0088 <span class="comment">%     nRxns-by-2 matrix of the minimal and maximal flux of every reaction (as</span>
+0089 <span class="comment">%     returned by getAllowedBounds, or in info.fluxBounds of an earlier call</span>
+0090 <span class="comment">%     with the same constraints; no lower value above its upper value).</span>
+0091 <span class="comment">%     Default: calculated with getAllowedBounds when minFluxWidth is above 0,</span>
+0092 <span class="comment">%     without the linear program of an end that an earlier solution already</span>
+0093 <span class="comment">%     has at the model bound (option verifyEnds of getAllowedBounds); the ends</span>
+0094 <span class="comment">%     then differ from the solver's optimum by at most 1e-9.</span>
+0095 <span class="comment">% solverThreshold : double</span>
+0096 <span class="comment">%     the sampler recomputes a lane of its linear algebra in double-double</span>
+0097 <span class="comment">%     precision when the accuracy estimate of the double precision result is</span>
+0098 <span class="comment">%     above this value (default 1e-1). A larger value is faster and less</span>
+0099 <span class="comment">%     accurate. On Human-GEM, 1e-1 lets 28% of the lanes use the double</span>
+0100 <span class="comment">%     precision result instead of 4% at 1e-2; the log-density error over all</span>
+0101 <span class="comment">%     lanes is about 0.04 (standard deviation) and the acceptance rate does</span>
+0102 <span class="comment">%     not change. On ecYeastGEM the accuracy estimates of all lanes are above</span>
+0103 <span class="comment">%     both values, so every lane is recomputed in double-double precision at</span>
+0104 <span class="comment">%     1e-2 and at 1e-1, and the value changes nothing. Use 1e-2 for the most</span>
+0105 <span class="comment">%     accurate steps.</span>
+0106 <span class="comment">% solverBuild : char</span>
+0107 <span class="comment">%     which compiled solver to use: 'auto' (default), 'openmp' or 'serial'.</span>
+0108 <span class="comment">%     'openmp' runs the double-double lanes in parallel threads and is</span>
+0109 <span class="comment">%     available for Linux. 'serial' is available on every platform. 'auto'</span>
+0110 <span class="comment">%     takes 'openmp' where it is available and loads, and 'serial' otherwise</span>
+0111 <span class="comment">%     (with a warning, RAVEN:sampling, if the OpenMP files do not load, for</span>
+0112 <span class="comment">%     example without libgomp.so.1). An explicit 'openmp' stops with an error</span>
+0113 <span class="comment">%     in that case. Both give</span>
+0114 <span class="comment">%     the same numbers bit by bit. The files come from the toolbox-assets</span>
+0115 <span class="comment">%     repository (see downloadPolytopeSolver).</span>
+0116 <span class="comment">% threads : double</span>
+0117 <span class="comment">%     number of threads of the 'openmp' solver build (at most 4, the number of</span>
+0118 <span class="comment">%     lanes of the solver). Default: maxNumCompThreads for one worker and 1</span>
+0119 <span class="comment">%     for several workers. Ignored by the 'serial' build.</span>
+0120 <span class="comment">% maxStep : double</span>
+0121 <span class="comment">%     largest number of steps of the sampler (default Inf), for runs of fixed</span>
+0122 <span class="comment">%     length.</span>
+0123 <span class="comment">% runParallel : logical</span>
+0124 <span class="comment">%     run the flux variability analysis of minFluxWidth in parallel (default</span>
+0125 <span class="comment">%     true; requires the MATLAB Parallel Computing Toolbox, without it the</span>
+0126 <span class="comment">%     analysis runs serially).</span>
+0127 <span class="comment">% fallback : logical</span>
+0128 <span class="comment">%     if the exact treatment of thin reactions that are coupled to wider ones</span>
+0129 <span class="comment">%     (they stay free, see above) makes the problem numerically unsamplable,</span>
+0130 <span class="comment">%     redo the run with these reactions fixed (default true). The condition is</span>
+0131 <span class="comment">%     the error of the sampler that the flux ranges are too small or too</span>
+0132 <span class="comment">%     different for the solver (Polytope:Numerical), or draws that miss the</span>
+0133 <span class="comment">%     mass balances by more than 1e-4 of the size of the terms. The reactions</span>
+0134 <span class="comment">%     are then fixed to the end of their range nearest to zero in one feasible</span>
+0135 <span class="comment">%     flux distribution, as for minFluxWidth above; the reactions that they</span>
+0136 <span class="comment">%     leave with a range below minFluxWidth (a flux variability analysis of the</span>
+0137 <span class="comment">%     model with them fixed) are fixed at the same flux distribution. The run</span>
+0138 <span class="comment">%     is repeated (with the same maxTime), the draws are checked again, and a</span>
+0139 <span class="comment">%     warning with the identifier RAVEN:sampling names the number of fixed</span>
+0140 <span class="comment">%     reactions. The</span>
+0141 <span class="comment">%     reactions that are coupled to them can lose range in this run (the</span>
+0142 <span class="comment">%     draws are skewed), and info.fallback is true. With false, the function</span>
+0143 <span class="comment">%     stops with an error after the first failure, so that only the exact</span>
+0144 <span class="comment">%     treatment is used. If the repeated run fails as well, the function</span>
+0145 <span class="comment">%     stops with an error that gives both reasons.</span>
+0146 <span class="comment">%</span>
+0147 <span class="comment">% Returns</span>
+0148 <span class="comment">% -------</span>
+0149 <span class="comment">% solutions : double</span>
+0150 <span class="comment">%     nRxns-by-nSamples matrix of flux vectors.</span>
+0151 <span class="comment">% info : struct</span>
+0152 <span class="comment">%     nSamplesDrawn (columns drawn before the selection of nSamples), prepareTime,</span>
+0153 <span class="comment">%     sampleTime (summed over the workers) and fvaTime in seconds,</span>
+0154 <span class="comment">%     nDimensions (the number of free variables after the removal of fixed</span>
+0155 <span class="comment">%     reactions, not the dimension of the polytope: it ignores the equality</span>
+0156 <span class="comment">%     constraints that remain), dimension (nDimensions minus the rank of the</span>
+0157 <span class="comment">%     remaining equality constraints, the dimension of the polytope that is</span>
+0158 <span class="comment">%     sampled; this assumes that the remaining equality constraints have full</span>
+0159 <span class="comment">%     rank), rhat (split R-hat of every reaction over the chains, each</span>
+0160 <span class="comment">%     chain cut in two halves; below 1.01 means the chains agree; it uses all</span>
+0161 <span class="comment">%     drawn columns, also those that are not returned), rhatMax (its</span>
+0162 <span class="comment">%     maximum), ess (smallest effective sample size over the free reactions,</span>
+0163 <span class="comment">%     for each chain, calculated from the returned draws when fewer than</span>
+0164 <span class="comment">%     the drawn ones are returned), nDraws (draws of each chain, after thinning by the sampler and</span>
+0165 <span class="comment">%     before the selection of nSamples), nReturned (draws of each chain in</span>
+0166 <span class="comment">%     solutions), terminate (1 if the effective sample size was</span>
+0167 <span class="comment">%     reached, 2 for maxTime, maxStep or the memory limit, 3 if the step size</span>
+0168 <span class="comment">%     became too small, negative if another worker stopped) and</span>
+0169 <span class="comment">%     terminateReason ('samples', 'maxTime', 'maxStep', 'memory', 'stepSize' or</span>
+0170 <span class="comment">%     'other worker') of each chain, fixedRxns (indices of the reactions</span>
+0171 <span class="comment">%     fixed because of minFluxWidth), thinFreeRxns (reactions with a range</span>
+0172 <span class="comment">%     below minFluxWidth that stay free because they are coupled to a wider</span>
+0173 <span class="comment">%     reaction), fluxBounds (the flux ranges used, empty if minFluxWidth is 0</span>
+0174 <span class="comment">%     and none were given), seed (the seed of the sampler), solverBuild</span>
+0175 <span class="comment">%     ('openmp' or 'serial') and threads (threads used by the solver),</span>
+0176 <span class="comment">%     fallback (true if the run was repeated with the thin reactions fixed, see</span>
+0177 <span class="comment">%     the option fallback) and fallbackReason (why the first run failed, empty</span>
+0178 <span class="comment">%     if there was no fallback). With a fallback, fixedRxns and thinFreeRxns</span>
+0179 <span class="comment">%     describe the repeated run (no reaction stays free as a thin one).</span>
+0180 <span class="comment">%</span>
+0181 <span class="comment">% Notes</span>
+0182 <span class="comment">% -----</span>
+0183 <span class="comment">% The PolytopeSampler code is on the MATLAB path only while this function</span>
+0184 <span class="comment">% runs. The sampler needs its compiled mex solver (a sparse Cholesky</span>
+0185 <span class="comment">% factorisation); there is no MATLAB version of it. The files are downloaded</span>
+0186 <span class="comment">% on first use (downloadPolytopeSolver). If there is no bundle for the platform</span>
+0187 <span class="comment">% (Linux on ARM) or it cannot be downloaded, the function stops</span>
+0188 <span class="comment">% with an error that names the cause. Point the environment variable</span>
+0189 <span class="comment">% RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle to use files that you</span>
+0190 <span class="comment">% have. The bundles are built from the C++ source in the toolbox-assets</span>
+0191 <span class="comment">% repository (third_party/PolytopeSamplerMatlab and polytope-solver); RAVEN</span>
+0192 <span class="comment">% holds no C++ source of the solver.</span>
+0193 <span class="comment">%</span>
+0194 <span class="comment">% The sampler warns if it stopped before nSamples effective samples were</span>
+0195 <span class="comment">% reached, if the samples violate a constraint, or if a variable is unbounded</span>
+0196 <span class="comment">% (sample:terminate, sample:residual and Polytope:Unbounded). It errors if</span>
+0197 <span class="comment">% the model has no feasible flux distribution, and if the flux ranges are so</span>
+0198 <span class="comment">% small or so different that the solver cannot keep the mass balances even</span>
+0199 <span class="comment">% after the fallback (the draws are not returned then). It warns (with the</span>
+0200 <span class="comment">% identifier RAVEN:sampling) if it had to fix thin reactions that are coupled</span>
+0201 <span class="comment">% to wider ones to get draws.</span>
+0202 <span class="comment">%</span>
+0203 <span class="comment">% Recommended run configuration, from timings on yeast-GEM and an enzyme</span>
+0204 <span class="comment">% constrained yeast model. A chain is serial in its main loop; the solver</span>
+0205 <span class="comment">% threads speed up only the double-double part. For many chains, run</span>
+0206 <span class="comment">% independent chains with one core each (for example one MATLAB process or job</span>
+0207 <span class="comment">% per chain with 'threads', 1, or 'nWorkers' with one core per worker) and</span>
+0208 <span class="comment">% combine the draws; this gives the most effective samples per core-second. To</span>
+0209 <span class="comment">% get one long chain on a large model (several thousand reactions) quickly,</span>
+0210 <span class="comment">% use the 'openmp' build with up to 4 threads on 4 cores. Do not ask for more</span>
+0211 <span class="comment">% threads or workers than cores: oversubscribed cores slow every chain down.</span>
+0212 <span class="comment">% Check info.rhatMax (below 1.01) and info.terminateReason ('samples').</span>
+0213 <span class="comment">%</span>
+0214 <span class="comment">% Examples</span>
+0215 <span class="comment">% --------</span>
+0216 <span class="comment">%     solutions = sampleCRHMC(model, 1000, 1);</span>
+0217 <span class="comment">%     solutions = randomSampling(model, 1000, 'method', 'crhmc', 'seed', 1);</span>
+0218 <span class="comment">%     % exact polytope, reuse of flux ranges</span>
+0219 <span class="comment">%     [~, info] = sampleCRHMC(model, 500, 1, 'minFluxWidth', 0);</span>
+0220 <span class="comment">%     solutions = sampleCRHMC(model, 500, 2, 'fluxBounds', info.fluxBounds);</span>
+0221 <span class="comment">%</span>
+0222 <span class="comment">% See also</span>
+0223 <span class="comment">% --------</span>
+0224 <span class="comment">% randomSampling, sampleCHRR, sampleACHR, getAllowedBounds, downloadPolytopeSolver</span>
+0225 
+0226 p = parseRAVENargs(varargin, {<span class="string">'nSamples'</span>,1000; <span class="string">'seed'</span>,[]; <span class="string">'maxTime'</span>,28800; <span class="string">'nWorkers'</span>,1; <span class="keyword">...</span>
+0227     <span class="string">'minFluxWidth'</span>,1e-6; <span class="string">'fluxBounds'</span>,[]; <span class="string">'solverThreshold'</span>,1e-1; <span class="string">'solverBuild'</span>,<span class="string">'auto'</span>; <span class="keyword">...</span>
+0228     <span class="string">'threads'</span>,[]; <span class="string">'maxStep'</span>,Inf; <span class="string">'runParallel'</span>,true; <span class="string">'fallback'</span>,true; <span class="string">'testInject'</span>,{}});
+0229 nSamples = p.nSamples;
+0230 seed = p.seed;
+0231 maxTime = p.maxTime;
+0232 nWorkers = p.nWorkers;
+0233 <span class="keyword">if</span> isempty(nSamples); nSamples = 1000; <span class="keyword">end</span>
+0234 <span class="keyword">if</span> isempty(maxTime); maxTime = 28800; <span class="keyword">end</span>
+0235 <span class="keyword">if</span> isempty(nWorkers); nWorkers = 1; <span class="keyword">end</span>
+0236 <span class="keyword">if</span> ~<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(nSamples) || ~isfinite(nSamples) || nSamples &lt; 1 || nSamples ~= floor(nSamples)
+0237     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: nSamples must be a positive integer.'</span>);
+0238 <span class="keyword">end</span>
+0239 <span class="keyword">if</span> ~isempty(seed) &amp;&amp; ~(<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(seed) &amp;&amp; seed &gt;= 0 &amp;&amp; seed == floor(seed) &amp;&amp; seed &lt; 2^32)
+0240     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: the seed must be a non-negative integer below 2^32.'</span>);
+0241 <span class="keyword">end</span>
+0242 <span class="keyword">if</span> ~<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(maxTime) || ~(maxTime &gt; 0)
+0243     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: maxTime must be a positive number of seconds.'</span>);
+0244 <span class="keyword">end</span>
+0245 <span class="keyword">if</span> ~<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(nWorkers) || ~(nWorkers &gt;= 1) || (nWorkers ~= floor(nWorkers))
+0246     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: nWorkers must be a positive integer.'</span>);
+0247 <span class="keyword">end</span>
+0248 <span class="keyword">if</span> ~<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(p.maxStep) || ~(p.maxStep &gt;= 1)
+0249     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: maxStep must be a number of at least 1 (Inf for no limit).'</span>);
+0250 <span class="keyword">end</span>
+0251 <span class="keyword">if</span> ~isempty(p.threads) &amp;&amp; (~<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(p.threads) || ~isfinite(p.threads) || p.threads &lt; 1)
+0252     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: threads must be a finite number of at least 1.'</span>);
+0253 <span class="keyword">end</span>
+0254 <span class="keyword">if</span> ~<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(p.minFluxWidth) || ~isfinite(p.minFluxWidth) || p.minFluxWidth &lt; 0
+0255     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: minFluxWidth must be a finite non-negative number.'</span>);
+0256 <span class="keyword">end</span>
+0257 <span class="keyword">if</span> ~<a href="#_sub4" class="code" title="subfunction tf = isRealScalar(x)">isRealScalar</a>(p.solverThreshold) || ~(p.solverThreshold &gt;= 0)
+0258     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: solverThreshold must be a non-negative number.'</span>);
+0259 <span class="keyword">end</span>
+0260 <span class="keyword">if</span> ~((islogical(p.runParallel) || isnumeric(p.runParallel)) &amp;&amp; isscalar(p.runParallel) &amp;&amp; ismember(p.runParallel, [0 1]))
+0261     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: runParallel must be true or false.'</span>);
+0262 <span class="keyword">end</span>
+0263 <span class="keyword">if</span> ~(ischar(p.solverBuild) || (isstring(p.solverBuild) &amp;&amp; isscalar(p.solverBuild))) || <span class="keyword">...</span>
+0264         ~ismember(char(p.solverBuild), {<span class="string">'auto'</span>, <span class="string">'openmp'</span>, <span class="string">'serial'</span>})
+0265     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: solverBuild must be ''auto'', ''openmp'' or ''serial''.'</span>);
+0266 <span class="keyword">end</span>
+0267 solverBuild = char(p.solverBuild);
+0268 <span class="keyword">if</span> ~((islogical(p.fallback) || isnumeric(p.fallback)) &amp;&amp; isscalar(p.fallback) &amp;&amp; ismember(p.fallback, [0 1]))
+0269     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: fallback must be true or false.'</span>);
+0270 <span class="keyword">end</span>
+0271 useFallback = logical(p.fallback);
+0272 inject = p.testInject; <span class="comment">% for the tests: failure to inject into the attempts, e.g. {'numerical', ''}</span>
+0273 <span class="keyword">if</span> ischar(inject)
+0274     inject = {inject};
+0275 <span class="keyword">end</span>
+0276 
+0277 nRxns = numel(model.rxns);
+0278 <span class="keyword">if</span> any(model.lb &gt; model.ub)
+0279     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: some reactions have a lower bound above the upper bound.'</span>);
+0280 <span class="keyword">end</span>
+0281 <span class="keyword">if</span> any(~isfinite(model.lb) | ~isfinite(model.ub))
+0282     error(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: every reaction needs finite lower and upper bounds. '</span> <span class="keyword">...</span>
+0283         <span class="string">'Set the unbounded reactions to the largest flux that is possible.'</span>]);
+0284 <span class="keyword">end</span>
+0285 fluxBounds = p.fluxBounds;
+0286 <span class="keyword">if</span> ~isempty(fluxBounds)
+0287     <span class="keyword">if</span> ~isnumeric(fluxBounds) || ~isequal(size(fluxBounds), [nRxns 2]) || any(~isfinite(fluxBounds(:)))
+0288         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: fluxBounds must be a finite nRxns-by-2 matrix.'</span>);
+0289     <span class="keyword">end</span>
+0290     <span class="keyword">if</span> any(fluxBounds(:, 1) &gt; fluxBounds(:, 2))
+0291         error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'sampleCRHMC: fluxBounds has reactions with a minimal flux above the maximal flux.'</span>);
+0292     <span class="keyword">end</span>
+0293 <span class="keyword">end</span>
+0294 
+0295 <span class="comment">% the sampler works with S*v = 0; a right-hand side of the mass balances is not used</span>
+0296 lpModel = model;
+0297 <span class="keyword">if</span> isfield(model, <span class="string">'b'</span>) &amp;&amp; any(model.b(:) ~= 0)
+0298     warning(<span class="string">'RAVEN:sampling'</span>, <span class="string">'sampleCRHMC: model.b is not zero. The sampler uses S*v = 0 and ignores model.b.'</span>);
+0299 <span class="keyword">end</span>
+0300 lpModel.b = zeros(size(model.S, 1), 1);
+0301 lpModel.c = zeros(nRxns, 1);
+0302 
+0303 <span class="comment">% a feasible flux distribution; the sampler would fail without a clear message</span>
+0304 sol = solveLP(lpModel);
+0305 <span class="keyword">if</span> isempty(sol.f) || isempty(sol.x) || sol.stat &lt; 0
+0306     error(<span class="string">'RAVEN:sampling'</span>, <span class="string">'sampleCRHMC: the model has no feasible flux distribution with its bounds.'</span>);
+0307 <span class="keyword">end</span>
+0308 
+0309 <span class="comment">% fix the reactions with a range below minFluxWidth</span>
+0310 lb = model.lb(:);
+0311 ub = model.ub(:);
+0312 fixedRxns = zeros(0, 1);
+0313 thinFreeRxns = zeros(0, 1);
+0314 fvaTime = 0;
+0315 <span class="keyword">if</span> p.minFluxWidth &gt; 0
+0316     <span class="keyword">if</span> isempty(fluxBounds)
+0317         t = tic;
+0318         [minFlux, maxFlux] = <a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varargin)">getAllowedBounds</a>(lpModel, <span class="string">'runParallel'</span>, p.runParallel, <span class="string">'verifyEnds'</span>, true);
+0319         fvaTime = toc(t);
+0320         <span class="comment">% solver noise can give a maximum just below the minimum: the ranges</span>
+0321         <span class="comment">% are returned in info.fluxBounds and accepted again as fluxBounds</span>
+0322         fluxBounds = [minFlux(:), max(maxFlux(:), minFlux(:))];
+0323         <span class="keyword">if</span> any(~isfinite(fluxBounds(:)))
+0324             error(<span class="string">'RAVEN:sampling'</span>, <span class="string">'sampleCRHMC: the flux ranges of some reactions could not be calculated.'</span>);
+0325         <span class="keyword">end</span>
+0326     <span class="keyword">end</span>
+0327     [lb, ub, fixedRxns, thinFreeRxns] = <a href="#_sub9" class="code" title="subfunction [lb, ub, fixedRxns, thinFree] = fixThinReactions(model, fb, minFluxWidth, runParallel)">fixThinReactions</a>(lpModel, fluxBounds, p.minFluxWidth, p.runParallel);
+0328 <span class="keyword">end</span>
+0329 
+0330 <span class="comment">% Polytope code lives in a folder that genpath skips, so that its generic</span>
+0331 <span class="comment">% function names (sample, integrate, ...) do not enter the user's path.</span>
+0332 root = fullfile(findRAVENroot(), <span class="string">'src'</span>, <span class="string">'external'</span>, <span class="string">'PolytopeSampler'</span>, <span class="string">'resources'</span>);
+0333 binRoot = fullfile(root, <span class="string">'bin'</span>);
+0334 [binDir, build, noSolverReason] = <a href="#_sub5" class="code" title="subfunction [binDir, build, reason] = selectSolver(solverBuild)">selectSolver</a>(solverBuild);
+0335 oldPath = path;
+0336 restorePath = onCleanup(@() path(oldPath));
+0337 addpath(genpath(fullfile(root, <span class="string">'code'</span>)));
+0338 <span class="keyword">if</span> isfolder(binRoot)
+0339     addpath(binRoot);
+0340 <span class="keyword">end</span>
+0341 <span class="keyword">if</span> ~isempty(binDir)
+0342     addpath(binDir);
+0343 <span class="keyword">end</span>
+0344 <span class="keyword">if</span> strcmp(solverBuild, <span class="string">'auto'</span>) &amp;&amp; strcmp(build, <span class="string">'openmp'</span>)
+0345     <span class="comment">% the OpenMP files may not load (for example without libgomp.so.1): use the serial build then</span>
+0346     [loadable, cause] = <a href="#_sub7" class="code" title="subfunction [ok, cause] = solverLoads()">solverLoads</a>();
+0347     <span class="keyword">if</span> ~loadable
+0348         warning(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: the OpenMP build of the solver cannot be loaded (%s); '</span> <span class="keyword">...</span>
+0349             <span class="string">'the serial build is used.'</span>], cause);
+0350         path(oldPath);
+0351         addpath(genpath(fullfile(root, <span class="string">'code'</span>)));
+0352         <span class="keyword">if</span> isfolder(binRoot)
+0353             addpath(binRoot);
+0354         <span class="keyword">end</span>
+0355         [binDir, build, noSolverReason] = <a href="#_sub5" class="code" title="subfunction [binDir, build, reason] = selectSolver(solverBuild)">selectSolver</a>(<span class="string">'serial'</span>);   <span class="comment">% clears the loaded names</span>
+0356         <span class="keyword">if</span> ~isempty(binDir)
+0357             addpath(binDir);
+0358         <span class="keyword">end</span>
+0359     <span class="keyword">end</span>
+0360 <span class="keyword">end</span>
+0361 <a href="#_sub6" class="code" title="subfunction checkSolver(binDir, reason, build)">checkSolver</a>(binDir, noSolverReason, build);
+0362 
+0363 threads = p.threads;
+0364 <span class="keyword">if</span> isempty(threads)
+0365     <span class="keyword">if</span> nWorkers == 1
+0366         threads = maxNumCompThreads;
+0367     <span class="keyword">else</span>
+0368         threads = 1;
+0369     <span class="keyword">end</span>
+0370 <span class="keyword">end</span>
+0371 threads = max(1, min(4, floor(threads)));
+0372 <span class="keyword">if</span> ~strcmp(build, <span class="string">'openmp'</span>)
+0373     threads = 1;
+0374 <span class="keyword">end</span>
+0375 <span class="keyword">if</span> nWorkers &gt; 1 &amp;&amp; threads &gt; 1
+0376     warning(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: every one of the %d workers opens %d solver threads. '</span> <span class="keyword">...</span>
+0377         <span class="string">'Keep nWorkers*threads at or below the number of cores.'</span>], nWorkers, threads);
+0378 <span class="keyword">end</span>
+0379 
+0380 problem = struct(<span class="string">'Aeq'</span>, sparse(model.S), <span class="string">'beq'</span>, zeros(size(model.S, 1), 1), <span class="keyword">...</span>
+0381     <span class="string">'lb'</span>, lb, <span class="string">'ub'</span>, ub);
+0382 opts = default_options();
+0383 opts.seed = seed;
+0384 opts.maxTime = maxTime;
+0385 opts.maxStep = p.maxStep;
+0386 opts.nWorkers = nWorkers;
+0387 opts.solverThreshold = p.solverThreshold;
+0388 opts.threads = threads;
+0389 <span class="keyword">if</span> nWorkers ~= 1 &amp;&amp; isempty(ver(<span class="string">'parallel'</span>))
+0390     warning(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: the Parallel Computing Toolbox is not available, '</span> <span class="keyword">...</span>
+0391         <span class="string">'so the sampler runs one chain instead of %d.'</span>], nWorkers);
+0392 <span class="keyword">end</span>
+0393 
+0394 fallback = false;
+0395 fallbackReason = <span class="string">''</span>;
+0396 [out, reason] = <a href="#_sub2" class="code" title="subfunction [out, reason] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, inject)">attemptSample</a>(model, problem, nSamples, opts, thinFreeRxns, <a href="#_sub1" class="code" title="subfunction mode = getInject(inject, k)">getInject</a>(inject, 1));
+0397 <span class="keyword">if</span> ~isempty(reason)
+0398     <span class="keyword">if</span> ~useFallback || isempty(thinFreeRxns)
+0399         <span class="keyword">if</span> ~useFallback &amp;&amp; ~isempty(thinFreeRxns)
+0400             reason = [reason <span class="string">' The fallback that fixes the thin reactions is switched off.'</span>];
+0401         <span class="keyword">end</span>
+0402         error(<span class="string">'RAVEN:sampling'</span>, <span class="string">'sampleCRHMC: %s'</span>, reason);
+0403     <span class="keyword">end</span>
+0404     <span class="comment">% the old rule: fix the thin reactions at the end of their range nearest to</span>
+0405     <span class="comment">% zero in one feasible flux distribution, and sample again</span>
+0406     fallback = true;
+0407     fallbackReason = reason;
+0408     nFree = numel(thinFreeRxns);
+0409     fixedRxns = sort([fixedRxns; thinFreeRxns]);
+0410     thinFreeRxns = zeros(0, 1);
+0411     [lbF, ubF, vertex] = <a href="#_sub14" class="code" title="subfunction [lbf, ubf, x] = pinAtVertex(model, fb, idx)">pinAtVertex</a>(lpModel, fluxBounds, fixedRxns);
+0412     <span class="comment">% the reactions that are coupled to the fixed ones lose range: those that</span>
+0413     <span class="comment">% are left with a range below minFluxWidth are fixed at the same flux</span>
+0414     <span class="comment">% distribution (which satisfies all the fixed values), as long as there are any</span>
+0415     <span class="keyword">for</span> iter = 1:10
+0416         m2 = lpModel;
+0417         m2.lb = lbF;
+0418         m2.ub = ubF;
+0419         t = tic;
+0420         [mn, mx] = <a href="getAllowedBounds.html" class="code" title="function [minFluxes, maxFluxes, exitFlags, nSolved]=getAllowedBounds(model,varargin)">getAllowedBounds</a>(m2, <span class="string">'runParallel'</span>, p.runParallel, <span class="string">'verifyEnds'</span>, true);
+0421         fvaTime = fvaTime + toc(t);
+0422         more = find((mx(:) - mn(:) &lt; p.minFluxWidth) &amp; (ubF &gt; lbF));
+0423         <span class="keyword">if</span> isempty(more)
+0424             <span class="keyword">break</span>
+0425         <span class="keyword">end</span>
+0426         lbF(more) = min(max(vertex(more), lbF(more)), ubF(more));
+0427         ubF(more) = lbF(more);
+0428         fixedRxns = sort([fixedRxns; more]);
+0429     <span class="keyword">end</span>
+0430     problem.lb = lbF;
+0431     problem.ub = ubF;
+0432     warning(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: sampling with %d thin reactions that are coupled to wider reactions left free failed: %s '</span> <span class="keyword">...</span>
+0433         <span class="string">'The run is repeated with %d reactions fixed in total (the thin ones, and the reactions that they leave with a range below minFluxWidth), '</span> <span class="keyword">...</span>
+0434         <span class="string">'each at the end of its range nearest to zero in one feasible flux distribution. '</span> <span class="keyword">...</span>
+0435         <span class="string">'Reactions that are coupled to them can lose range, so the draws are skewed. '</span> <span class="keyword">...</span>
+0436         <span class="string">'Use ''fallback'', false to keep the exact treatment and stop with an error instead.'</span>], nFree, reason, numel(fixedRxns));
+0437     [out, reason2] = <a href="#_sub2" class="code" title="subfunction [out, reason] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, inject)">attemptSample</a>(model, problem, nSamples, opts, thinFreeRxns, <a href="#_sub1" class="code" title="subfunction mode = getInject(inject, k)">getInject</a>(inject, 2));
+0438     <span class="keyword">if</span> ~isempty(reason2)
+0439         error(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: sampling failed with the thin reactions free and after fixing them. '</span> <span class="keyword">...</span>
+0440             <span class="string">'First run: %s Second run, with %d reactions fixed: %s'</span>], reason, numel(fixedRxns), reason2);
+0441     <span class="keyword">end</span>
+0442 <span class="keyword">end</span>
+0443 
+0444 drawn = size(out.samples, 2);
+0445 reasons = cellstr(out.terminateReason);
+0446 nDraws = out.nDraws(:)';
+0447 <span class="comment">% The columns of out.samples come chain by chain (lane by lane and worker by</span>
+0448 <span class="comment">% worker). When more than nSamples were drawn, the chains contribute the same</span>
+0449 <span class="comment">% number of draws, up to one (spread evenly over its length, in draw order)</span>
+0450 <span class="comment">% so that no chain is cut off; see selectCRHMCDraws.</span>
+0451 cols = <a href="selectCRHMCDraws.html" class="code" title="function cols = selectCRHMCDraws(nDraws, nSamples)">selectCRHMCDraws</a>(nDraws, nSamples);
+0452 solutions = out.samples(:, cols);
+0453 edges = [0, cumsum(nDraws)];
+0454 nReturned = zeros(1, numel(nDraws));
+0455 <span class="keyword">for</span> c = 1:numel(nDraws)
+0456     nReturned(c) = nnz(cols &gt; edges(c) &amp; cols &lt;= edges(c+1));
+0457 <span class="keyword">end</span>
+0458 
+0459 info = struct();
+0460 info.nSamplesDrawn = drawn;
+0461 info.prepareTime = out.prepareTime;
+0462 info.sampleTime = out.sampleTime;
+0463 info.fvaTime = fvaTime;
+0464 info.nDimensions = size(out.problem.T, 2);
+0465 info.dimension = size(out.problem.T, 2) - size(out.problem.A, 1);
+0466 <span class="keyword">if</span> isfield(out, <span class="string">'summary'</span>)
+0467     info.rhat = out.summary.r_hat(:);
+0468 <span class="keyword">else</span>
+0469     info.rhat = ones(nRxns, 1);
+0470 <span class="keyword">end</span>
+0471 info.rhatMax = max(info.rhat);
+0472 <span class="keyword">if</span> isfield(out, <span class="string">'ess'</span>)
+0473     info.ess = out.ess;
+0474 <span class="keyword">else</span>
+0475     info.ess = [];
+0476 <span class="keyword">end</span>
+0477 <span class="keyword">if</span> ~isempty(info.ess) &amp;&amp; numel(cols) &lt; drawn
+0478     info.ess = <a href="#_sub3" class="code" title="subfunction ess = returnedESS(T, solutions, nReturned)">returnedESS</a>(out.problem.T, solutions, nReturned);
+0479 <span class="keyword">end</span>
+0480 info.nDraws = out.nDraws;
+0481 info.nReturned = nReturned;
+0482 info.terminate = out.terminate;
+0483 info.terminateReason = reasons(:)';
+0484 info.fixedRxns = fixedRxns;
+0485 info.thinFreeRxns = thinFreeRxns;
+0486 info.fallback = fallback;
+0487 info.fallbackReason = fallbackReason;
+0488 <span class="keyword">if</span> isfield(out, <span class="string">'opts'</span>) &amp;&amp; isfield(out.opts, <span class="string">'seed'</span>)
+0489     info.seed = out.opts.seed;
+0490 <span class="keyword">else</span>
+0491     info.seed = seed;
+0492 <span class="keyword">end</span>
+0493 info.fluxBounds = fluxBounds;
+0494 info.solverBuild = build;
+0495 info.threads = threads;
+0496 <span class="keyword">end</span>
+0497 
+0498 <a name="_sub1" href="#_subfunctions" class="code">function mode = getInject(inject, k)</a>
+0499 <span class="comment">% the failure to inject into attempt k (tests only), '' for none</span>
+0500 mode = <span class="string">''</span>;
+0501 <span class="keyword">if</span> numel(inject) &gt;= k
+0502     mode = inject{k};
+0503 <span class="keyword">end</span>
+0504 <span class="keyword">end</span>
+0505 
+0506 <a name="_sub2" href="#_subfunctions" class="code">function [out, reason] = attemptSample(model, problem, nSamples, opts, thinFreeRxns, inject)</a>
+0507 <span class="comment">% Run the sampler and check the draws against S*v = 0. reason is empty if</span>
+0508 <span class="comment">% there are draws, otherwise it says why there are none (a numerical failure</span>
+0509 <span class="comment">% of the sampler or draws that miss the mass balances). Other errors of the</span>
+0510 <span class="comment">% sampler are raised.</span>
+0511 out = [];
+0512 reason = <span class="string">''</span>;
+0513 <span class="keyword">try</span>
+0514     <span class="keyword">if</span> strcmp(inject, <span class="string">'numerical'</span>)
+0515         error(<span class="string">'Polytope:Numerical'</span>, <span class="string">'Injected numerical failure.'</span>);
+0516     <span class="keyword">end</span>
+0517     out = sample(problem, nSamples, opts);
+0518 <span class="keyword">catch</span> err
+0519     <span class="keyword">if</span> ~strcmp(err.identifier, <span class="string">'Polytope:Numerical'</span>)
+0520         error(<span class="string">'RAVEN:sampling'</span>, <span class="string">'sampleCRHMC: the sampler failed: %s'</span>, err.message);
+0521     <span class="keyword">end</span>
+0522     msg = [err.message <span class="string">' The flux ranges of the model are extremely small or very different between reactions'</span> <span class="keyword">...</span>
+0523         <span class="string">' (for example a reaction that is forced to carry a flux at the edge of what the others allow).'</span>];
+0524     <span class="keyword">if</span> ~isempty(thinFreeRxns)
+0525         msg = [msg sprintf(<span class="string">' %d reactions with a range below minFluxWidth stay free, because fixing them would take range from wider reactions.'</span>, <span class="keyword">...</span>
+0526             numel(thinFreeRxns))];
+0527     <span class="keyword">end</span>
+0528     reason = [<span class="string">'the sampler failed: '</span> msg];
+0529     <span class="keyword">return</span>
+0530 <span class="keyword">end</span>
+0531 <span class="keyword">if</span> strcmp(inject, <span class="string">'residual'</span>)
+0532     out.samples(1, :) = out.samples(1, :) + 1;
+0533 <span class="keyword">end</span>
+0534 <span class="comment">% samples that miss the mass balances are not returned</span>
+0535 resid = 0;
+0536 <span class="keyword">for</span> first = 1:1000:size(out.samples, 2)
+0537     B = out.samples(:, first:min(first+999, end));
+0538     resid = max(resid, max(abs(model.S*B) ./ (1 + abs(model.S)*abs(B)), [], <span class="string">'all'</span>));
+0539 <span class="keyword">end</span>
+0540 <span class="keyword">if</span> resid &gt; 1e-4
+0541     reason = sprintf([<span class="string">'the draws miss the mass balances (largest residual %.1e relative to the size of the terms). '</span> <span class="keyword">...</span>
+0542         <span class="string">'The solver cannot keep the constraints for this model; the flux ranges are probably extremely small or very different between reactions.'</span>], resid);
+0543     out = [];
+0544 <span class="keyword">end</span>
+0545 <span class="keyword">end</span>
+0546 
+0547 <a name="_sub3" href="#_subfunctions" class="code">function ess = returnedESS(T, solutions, nReturned)</a>
+0548 <span class="comment">% Smallest effective sample size over the free variables for each chain of the</span>
+0549 <span class="comment">% returned draws (one row of the flux vectors for every free variable).</span>
+0550 [row, col] = find(T);
+0551 [~, first] = unique(col, <span class="string">'first'</span>);
+0552 rows = row(first);
+0553 <span class="keyword">if</span> isempty(rows)
+0554     ess = nReturned; <span class="comment">% no free variables: nothing to estimate</span>
+0555     <span class="keyword">return</span>
+0556 <span class="keyword">end</span>
+0557 edges = [0, cumsum(nReturned)];
+0558 ess = zeros(1, numel(nReturned));
+0559 <span class="keyword">for</span> c = 1:numel(nReturned)
+0560     n = nReturned(c);
+0561     <span class="keyword">if</span> n &lt; 4
+0562         ess(c) = n;
+0563     <span class="keyword">else</span>
+0564         ess(c) = min(effective_sample_size(solutions(rows, edges(c)+1:edges(c+1))));
+0565     <span class="keyword">end</span>
+0566 <span class="keyword">end</span>
+0567 <span class="keyword">end</span>
+0568 
+0569 <a name="_sub4" href="#_subfunctions" class="code">function tf = isRealScalar(x)</a>
+0570 tf = isnumeric(x) &amp;&amp; isscalar(x) &amp;&amp; isreal(x);
+0571 <span class="keyword">end</span>
+0572 
+0573 <a name="_sub5" href="#_subfunctions" class="code">function [binDir, build, reason] = selectSolver(solverBuild)</a>
+0574 <span class="comment">% The folder with the mex files of the requested build, and the build. An</span>
+0575 <span class="comment">% empty folder means that there are no downloaded or given files; reason says</span>
+0576 <span class="comment">% why (files in resources/bin can still be used).</span>
+0577 <span class="keyword">persistent</span> lastDir
+0578 binDir = <span class="string">''</span>;
+0579 reason = <span class="string">''</span>;
+0580 build = <span class="string">'serial'</span>;
+0581 <span class="keyword">switch</span> solverBuild
+0582     <span class="keyword">case</span> <span class="string">'openmp'</span>
+0583         [binDir, reason] = downloadPolytopeSolver(<span class="string">'openmp'</span>);
+0584         <span class="keyword">if</span> isempty(binDir)
+0585             error(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: the OpenMP build of the solver is not available: %s. '</span> <span class="keyword">...</span>
+0586                 <span class="string">'Use ''solverBuild'', ''serial'' or ''auto''.'</span>], reason);
+0587         <span class="keyword">end</span>
+0588         build = <span class="string">'openmp'</span>;
+0589     <span class="keyword">case</span> <span class="string">'auto'</span>
+0590         <span class="keyword">if</span> isunix &amp;&amp; ~ismac
+0591             binDir = downloadPolytopeSolver(<span class="string">'openmp'</span>, true);
+0592         <span class="keyword">end</span>
+0593         <span class="keyword">if</span> ~isempty(binDir)
+0594             build = <span class="string">'openmp'</span>;
+0595         <span class="keyword">else</span>
+0596             [binDir, reason] = downloadPolytopeSolver(<span class="string">'serial'</span>);
+0597         <span class="keyword">end</span>
+0598     <span class="keyword">case</span> <span class="string">'serial'</span>
+0599         [binDir, reason] = downloadPolytopeSolver(<span class="string">'serial'</span>);
+0600 <span class="keyword">end</span>
+0601 <span class="comment">% a mex file that is loaded stays in use until it is cleared, also when the path changes</span>
+0602 <span class="keyword">if</span> ~strcmp(lastDir, binDir)
+0603     <a href="#_sub8" class="code" title="subfunction clearSolverNames()">clearSolverNames</a>();
+0604     lastDir = binDir;
+0605 <span class="keyword">end</span>
+0606 <span class="keyword">end</span>
+0607 
+0608 <a name="_sub6" href="#_subfunctions" class="code">function checkSolver(binDir, reason, build)</a>
+0609 <span class="comment">% Stop with a message that names the cause if the compiled solver is missing</span>
+0610 <span class="comment">% or cannot be loaded (the sampler would otherwise fail with an error about a</span>
+0611 <span class="comment">% missing function). The code of the sampler is on the path here.</span>
+0612 found = ~isempty(binDir);
+0613 <span class="keyword">if</span> ~found
+0614     <span class="keyword">for</span> name = {<span class="string">'PackedChol0'</span>, <span class="string">'PackedChol0SSE'</span>, <span class="string">'PackedChol0native'</span>, <span class="string">'PackedChol0arm'</span>}
+0615         found = found || exist(name{1}, <span class="string">'file'</span>) == 3;
+0616     <span class="keyword">end</span>
+0617 <span class="keyword">end</span>
+0618 <span class="keyword">if</span> ~found
+0619     reason = regexprep(reason, <span class="string">'[.\s]+$'</span>, <span class="string">''</span>);
+0620     <span class="keyword">if</span> isempty(reason)
+0621         reason = <span class="string">'no solver files were found'</span>;
+0622     <span class="keyword">end</span>
+0623     error(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: the compiled solver of the PolytopeSampler is not available: %s. '</span> <span class="keyword">...</span>
+0624         <span class="string">'Set the environment variable RAVEN_POLYTOPE_SOLVER_DIR to a folder with the bundle for this platform, '</span> <span class="keyword">...</span>
+0625         <span class="string">'(the bundles are built from the source in the toolbox-assets repository, see the help of sampleCRHMC).'</span>], reason);
+0626 <span class="keyword">end</span>
+0627 [loadable, cause] = <a href="#_sub7" class="code" title="subfunction [ok, cause] = solverLoads()">solverLoads</a>();
+0628 <span class="keyword">if</span> ~loadable
+0629     where = binDir;
+0630     <span class="keyword">if</span> isempty(where)
+0631         where = <span class="string">'src/external/PolytopeSampler/resources/bin'</span>;
+0632     <span class="keyword">end</span>
+0633     hint = <span class="string">''</span>;
+0634     <span class="keyword">if</span> strcmp(build, <span class="string">'openmp'</span>)
+0635         hint = <span class="string">' Use ''solverBuild'', ''serial'' or ''auto'' (which falls back to the serial build).'</span>;
+0636     <span class="keyword">end</span>
+0637     error(<span class="string">'RAVEN:sampling'</span>, [<span class="string">'sampleCRHMC: the compiled solver of the PolytopeSampler in %s cannot be loaded: %s. '</span> <span class="keyword">...</span>
+0638         <span class="string">'The files need a matching platform and, on Linux, glibc 2.25 or newer (the OpenMP build also needs libgomp.so.1).%s'</span>], <span class="keyword">...</span>
+0639         where, cause, hint);
+0640 <span class="keyword">end</span>
+0641 <span class="keyword">end</span>
+0642 
+0643 <a name="_sub7" href="#_subfunctions" class="code">function [ok, cause] = solverLoads()</a>
+0644 <span class="comment">% true if the solver files on the path load and run a small problem</span>
+0645 ok = true;
+0646 cause = <span class="string">''</span>;
+0647 <span class="keyword">try</span>
+0648     solver = str2func(MexSolver.solverName(0));
+0649     uid = solver(<span class="string">'init'</span>, uint64(1), speye(3));
+0650     solver(<span class="string">'delete'</span>, uid);
+0651 <span class="keyword">catch</span> ME
+0652     ok = false;
+0653     cause = strrep(ME.message, newline, <span class="string">' '</span>);
+0654 <span class="keyword">end</span>
+0655 <span class="keyword">end</span>
+0656 
+0657 <a name="_sub8" href="#_subfunctions" class="code">function clearSolverNames()</a>
+0658 <span class="comment">% a mex file that is loaded stays in use until it is cleared</span>
+0659 names = {<span class="string">'cpuInfo'</span>};
+0660 <span class="keyword">for</span> k = [0 1 4]
+0661     <span class="keyword">for</span> suffix = {<span class="string">''</span>, <span class="string">'SSE'</span>, <span class="string">'arm'</span>, <span class="string">'native'</span>}
+0662         names{end+1} = sprintf(<span class="string">'PackedChol%d%s'</span>, k, suffix{1}); <span class="comment">%#ok&lt;AGROW&gt;</span>
+0663     <span class="keyword">end</span>
+0664 <span class="keyword">end</span>
+0665 clear(names{:});
+0666 <span class="keyword">end</span>
+0667 
+0668 <a name="_sub9" href="#_subfunctions" class="code">function [lb, ub, fixedRxns, thinFree] = fixThinReactions(model, fb, minFluxWidth, runParallel)</a>
+0669 <span class="comment">% Fix the reactions whose flux range is below minFluxWidth, as far as that takes</span>
+0670 <span class="comment">% no range away from a reaction that is wider.</span>
+0671 <span class="comment">%</span>
+0672 <span class="comment">% A reaction with a range below 1e-9 is blocked and is fixed. A reaction with a</span>
+0673 <span class="comment">% range between that and minFluxWidth is fixed to the end of its range nearest to</span>
+0674 <span class="comment">% zero (one feasible flux distribution gives consistent values), but only if a</span>
+0675 <span class="comment">% flux variability analysis of the wider reactions with it fixed shows that none</span>
+0676 <span class="comment">% of them loses range; a reaction that is coupled to a wider one through a small</span>
+0677 <span class="comment">% stoichiometric ratio would take its range with it. The analysis stops at the</span>
+0678 <span class="comment">% first batch of wider reactions in which one loses range (the narrowest ones and</span>
+0679 <span class="comment">% the suspects come first). The reactions that cause a loss are found by splitting</span>
+0680 <span class="comment">% the set in halves, and the set that is left is checked over all wider reactions.</span>
+0681 <span class="comment">% If the blocked reactions lose range with none of the others fixed, the ones</span>
+0682 <span class="comment">% that do (a range that the analysis missed) are freed one by one and stay free</span>
+0683 <span class="comment">% (thinFree), the other blocked reactions stay fixed. A loss that is not found</span>
+0684 <span class="comment">% again in that search comes from the tolerance of the solver, and all stay fixed.</span>
+0685 <span class="comment">% Reactions that are freed give a larger polytope, so a wider reaction that keeps</span>
+0686 <span class="comment">% its range with a set fixed keeps it with a part of the set.</span>
+0687 n = numel(model.rxns);
+0688 lb0 = model.lb(:);
+0689 ub0 = model.ub(:);
+0690 w = fb(:, 2) - fb(:, 1);
+0691 thin = (w &lt; minFluxWidth) &amp; (ub0 &gt; lb0);
+0692 blockedWidth = min(1e-9, minFluxWidth);
+0693 blocked = find(thin &amp; w &lt; blockedWidth);
+0694 cand = find(thin &amp; w &gt;= blockedWidth);
+0695 wide = find((w &gt;= minFluxWidth) &amp; (ub0 &gt; lb0));
+0696 [~, ix] = sort(w(wide));
+0697 wide = wide(ix);                <span class="comment">% narrowest first: the most likely to be affected</span>
+0698 nQuick = 25;
+0699 accepted = cand;
+0700 freed = zeros(0, 1);            <span class="comment">% blocked reactions that were freed because they take range away</span>
+0701 <span class="keyword">if</span> ~isempty(cand)
+0702     suspects = zeros(0, 1);     <span class="comment">% wider reactions known to lose range with some set</span>
+0703     <span class="keyword">for</span> iter = 1:6
+0704         order = [suspects; wide(~ismember(wide, suspects))];
+0705         lost = <a href="#_sub11" class="code" title="subfunction lostIdx = rangeLost(set1, set2, check, quick, anyOnly)">rangeLost</a>(blocked, accepted, order, nQuick);
+0706         <span class="keyword">if</span> isempty(lost)
+0707             <span class="keyword">break</span>
+0708         <span class="keyword">end</span>
+0709         suspects = [lost; suspects(~ismember(suspects, lost))];
+0710         <span class="keyword">if</span> isempty(accepted)
+0711             <span class="comment">% the blocked reactions themselves take range away (a range that the</span>
+0712             <span class="comment">% analysis missed): free the ones that do, keep the others fixed</span>
+0713             kept = <a href="#_sub12" class="code" title="subfunction cur = keepBlocked(cur, check)">keepBlocked</a>(blocked, suspects);
+0714             <span class="keyword">if</span> numel(kept) == numel(blocked)
+0715                 <span class="keyword">break</span>           <span class="comment">% the loss is not found again: an error of the solver, not of the fixed set</span>
+0716             <span class="keyword">end</span>
+0717             freed = [freed; blocked(~ismember(blocked, kept))];
+0718             blocked = kept;
+0719             <span class="keyword">if</span> iter == 6
+0720                 blocked = zeros(0, 1);
+0721                 <span class="keyword">break</span>
+0722             <span class="keyword">end</span>
+0723             <span class="keyword">continue</span>
+0724         <span class="keyword">end</span>
+0725         resolved = <a href="#_sub13" class="code" title="subfunction acc = resolve(set2, check)">resolve</a>(accepted, suspects);
+0726         <span class="keyword">if</span> isequal(resolved, accepted) || iter == 6
+0727             resolved = zeros(0, 1);     <span class="comment">% the effects of the parts add up: leave all of them free</span>
+0728         <span class="keyword">end</span>
+0729         accepted = resolved;
+0730     <span class="keyword">end</span>
+0731 <span class="keyword">end</span>
+0732 fixedRxns = sort([blocked; accepted]);
+0733 thinFree = sort(unique([cand(~ismember(cand, accepted)); freed]));
+0734 [lb, ub] = <a href="#_sub10" class="code" title="subfunction [lbf, ubf] = pin(idx)">pin</a>(fixedRxns);
+0735 
+0736     <a name="_sub10" href="#_subfunctions" class="code">function [lbf, ubf] = pin(idx)</a>
+0737         [lbf, ubf] = <a href="#_sub14" class="code" title="subfunction [lbf, ubf, x] = pinAtVertex(model, fb, idx)">pinAtVertex</a>(model, fb, idx);
+0738     <span class="keyword">end</span>
+0739 
+0740     <a name="_sub11" href="#_subfunctions" class="code">function lostIdx = rangeLost(set1, set2, check, quick, anyOnly)</a>
+0741         <span class="comment">% The reactions of check (in this order) that lose range when set1 and set2 are</span>
+0742         <span class="comment">% fixed: those among the first quick reactions if there are any, else all.</span>
+0743         <span class="comment">% With anyOnly the search may stop at the first loss that is found.</span>
+0744         lostIdx = zeros(0, 1);
+0745         <span class="keyword">if</span> isempty(check)
+0746             <span class="keyword">return</span>
+0747         <span class="keyword">end</span>
+0748         <span class="keyword">if</span> nargin &lt; 5
+0749             anyOnly = false;
+0750         <span class="keyword">end</span>
+0751         [lbf, ubf] = <a href="#_sub10" class="code" title="subfunction [lbf, ubf] = pin(idx)">pin</a>([set1; set2]);
+0752         m = model;
+0753         m.lb = lbf;
+0754         m.ub = ubf;
+0755         <span class="keyword">for</span> part = {1:min(quick, numel(check)), quick+1:numel(check)}
+0756             idx = check(part{1});
+0757             <span class="keyword">if</span> isempty(idx)
+0758                 <span class="keyword">continue</span>
+0759             <span class="keyword">end</span>
+0760             tol = 1e-3*w(idx) + 0.1*minFluxWidth;
+0761             loss = <a href="#_sub15" class="code" title="subfunction loss = rangeLoss(model, idx, fb0, tol, runParallel, anyOnly)">rangeLoss</a>(m, idx, fb(idx, :), tol, runParallel &amp;&amp; numel(idx) &gt; 10, anyOnly);
+0762             hit = loss &gt; tol;
+0763             <span class="keyword">if</span> any(hit)
+0764                 [~, k] = sort(loss(hit), <span class="string">'descend'</span>);
+0765                 hitIdx = idx(hit);
+0766                 lostIdx = hitIdx(k);
+0767                 <span class="keyword">return</span>
+0768             <span class="keyword">end</span>
+0769         <span class="keyword">end</span>
+0770     <span class="keyword">end</span>
+0771 
+0772     <a name="_sub12" href="#_subfunctions" class="code">function cur = keepBlocked(cur, check)</a>
+0773         <span class="comment">% remove from the blocked reactions cur those that take range away from</span>
+0774         <span class="comment">% the reactions of check: the last element of the shortest losing prefix</span>
+0775         <span class="comment">% is found by halving and removed, until no prefix loses range</span>
+0776         <span class="keyword">while</span> ~isempty(cur) &amp;&amp; ~isempty(<a href="#_sub11" class="code" title="subfunction lostIdx = rangeLost(set1, set2, check, quick, anyOnly)">rangeLost</a>(zeros(0, 1), cur, check, 10, true))
+0777             lo = 1;
+0778             hi = numel(cur);        <span class="comment">% the prefix cur(1:hi) loses range</span>
+0779             <span class="keyword">while</span> lo &lt; hi
+0780                 mid = floor((lo + hi)/2);
+0781                 <span class="keyword">if</span> ~isempty(<a href="#_sub11" class="code" title="subfunction lostIdx = rangeLost(set1, set2, check, quick, anyOnly)">rangeLost</a>(zeros(0, 1), cur(1:mid), check, 10, true))
+0782                     hi = mid;
+0783                 <span class="keyword">else</span>
+0784                     lo = mid + 1;
+0785                 <span class="keyword">end</span>
+0786             <span class="keyword">end</span>
+0787             cur(hi) = [];
+0788         <span class="keyword">end</span>
+0789     <span class="keyword">end</span>
+0790 
+0791     <a name="_sub13" href="#_subfunctions" class="code">function acc = resolve(set2, check)</a>
+0792         <span class="comment">% the reactions of set2 (which lose range together) that can be fixed, tested</span>
+0793         <span class="comment">% on the reactions of check</span>
+0794         <span class="keyword">if</span> isscalar(set2)
+0795             acc = zeros(0, 1);
+0796             <span class="keyword">return</span>
+0797         <span class="keyword">end</span>
+0798         half = floor(numel(set2)/2);
+0799         acc = zeros(0, 1);
+0800         <span class="keyword">for</span> part = {set2(1:half), set2(half+1:end)}
+0801             <span class="keyword">if</span> isempty(<a href="#_sub11" class="code" title="subfunction lostIdx = rangeLost(set1, set2, check, quick, anyOnly)">rangeLost</a>(blocked, part{1}, check, 10, true))
+0802                 acc = [acc; part{1}]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0803             <span class="keyword">else</span>
+0804                 acc = [acc; <a href="#_sub13" class="code" title="subfunction acc = resolve(set2, check)">resolve</a>(part{1}, check)]; <span class="comment">%#ok&lt;AGROW&gt;</span>
+0805             <span class="keyword">end</span>
+0806         <span class="keyword">end</span>
+0807     <span class="keyword">end</span>
+0808 <span class="keyword">end</span>
+0809 
+0810 <a name="_sub14" href="#_subfunctions" class="code">function [lbf, ubf, x] = pinAtVertex(model, fb, idx)</a>
+0811 <span class="comment">% Fix the reactions idx to the end of their range nearest to zero in one</span>
+0812 <span class="comment">% feasible flux distribution x (returned), clipped to the bounds.</span>
+0813 lbf = model.lb(:);
+0814 ubf = model.ub(:);
+0815 x = [];
+0816 <span class="keyword">if</span> isempty(idx)
+0817     <span class="keyword">return</span>
+0818 <span class="keyword">end</span>
+0819 m = model;
+0820 m.c = zeros(numel(model.rxns), 1);
+0821 m.c(idx) = -(1 - 2*(sum(fb(idx, :), 2) &lt; 0));
+0822 s1 = solveLP(m);
+0823 <span class="keyword">if</span> isempty(s1.x)
+0824     m.c(:) = 0;
+0825     s1 = solveLP(m);
+0826 <span class="keyword">end</span>
+0827 x = s1.x;
+0828 v = min(max(x(idx), lbf(idx)), ubf(idx));
+0829 lbf(idx) = v;
+0830 ubf(idx) = v;
+0831 <span class="keyword">end</span>
+0832 
+0833 <a name="_sub15" href="#_subfunctions" class="code">function loss = rangeLoss(model, idx, fb0, tol, runParallel, anyOnly)</a>
+0834 <span class="comment">% Range that the reactions idx lose in model compared with the ranges fb0</span>
+0835 <span class="comment">% (minimal and maximal flux before). The value is exact for every reaction</span>
+0836 <span class="comment">% that loses more than tol; for the others it is at most tol.</span>
+0837 <span class="comment">%</span>
+0838 <span class="comment">% A flux variability analysis takes two linear programs per reaction. Here</span>
+0839 <span class="comment">% every solution is also inspected: a reaction that is within a twentieth of</span>
+0840 <span class="comment">% tol of its old minimum or maximum in it has that end verified, and the</span>
+0841 <span class="comment">% program for that end is skipped. The verified end of a reaction is solved</span>
+0842 <span class="comment">% after all if the loss of the other end plus the slack could exceed tol. The</span>
+0843 <span class="comment">% programs continue from the basis of the previous one. The reactions are</span>
+0844 <span class="comment">% split over the workers; every worker inspects the solutions of its own.</span>
+0845 k = numel(idx);
+0846 loss = zeros(k, 1);
+0847 nW = parallelWorkersRAVEN(runParallel);
+0848 nChunk = 1;
+0849 <span class="keyword">if</span> nW &gt; 0
+0850     pool = gcp;                 <span class="comment">% starts the pool if there is none</span>
+0851     nChunk = max(1, min(k, pool.NumWorkers));
+0852 <span class="keyword">end</span>
+0853 pos = cell(nChunk, 1);
+0854 <span class="keyword">for</span> c = 1:nChunk
+0855     pos{c} = c:nChunk:k;      <span class="comment">% keeps the order within the chunk</span>
+0856 <span class="keyword">end</span>
+0857 parts = cell(nChunk, 1);
+0858 model.c = zeros(numel(model.rxns), 1);
+0859 parfor (c = 1:nChunk, nW)
+0860     parts{c} = <a href="#_sub16" class="code" title="subfunction [loss, nSolved] = rangeLossChunk(model, idx, fb0, tol, anyOnly)">rangeLossChunk</a>(model, idx(pos{c}), fb0(pos{c}, :), tol(pos{c}), anyOnly);
+0861 <span class="keyword">end</span>
+0862 <span class="keyword">for</span> c = 1:nChunk
+0863     loss(pos{c}) = parts{c};
+0864 <span class="keyword">end</span>
+0865 <span class="keyword">end</span>
+0866 
+0867 <a name="_sub16" href="#_subfunctions" class="code">function [loss, nSolved] = rangeLossChunk(model, idx, fb0, tol, anyOnly)</a>
+0868 k = numel(idx);
+0869 nSolved = 0;
+0870 loss = zeros(k, 1);
+0871 slack = 0.05*tol;
+0872 okMin = false(k, 1);
+0873 okMax = false(k, 1);
+0874 hs = [];
+0875 <span class="keyword">for</span> a = 1:k
+0876     lossEnd = NaN(1, 2);        <span class="comment">% loss at the maximum and at the minimum, NaN if verified</span>
+0877     failed = false;
+0878     <span class="keyword">for</span> e = [1 2]
+0879         <span class="keyword">if</span> (e == 1 &amp;&amp; okMax(a)) || (e == 2 &amp;&amp; okMin(a))
+0880             <span class="keyword">continue</span>
+0881         <span class="keyword">end</span>
+0882         [x, hs] = <a href="#_sub17" class="code" title="subfunction [x, hs] = solveEnd(model, idx, j, sgn, hs)">solveEnd</a>(model, idx, idx(a), 3 - 2*e, hs);
+0883         nSolved = nSolved + 1;
+0884         <span class="keyword">if</span> isempty(x)
+0885             failed = true;
+0886             <span class="keyword">break</span>
+0887         <span class="keyword">end</span>
+0888         <span class="keyword">if</span> e == 1
+0889             lossEnd(1) = fb0(a, 2) - x(a);
+0890         <span class="keyword">else</span>
+0891             lossEnd(2) = x(a) - fb0(a, 1);
+0892         <span class="keyword">end</span>
+0893         okMax = okMax | x &gt;= fb0(:, 2) - slack;
+0894         okMin = okMin | x &lt;= fb0(:, 1) + slack;
+0895     <span class="keyword">end</span>
+0896     <span class="keyword">if</span> failed
+0897         loss(a) = Inf;
+0898     <span class="keyword">else</span>
+0899         unknown = isnan(lossEnd);
+0900         <span class="keyword">if</span> nnz(unknown) == 1 &amp;&amp; sum(lossEnd(~unknown)) + slack(a) &gt; tol(a)
+0901             <span class="comment">% the verified end could decide the sum: solve it as well</span>
+0902             e = find(unknown);
+0903             [x, hs] = <a href="#_sub17" class="code" title="subfunction [x, hs] = solveEnd(model, idx, j, sgn, hs)">solveEnd</a>(model, idx, idx(a), 3 - 2*e, hs);
+0904             nSolved = nSolved + 1;
+0905             <span class="keyword">if</span> isempty(x)
+0906                 lossEnd(e) = Inf;
+0907             <span class="keyword">elseif</span> e == 1
+0908                 lossEnd(1) = fb0(a, 2) - x(a);
+0909             <span class="keyword">else</span>
+0910                 lossEnd(2) = x(a) - fb0(a, 1);
+0911             <span class="keyword">end</span>
+0912         <span class="keyword">end</span>
+0913         loss(a) = sum(lossEnd, <span class="string">'omitnan'</span>);
+0914         <span class="keyword">if</span> ~isfinite(loss(a))
+0915             loss(a) = Inf;
+0916         <span class="keyword">end</span>
+0917     <span class="keyword">end</span>
+0918     <span class="keyword">if</span> anyOnly &amp;&amp; loss(a) &gt; tol(a)
+0919         <span class="keyword">return</span>
+0920     <span class="keyword">end</span>
+0921 <span class="keyword">end</span>
+0922 <span class="keyword">end</span>
+0923 
+0924 <a name="_sub17" href="#_subfunctions" class="code">function [x, hs] = solveEnd(model, idx, j, sgn, hs)</a>
+0925 <span class="comment">% maximum (sgn 1) or minimum (sgn -1) of reaction j; x holds the fluxes of idx</span>
+0926 model.c(j) = sgn;
+0927 [sol, hsNew] = solveLP(model, [], [], hs);
+0928 <span class="keyword">if</span> isempty(sol.f) || isempty(sol.x)
+0929     x = [];
+0930     <span class="keyword">return</span>
+0931 <span class="keyword">end</span>
+0932 hs = hsNew;
+0933 x = sol.x(idx);
+0934 <span class="keyword">end</span></pre></div>
+<hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
+</body>
+</html>

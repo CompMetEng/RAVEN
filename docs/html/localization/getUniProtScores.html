@@ -74,13 +74,13 @@
 
  See also
  --------
- <a href="parseScores.html" class="code" title="function GSS = parseScores(inputFile, varargin)">parseScores</a>, <a href="predictLocalization.html" class="code" title="function [outModel, geneLocalization, transportStruct, scores,removedRxns] = predictLocalization(model, GSS,defaultCompartment, varargin)">predictLocalization</a>, <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap()">defaultCompartmentMap</a></pre></div>
+ <a href="parseScores.html" class="code" title="function GSS = parseScores(inputFile, varargin)">parseScores</a>, <a href="predictLocalization.html" class="code" title="function [outModel, geneLocalization, transportStruct, scores,removedRxns] = predictLocalization(model, GSS,defaultCompartment, varargin)">predictLocalization</a>, <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap(source)">defaultCompartmentMap</a></pre></div>
 
 <!-- crossreference -->
 <h2><a name="_cross"></a>CROSS-REFERENCE INFORMATION <a href="#_top"><img alt="^" border="0" src="../up.png"></a></h2>
 This function calls:
 <ul style="list-style-image:url(../matlabicon.gif)">
-<li><a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap()">defaultCompartmentMap</a>	defaultCompartmentMap  Default map from compartment labels to model compartment ids.</li><li><a href="parseScores.html" class="code" title="function GSS = parseScores(inputFile, varargin)">parseScores</a>	parseScores  Parse predictor or database output into a gene scoring structure (GSS).</li></ul>
+<li><a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap(source)">defaultCompartmentMap</a>	defaultCompartmentMap  Default map from compartment labels to model compartment ids.</li><li><a href="parseScores.html" class="code" title="function GSS = parseScores(inputFile, varargin)">parseScores</a>	parseScores  Parse predictor or database output into a gene scoring structure (GSS).</li></ul>
 This function is called by:
 <ul style="list-style-image:url(../matlabicon.gif)">
 </ul>
@@ -172,7 +172,7 @@ This function is called by:
 0079 <span class="keyword">end</span>
 0080 
 0081 map = p.compartmentMap;
-0082 <span class="keyword">if</span> isempty(map); map = <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap()">defaultCompartmentMap</a>(); <span class="keyword">end</span>
+0082 <span class="keyword">if</span> isempty(map); map = <a href="defaultCompartmentMap.html" class="code" title="function map = defaultCompartmentMap(source)">defaultCompartmentMap</a>(); <span class="keyword">end</span>
 0083 GSS = <a href="parseScores.html" class="code" title="function GSS = parseScores(inputFile, varargin)">parseScores</a>(outFile, <span class="string">'predictor'</span>, <span class="string">'uniprot'</span>, <span class="string">'compartmentMap'</span>, map);
 0084 <span class="keyword">end</span>
 0085 

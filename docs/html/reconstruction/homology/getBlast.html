@@ -152,165 +152,53 @@ This function is called by:
 0056 developMode=p.developMode;
 0057 hideVerbose=p.hideVerbose;
 0058 
-0059 <span class="comment">%Everything should be cell arrays</span>
-0060 organismID=convertCharArray(organismID);
-0061 fastaFile=convertCharArray(fastaFile);
-0062 modelIDs=convertCharArray(modelIDs);
-0063 refFastaFiles=convertCharArray(refFastaFiles);
-0064 
-0065 <span class="comment">%Create blank structures for results</span>
-0066 blastStructure=[];
-0067 blastReport.dbHashes.phr={};
-0068 blastReport.dbHashes.pot={};
-0069 blastReport.dbHashes.psq={};
-0070 blastReport.dbHashes.pto={};
-0071 blastReport.blastTxtOutput={};
+0059 <span class="comment">%Identify the operating system</span>
+0060 <span class="keyword">if</span> ispc
+0061     binEnd=<span class="string">'.exe'</span>;
+0062     setenv(<span class="string">'BLASTDB_LMDB_MAP_SIZE'</span>,<span class="string">'1000000'</span>);
+0063 <span class="keyword">elseif</span> ismac
+0064     binEnd=<span class="string">'.mac'</span>;
+0065 <span class="keyword">else</span>
+0066     binEnd=<span class="string">''</span>;
+0067 <span class="keyword">end</span>
+0068 
+0069 <span class="comment">%Find the BLAST+ binaries, which are downloaded if they are not present</span>
+0070 binaries=downloadRavenBinaries(<span class="string">'blast+'</span>,<span class="string">'errorOnFailure'</span>,true);
+0071 binDir=binaries.folder;
 0072 
-0073 <span class="comment">%Get the directory for RAVEN Toolbox</span>
-0074 ravenPath=findRAVENroot();
-0075 
-0076 <span class="comment">%Generate temporary names for BLAST databases and output files</span>
-0077 tmpDB=tempname;
-0078 outFile=tempname;
-0079 <span class="keyword">if</span> ispc &amp;&amp; contains(tmpDB,<span class="string">' '</span>)
-0080     warning([<span class="string">'MATLAB assigned ''%s'' as temporary file path, but it '</span><span class="keyword">...</span>
-0081              <span class="string">'contains a space character, which is not compatible with '</span><span class="keyword">...</span>
-0082              <span class="string">'BLAST. Instead, a temporary folder will be initiated at '</span><span class="keyword">...</span>
-0083              <span class="string">'''C:\\tempRAVEN\\'' which should manually be removed when '</span><span class="keyword">...</span>
-0084              <span class="string">'finished.'</span>],tmpDB)
-0085     tmpDB=tempname(<span class="string">'C:\tempRAVEN'</span>);
-0086     outFile=tempname(<span class="string">'C:\tempRAVEN'</span>);
-0087 <span class="keyword">end</span>
-0088 
-0089 <span class="comment">%Check for existence of files. If no full path is specified for a file,</span>
-0090 <span class="comment">%assume that it is in the current folder</span>
-0091 <span class="keyword">if</span> isrow(refFastaFiles)
-0092     files=horzcat(fastaFile,refFastaFiles);
-0093 <span class="keyword">else</span>
-0094     files=vertcat(fastaFile,refFastaFiles);
-0095 <span class="keyword">end</span>
-0096 
-0097 files=checkFileExistence(files,2); <span class="comment">%Copy files to temp dir</span>
-0098 fastaFile = files(1);
-0099 refFastaFiles = files(2:end);
-0100 
-0101 <span class="comment">%Identify the operating system</span>
-0102 <span class="keyword">if</span> ispc
-0103     binEnd=<span class="string">'.exe'</span>;
-0104     setenv(<span class="string">'BLASTDB_LMDB_MAP_SIZE'</span>,<span class="string">'1000000'</span>);
-0105 <span class="keyword">elseif</span> ismac
-0106     binEnd=<span class="string">'.mac'</span>;
-0107 <span class="keyword">elseif</span> isunix
-0108     binEnd=<span class="string">''</span>;
-0109 <span class="keyword">else</span>
-0110     error(<span class="string">'RAVEN:badInput'</span>, <span class="string">'%s'</span>, <span class="string">'Unknown OS, exiting.'</span>)
-0111     <span class="keyword">return</span>
-0112 <span class="keyword">end</span>
-0113 
-0114 <span class="comment">%Fetch the BLAST+ binaries on demand if they are not already present</span>
-0115 <span class="keyword">if</span> ~exist(fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'blast+'</span>,[<span class="string">'blastp'</span> binEnd]),<span class="string">'file'</span>)
-0116     downloadRavenBinaries({<span class="string">'blast+'</span>});
-0117 <span class="keyword">end</span>
-0118 
-0119 <span class="comment">%Run BLAST multi-threaded to use all logical cores assigned to MATLAB</span>
-0120 cores = evalc(<span class="string">'feature(''numcores'')'</span>);
-0121 cores = strsplit(cores, <span class="string">'MATLAB was assigned: '</span>);
-0122 cores = regexp(cores{2},<span class="string">'^\d*'</span>,<span class="string">'match'</span>);
-0123 cores = cores{1};
-0124 
-0125 <span class="comment">%Create a database for the new organism and blast each of the refFastaFiles</span>
-0126 <span class="comment">%against it</span>
-0127 [status, message]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'blast+'</span>,[<span class="string">'makeblastdb'</span> binEnd]) <span class="string">'&quot; -in &quot;'</span> fastaFile{1} <span class="string">'&quot; -out &quot;'</span> fullfile(tmpDB, <span class="string">'tmpDB'</span>) <span class="string">'&quot; -dbtype prot'</span>]);
-0128 <span class="keyword">if</span> developMode
-0129     blastReport.dbHashes.phr{numel(blastReport.dbHashes.phr)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.phr'</span>));
-0130     blastReport.dbHashes.pot{numel(blastReport.dbHashes.pot)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.pot'</span>));
-0131     blastReport.dbHashes.psq{numel(blastReport.dbHashes.psq)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.psq'</span>));
-0132     blastReport.dbHashes.pto{numel(blastReport.dbHashes.pto)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.pto'</span>));
-0133 <span class="keyword">end</span>
-0134 <span class="keyword">if</span> status~=0
-0135     error(<span class="string">'makeblastdb did not run successfully, error:\n%s'</span>,strip(message))
-0136 <span class="keyword">end</span>
-0137 
-0138 <span class="keyword">for</span> i=1:numel(refFastaFiles)
-0139     <span class="keyword">if</span> ~hideVerbose
-0140         fprintf([<span class="string">'BLASTing &quot;'</span> modelIDs{i} <span class="string">'&quot; against &quot;'</span> organismID{1} <span class="string">'&quot;..\n'</span>]);
-0141     <span class="keyword">end</span>
-0142     [status, message]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'blast+'</span>,[<span class="string">'blastp'</span> binEnd]) <span class="string">'&quot; -query &quot;'</span> refFastaFiles{i} <span class="string">'&quot; -out &quot;'</span> outFile <span class="string">'_'</span> num2str(i) <span class="string">'&quot; -db &quot;'</span> fullfile(tmpDB, <span class="string">'tmpDB'</span>) <span class="string">'&quot; -evalue 10e-5 -outfmt &quot;10 qseqid sseqid evalue pident length bitscore ppos&quot; -num_threads &quot;'</span> cores <span class="string">'&quot;'</span>]);
-0143     <span class="keyword">if</span> developMode
-0144         blastReport.blastTxtOutput{numel(blastReport.blastTxtOutput)+1}=importdata([outFile <span class="string">'_'</span> num2str(i)]);
-0145     <span class="keyword">end</span>
-0146     <span class="keyword">if</span> status~=0
-0147         error(<span class="string">'blastp did not run successfully, error:\n%s'</span>,strip(message))
-0148     <span class="keyword">end</span>
-0149 <span class="keyword">end</span>
-0150 delete([tmpDB filesep <span class="string">'tmpDB*'</span>]);
-0151 
-0152 <span class="comment">%Then create a database for each of the reference organisms and blast the</span>
-0153 <span class="comment">%new organism against them</span>
-0154 <span class="keyword">for</span> i=1:numel(refFastaFiles)
-0155     <span class="keyword">if</span> ~hideVerbose
-0156         fprintf([<span class="string">'BLASTing &quot;'</span> organismID{1} <span class="string">'&quot; against &quot;'</span> modelIDs{i} <span class="string">'&quot;..\n'</span>]);
-0157     <span class="keyword">end</span>
-0158     [status, message]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'blast+'</span>,[<span class="string">'makeblastdb'</span> binEnd]) <span class="string">'&quot; -in &quot;'</span> refFastaFiles{i} <span class="string">'&quot; -out &quot;'</span> fullfile(tmpDB, <span class="string">'tmpDB'</span>) <span class="string">'&quot; -dbtype prot'</span>]);
-0159     <span class="keyword">if</span> status~=0
-0160         error(<span class="string">'makeblastdb did not run successfully, error:\n%s'</span>,strip(message))
-0161     <span class="keyword">end</span>
-0162     [status, message]=system([<span class="string">'&quot;'</span> fullfile(ravenPath,<span class="string">'src'</span>,<span class="string">'external'</span>,<span class="string">'blast+'</span>,[<span class="string">'blastp'</span> binEnd]) <span class="string">'&quot; -query &quot;'</span> fastaFile{1} <span class="string">'&quot; -out &quot;'</span> outFile <span class="string">'_r'</span> num2str(i) <span class="string">'&quot; -db &quot;'</span> fullfile(tmpDB, <span class="string">'tmpDB'</span>) <span class="string">'&quot; -evalue 10e-5 -outfmt &quot;10 qseqid sseqid evalue pident length bitscore ppos&quot; -num_threads &quot;'</span> cores <span class="string">'&quot;'</span>]);
-0163     <span class="keyword">if</span> developMode
-0164         blastReport.dbHashes.phr{numel(blastReport.dbHashes.phr)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.phr'</span>));
-0165         blastReport.dbHashes.pot{numel(blastReport.dbHashes.pot)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.pot'</span>));
-0166         blastReport.dbHashes.psq{numel(blastReport.dbHashes.psq)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.psq'</span>));
-0167         blastReport.dbHashes.pto{numel(blastReport.dbHashes.pto)+1}=<a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>(fullfile(tmpDB, <span class="string">'tmpDB.pto'</span>));
-0168         blastReport.blastTxtOutput{numel(blastReport.blastTxtOutput)+1}=importdata([outFile <span class="string">'_r'</span> num2str(i)]);
-0169     <span class="keyword">end</span>    
-0170     <span class="keyword">if</span> status~=0
-0171         error(<span class="string">'blastp did not run successfully, error:\n%s'</span>,strip(message))
-0172     <span class="keyword">end</span>
-0173     delete([tmpDB filesep <span class="string">'tmpDB*'</span>]);
-0174 <span class="keyword">end</span>
-0175 
-0176 <span class="comment">%Done with the BLAST, do the parsing of the text files</span>
-0177 <span class="keyword">for</span> i=1:numel(refFastaFiles)*2
-0178     tempStruct=[];
-0179     <span class="keyword">if</span> i&lt;=numel(refFastaFiles)
-0180         tempStruct.fromId=modelIDs{i};
-0181         tempStruct.toId=organismID{1};
-0182         A=readtable([outFile <span class="string">'_'</span> num2str(i)],<span class="string">'Delimiter'</span>,<span class="string">','</span>,<span class="string">'Format'</span>,<span class="string">'%s%s%f%f%f%f%f'</span>);
-0183     <span class="keyword">else</span>
-0184         tempStruct.fromId=organismID{1};
-0185         tempStruct.toId=modelIDs{i-numel(refFastaFiles)};
-0186         A=readtable([outFile <span class="string">'_r'</span> num2str(i-numel(refFastaFiles))],<span class="string">'Delimiter'</span>,<span class="string">','</span>,<span class="string">'Format'</span>,<span class="string">'%s%s%f%f%f%f%f'</span>);
-0187     <span class="keyword">end</span>
-0188     tempStruct.fromGenes=A{:,1};
-0189     tempStruct.toGenes=A{:,2};
-0190     tempStruct.evalue=table2array(A(:,3));
-0191     tempStruct.identity=table2array(A(:,4));
-0192     tempStruct.aligLen=table2array(A(:,5));
-0193     tempStruct.bitscore=table2array(A(:,6));
-0194     tempStruct.ppos=table2array(A(:,7));
-0195     blastStructure=[blastStructure tempStruct];
-0196 <span class="keyword">end</span>
-0197 
-0198 <span class="comment">%Remove the old tempfiles</span>
-0199 delete([outFile <span class="string">'*'</span>]);
-0200 <span class="comment">%Remove the temp fasta files</span>
-0201 delete(files{:})
-0202 <span class="keyword">end</span>
-0203 
-0204 <a name="_sub1" href="#_subfunctions" class="code">function hash = filemd5(path)</a>
-0205 <span class="comment">%Compute MD5 of a file via the Java MessageDigest API (no toolbox required).</span>
-0206 md  = java.security.MessageDigest.getInstance(<span class="string">'MD5'</span>);
-0207 fis = java.io.FileInputStream(java.io.File(path));
-0208 buf = javaArray(<span class="string">'byte'</span>, 65536);
-0209 <span class="keyword">while</span> true
-0210     n = fis.read(buf);
-0211     <span class="keyword">if</span> n &lt; 0; <span class="keyword">break</span>; <span class="keyword">end</span>
-0212     md.update(buf, 0, n);
-0213 <span class="keyword">end</span>
-0214 fis.close();
-0215 bytes = typecast(md.digest(), <span class="string">'uint8'</span>);
-0216 hash  = lower(sprintf(<span class="string">'%02x'</span>, bytes));
-0217 <span class="keyword">end</span></pre></div>
+0073 tool.name=<span class="string">'BLAST+'</span>;
+0074 tool.message=<span class="string">'BLASTing &quot;%s&quot; against &quot;%s&quot;..\n'</span>;
+0075 tool.delimiter=<span class="string">','</span>;
+0076 tool.makeDb=@(fasta,db) [<span class="string">'&quot;'</span> fullfile(binDir,[<span class="string">'makeblastdb'</span> binEnd]) <span class="string">'&quot; -in &quot;'</span> fasta <span class="keyword">...</span>
+0077     <span class="string">'&quot; -out &quot;'</span> db <span class="string">'&quot; -dbtype prot'</span>];
+0078 tool.search=@(query,db,out,cores) [<span class="string">'&quot;'</span> fullfile(binDir,[<span class="string">'blastp'</span> binEnd]) <span class="string">'&quot; -query &quot;'</span> query <span class="keyword">...</span>
+0079     <span class="string">'&quot; -out &quot;'</span> out <span class="string">'&quot; -db &quot;'</span> db <span class="string">'&quot; -evalue 10e-5 -outfmt '</span> <span class="keyword">...</span>
+0080     <span class="string">'&quot;10 qseqid sseqid evalue pident length bitscore ppos&quot; -num_threads &quot;'</span> cores <span class="string">'&quot;'</span>];
+0081 dbFiles={<span class="string">'phr'</span>,<span class="string">'pot'</span>,<span class="string">'psq'</span>,<span class="string">'pto'</span>};
+0082 tool.hash=@(db,message) cellfun(@(x) <a href="#_sub1" class="code" title="subfunction hash = filemd5(path)">filemd5</a>([db <span class="string">'.'</span> x]),dbFiles,<span class="string">'UniformOutput'</span>,false);
+0083 
+0084 [blastStructure,dbHashes,blastTxtOutput]=bidirectionalSearch(organismID,fastaFile,<span class="keyword">...</span>
+0085     modelIDs,refFastaFiles,tool,developMode,hideVerbose);
+0086 <span class="keyword">for</span> i=1:numel(dbFiles)
+0087     blastReport.dbHashes.(dbFiles{i})=cellfun(@(x) x{i},dbHashes,<span class="string">'UniformOutput'</span>,false);
+0088 <span class="keyword">end</span>
+0089 blastReport.blastTxtOutput=blastTxtOutput;
+0090 <span class="keyword">end</span>
+0091 
+0092 <a name="_sub1" href="#_subfunctions" class="code">function hash = filemd5(path)</a>
+0093 <span class="comment">%Compute MD5 of a file via the Java MessageDigest API (no toolbox required).</span>
+0094 md  = java.security.MessageDigest.getInstance(<span class="string">'MD5'</span>);
+0095 fis = java.io.FileInputStream(java.io.File(path));
+0096 buf = javaArray(<span class="string">'byte'</span>, 65536);
+0097 <span class="keyword">while</span> true
+0098     n = fis.read(buf);
+0099     <span class="keyword">if</span> n &lt; 0; <span class="keyword">break</span>; <span class="keyword">end</span>
+0100     md.update(buf, 0, n);
+0101 <span class="keyword">end</span>
+0102 fis.close();
+0103 bytes = typecast(md.digest(), <span class="string">'uint8'</span>);
+0104 hash  = lower(sprintf(<span class="string">'%02x'</span>, bytes));
+0105 <span class="keyword">end</span></pre></div>
 <hr><address>Generated by <strong><a href="http://www.artefact.tk/software/matlab/m2html/" title="Matlab Documentation in HTML">m2html</a></strong> &copy; 2005</address>
 </body>
 </html>
