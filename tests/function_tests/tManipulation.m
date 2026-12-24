@@ -1348,6 +1348,38 @@ classdef tManipulation < RavenTestCase
             testCase.verifyEqual([r.lb(3) r.ub(3)], [-5 10]);
         end
 
+        function setExchangeBoundsClosesImportInEitherDirection(testCase)
+            % An ecModel writes its protein pool exchange as "=> prot_pool"
+            % and a metabolite exchange as "met =>". Import is closed in
+            % both, and nothing is printed about the two directions.
+            m = addExchangeRxns(abModel('M'), 'in', 'A_c');
+            txt = evalc('r = setExchangeBounds(m, {''B_c''}, 0, 10);');
+            testCase.verifyEqual([r.lb(2) r.ub(2)], [0 10]);
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 0]);
+            testCase.verifyEmpty(txt);
+        end
+
+        function setExchangeBoundsKeepsExportThroughAnInputReaction(testCase)
+            % Closing the import of "=> A_c" lowers its upper bound alone,
+            % because a negative flux through it exports A_c.
+            m = addExchangeRxns(abModel('M'), 'in', 'A_c');
+            m.lb(3) = -5;
+            evalc('r = setExchangeBounds(m, {''B_c''}, 0, 10);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [-5 0]);
+        end
+
+        function setExchangeBoundsWithMediaOnlyKeepsTheProteinPool(testCase)
+            % mediaOnly drops the exchange reactions of metabolites outside
+            % the medium, so an ecModel keeps its protein pool.
+            m = abModel('M');
+            m.mets = {'A_c';'B_e'}; m.metComps = [1;2];
+            m = addExchangeRxns(m, 'in', 'A_c');
+            evalc('r = setExchangeBounds(m, {''B_e''}, -10, 1000, true, true);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 1000]);
+            evalc('r = setExchangeBounds(m, {''B_e''}, -10, 1000);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 0]);
+        end
+
         function standardizeGrRulesReadsOperatorNextToBracket(testCase)
             % A bracket separates an operator from a gene as a space does.
             m = stoichModel([-1;1],{'A';'B'},[1;1],{'c'},0,1000,0);
