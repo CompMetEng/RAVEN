@@ -1349,9 +1349,8 @@ classdef tManipulation < RavenTestCase
         end
 
         function setExchangeBoundsClosesImportInEitherDirection(testCase)
-            % An ecModel writes its protein pool exchange as "=> prot_pool"
-            % and a metabolite exchange as "met =>". Import is closed in
-            % both, and nothing is printed about the two directions.
+            % M_R2 is written as "B_c =>" and the added reaction as
+            % "=> A_c". Both take the bounds that their direction needs.
             m = addExchangeRxns(abModel('M'), 'in', 'A_c');
             txt = evalc('r = setExchangeBounds(m, {''B_c''}, 0, 10);');
             testCase.verifyEqual([r.lb(2) r.ub(2)], [0 10]);
@@ -1368,9 +1367,23 @@ classdef tManipulation < RavenTestCase
             testCase.verifyEqual([r.lb(3) r.ub(3)], [-5 0]);
         end
 
-        function setExchangeBoundsWithMediaOnlyKeepsTheProteinPool(testCase)
+        function setExchangeBoundsKeepsTheProteinPool(testCase)
+            % The exchange reaction of prot_pool sets the amount of enzyme
+            % in an ecModel. The uptakes next to it are closed.
+            m = abModel('M');
+            m.mets = {'prot_pool';'B_c'};
+            m = addExchangeRxns(m, 'in', 'prot_pool');
+            m.lb(2) = -1000;
+            evalc('r = setExchangeBounds(m, {});');
+            testCase.verifyEqual([r.lb(2) r.ub(2)], [0 1000]);
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 1000]);
+            evalc('r = setExchangeBounds(m, {''prot_pool''}, 0, 125);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 125]);
+        end
+
+        function setExchangeBoundsWithMediaOnlyKeepsIntracellularImport(testCase)
             % mediaOnly drops the exchange reactions of metabolites outside
-            % the medium, so an ecModel keeps its protein pool.
+            % the medium.
             m = abModel('M');
             m.mets = {'A_c';'B_e'}; m.metComps = [1;2];
             m = addExchangeRxns(m, 'in', 'A_c');

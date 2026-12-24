@@ -58,9 +58,10 @@ function [exchModel,unusedMets] = setExchangeBounds(model,varargin)
 % Notes
 % -----
 % Exchange reactions involving more than one metabolite are ignored.
-% closeOthers closes the exchange reactions of intracellular metabolites as
-% well, sink and demand reactions and the protein pool exchange of an
-% ecModel among them. mediaOnly leaves those reactions as they are.
+% closeOthers also closes the import of intracellular metabolites, for
+% example through sink reactions; mediaOnly leaves those reactions as they
+% are. The exchange reaction of the metabolite "prot_pool" stays open in
+% both cases: in an ecModel it sets the total amount of enzyme.
 
 
 % handle input arguments
@@ -217,9 +218,12 @@ if closeOthers
     % constrain import of all other exchange reactions to zero. A reaction
     % written as "met =>" has a coefficient below zero and imports with a
     % negative flux, so its bounds are raised to zero; one written as
-    % "=> met" imports with a positive flux, so its bounds are lowered.
-    % Reactions of both kinds in one model are therefore closed together.
+    % "=> met" imports with a positive flux, so its bounds are lowered. The
+    % protein pool of an ecModel is not an import from the medium, and the
+    % model cannot carry flux through its enzymes without it.
     constrainInd = setdiff(exchRxnInd,exchRxnInd(rxnInd));
+    isPool = any(model.S(strcmp(model.mets,'prot_pool'),constrainInd) ~= 0,1);
+    constrainInd(isPool) = [];
     coeff = full(sum(model_temp.S(:,constrainInd),1))';
     forwardInd = constrainInd(coeff > 0);
     backwardInd = constrainInd(coeff <= 0);

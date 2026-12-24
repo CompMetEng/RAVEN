@@ -4,7 +4,8 @@
 
 ### Fixes
 
-* Close the import of each other exchange reaction in `setExchangeBounds` by the direction of that reaction, so that `closeOthers` holds for a model whose exchange reactions are not all written in the same direction, an ecModel with its protein pool exchange among them (was: `closeOthers` was set to false, with a printed warning) (#82)
+* Close the other uptakes in `setExchangeBounds` when the exchange reactions are not all written in the same direction, as in an ecModel (was: `closeOthers` was set to false, with a printed warning) (#82)
+* Keep the exchange reaction of `prot_pool` open in `setExchangeBounds` with `closeOthers`, unless the metabolite is selected
 
 ## 3.0.0 (2026-12-23)
 
