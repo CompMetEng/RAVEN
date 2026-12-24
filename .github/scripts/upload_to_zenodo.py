@@ -24,6 +24,8 @@ from pathlib import Path
 
 URL = os.environ.get("ZENODO_URL") or "https://zenodo.org"
 RECORD = os.environ.get("ZENODO_RECORD")
+TITLES = {"RAVEN": "RAVEN Toolbox", "GECKO": "GECKO Toolbox"}  # the other toolboxes have the name of the repository
+GECKO_DOCUMENTATION = '<p>Documentation: <a href="https://gecko-docs.readthedocs.io">gecko-docs.readthedocs.io</a></p>'
 DOCUMENTATION = '<p>Documentation: <a href="https://raven-docs.readthedocs.io">raven-docs.readthedocs.io</a></p>'
 DESCRIPTIONS = {
     "RAVEN": (
@@ -37,6 +39,16 @@ DESCRIPTIONS = {
         "models. The full package holds the wheel and the source archive, and a cache folder with the binaries for Linux, macOS "
         "and Windows, the KEGG data with the HMM libraries and the other data files. The Python dependencies are not "
         'included.</p><p>The MATLAB counterpart is <a href="https://github.com/CompMetEng/RAVEN">RAVEN</a>.</p>' + DOCUMENTATION
+    ),
+    "GECKO": (
+        "<p>GECKO is a MATLAB toolbox that adds enzyme constraints to a genome-scale metabolic model, with kinetic and "
+        'proteomics data. It uses <a href="https://github.com/CompMetEng/RAVEN">RAVEN</a>.</p><p>The Python counterpart is '
+        '<a href="https://github.com/CompMetEng/geckopy">geckopy</a>.</p>' + GECKO_DOCUMENTATION
+    ),
+    "geckopy": (
+        "<p>geckopy is a Python package that adds enzyme constraints to a genome-scale metabolic model, with kinetic and "
+        'proteomics data. It uses <a href="https://github.com/CompMetEng/raven-toolbox">raven-toolbox</a>.</p><p>The MATLAB '
+        'counterpart is <a href="https://github.com/CompMetEng/GECKO">GECKO</a>.</p>' + GECKO_DOCUMENTATION
     ),
 }
 
@@ -82,7 +94,7 @@ def metadata_of(previous, repository, tag):
     source = {"identifier": f"https://github.com/{repository}/tree/{tag}", "scheme": "url",
               "relation_type": {"id": "issupplementto"}, "resource_type": {"id": "software"}}
     return previous | {
-        "title": f"{'RAVEN Toolbox' if name == 'RAVEN' else name} {version}",
+        "title": f"{TITLES.get(name, name)} {version}",
         "version": version,
         "publication_date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
         "rights": [{"id": "gpl-3.0-only"}],

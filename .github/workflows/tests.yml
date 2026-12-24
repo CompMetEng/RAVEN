@@ -107,7 +107,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-      - name: Test the changelog script
+      - name: Test the changelog and Zenodo scripts
         run: python3 -m unittest discover .github/scripts
 
   binary-tests:
