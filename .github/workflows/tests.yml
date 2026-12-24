@@ -8,6 +8,11 @@ permissions:
   checks: write
   pull-requests: write
 
+# A push that obsoletes a previous run cancels it.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   function-tests:
     name: Function tests
@@ -28,7 +33,7 @@ jobs:
       - name: Set up Gurobi
         # The GUROBI_EDUARD organisation secret holds a Gurobi WLS licence file.
         # Pull requests from forks do not receive secrets; their tests run on
-        # HiGHS, as the MILP tests do when Gurobi is not on the path.
+        # GLPK, as the MILP tests do when Gurobi and SCIP are not on the path.
         env:
           LICENCE_FILE: ${{ secrets.GUROBI_EDUARD }}
         run: |
