@@ -8,6 +8,7 @@
 * Add the option `reviewFile` to `assignMetaNetXIDs`: it writes an HTML page on which the open cases are decided and saved to a file
 * Add the option `decisionFile` to `assignMetaNetXIDs`: it applies the saved decisions, as long as the formula or equation is the same as at the time of the decision
 * Add the option `directions` to `assignMetaNetXIDs`: it also chooses an entry if the name and two other directions of evidence (identifiers, structure, reactions, enzymes or pathways) agree on it and none points to another entry (on by default). With `false` these entries are only proposed
+* Add the field `modelChanges` to the report of `assignMetaNetXIDs`: it lists the decisions that are marked on the review page with "The model should change"
 * New: `mapKEGGToModel` rewrites reactions with KEGG ids, for example from `getKEGGModelForOrganism`, with the metabolites of a model, and removes the reactions that the model has already
 * Add the option `comp` to `mapKEGGToModel`: KEGG reactions keep their compartments if these match those of the model by id or name, as in the output of `predictLocalization`; `comp` pairs compartments that differ, or gives the compartment for reactions without compartment information
 * Add the option `removeDuplicates` to `mapKEGGToModel`: `'auto'` compares a KEGG reaction with compartment information within its compartment, and one without in all compartments; `'comp'` and `'model'` apply one of the two to all reactions, and `'none'` removes none

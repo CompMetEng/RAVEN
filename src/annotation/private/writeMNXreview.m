@@ -44,7 +44,8 @@ for i=1:numel(rows)
     card=struct('type','met','name',compounds.label(c),'content',strjoin(compounds.formula{c}',"|"), ...
         'formula',strjoin(compounds.formula{c}',", "),'charge',strjoin(string(compounds.charge{c})',", "), ...
         'ids',strjoin(sort(compounds.xref{c})',", "),'mets',strjoin(mets.id(mets.compound==c)',", "), ...
-        'current',row.current,'state',row.currentState,'reason',row.detail,'nReactions',row.nReactions);
+        'current',row.current,'state',row.currentState,'reason',row.detail,'nReactions',row.nReactions, ...
+        'isEqual',hasEqualEntries(ref,result.candidates{c},row.detail));
     card.reactions={};
     for r=in(1:min(end,3))'
         card.reactions{end+1}=struct('id',string(net.ids(r)),'text',equations(r));
@@ -84,7 +85,7 @@ for i=1:numel(rows)
     [isKnown,entries]=ismember(ids,ref.rxn.id);
     entries=unique(entries(isKnown),'stable');
     card=struct('type','rxn','name',row.id,'label',row.name,'content',equations(rows(i)),'current',row.current, ...
-        'state',row.currentState,'reason',row.detail);
+        'state',row.currentState,'reason',row.detail,'isEqual',hasEqualReactions(ref,split(row.candidates,";"),row.detail));
     card.entries=cell(numel(entries),1);
     for j=1:numel(entries)
         k=entries(j);
@@ -92,6 +93,38 @@ for i=1:numel(rows)
     end
     cards{i}=card;
 end
+end
+
+function isEqual=hasEqualEntries(ref,entries,reason)
+%Whether the candidates are one compound that MNXref holds more than once: the
+%same structure and stereochemistry, or the same name if a structure is missing
+isEqual=false;
+if ~startsWith(reason,"several entries fit") || numel(entries)<2
+    return
+end
+key=structureKey(ref,entries);
+isEqual=numel(unique(key(key~="")))<=1 && (all(key~="") || isscalar(unique(lower(ref.chem.name(entries)))));
+end
+
+function isEqual=hasEqualReactions(ref,ids,reason)
+%Whether the reactions differ only in entries for the same compound
+[~,reactions]=ismember(ids,ref.rxn.id);
+isEqual=contains(reason,"MNXref reactions match");
+texts=strings(numel(reactions),1);
+for i=1:numel(reactions)*isEqual
+    r=ref.rxn.first(reactions(i)):ref.rxn.first(reactions(i)+1)-1;
+    key=structureKey(ref,ref.rxn.met(r));
+    noKey=key=="";
+    key(noKey)=lower(ref.chem.name(ref.rxn.met(r(noKey))));
+    texts(i)=strjoin(sort(key),"|");
+end
+isEqual=isEqual && isscalar(unique(texts));
+end
+
+function key=structureKey(ref,entries)
+%InChIKey without the part for the protonation, empty if there is none
+key=extractBefore(pad(ref.chem.inchikey(entries(:)),27),26);
+key(strip(key)=="")="";
 end
 
 function text=namedEquation(ref,r,nameOf)

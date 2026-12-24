@@ -151,7 +151,8 @@ classdef tMetaNetX < RavenTestCase
 
         function file = writeDecisions(testCase, rows)
             file = [tempname(testCase.folder) '.tsv'];
-            header = {'type','name','content','entry','decision','note','mnxref'};
+            header = {'type','name','content','entry','decision','note','mnxref','modelChange'};
+            header = header(1:max([7 size(rows, 2)]));
             fid = fopen(file, 'w');
             fprintf(fid, '%s\n', strjoin(header, '\t'));
             for i = 1:size(rows, 1)
@@ -275,6 +276,21 @@ classdef tMetaNetX < RavenTestCase
                 "the formula or equation has changed"; "no metabolite with this name"]);
         end
 
+        function modelChangesAreListed(testCase)
+            % The first is marked, the second not, the third does not apply
+            file = testCase.writeDecisions({ ...
+                'met','pyruvate','C3H3O3','MNXM107','accept','should be lactate','test','yes'; ...
+                'met','Gly','C2H5NO2','MNXM118','accept','','test',''; ...
+                'met','ADP','C1','MNXM101','accept','','test','yes'});
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('RAVEN:assignMetaNetXIDs:decisions'));
+            [~, report] = testCase.assign(testCase.smallModel(), 'decisionFile', file, 'reportFile', fullfile(testCase.folder, 'changes'));
+            testCase.verifyEqual(report.modelChanges.name, "pyruvate");
+            testCase.verifyEqual(report.modelChanges.note, "should be lactate");
+            testCase.verifyTrue(isfile(fullfile(testCase.folder, 'changes_modelChanges.tsv')));
+            [~, report] = testCase.assign(testCase.smallModel());
+            testCase.verifyEmpty(report.modelChanges);
+        end
+
         function decisionFileIsChecked(testCase)
             file = testCase.writeDecisions({'met','ATP','','MNXM101','yes','',''});
             testCase.verifyError(@() testCase.assign(testCase.smallModel(), 'decisionFile', file), ...
@@ -295,6 +311,9 @@ classdef tMetaNetX < RavenTestCase
             testCase.verifyEqual(sort(names(:)), sort(expected));
             testCase.verifyTrue(all(ismember(["pyruvate"; "malate"; "citrate"], names)));
             testCase.verifyFalse(ismember("unknown", names));
+            % MNXref has two equal entries for citrate; malate has a form without stereochemistry
+            isEqual = cellfun(@(c) c.isEqual, data.cards);
+            testCase.verifyEqual(names(isEqual), "citrate");
         end
 
         function reportFilesAreWritten(testCase)
@@ -303,6 +322,18 @@ classdef tMetaNetX < RavenTestCase
             mets = readtable(fullfile(testCase.folder, 'report_mets.tsv'), 'FileType', 'text', 'Delimiter', '\t');
             testCase.verifyEqual(height(mets), 18);
             testCase.verifyTrue(isfile(fullfile(testCase.folder, 'report_rxns.tsv')));
+        end
+
+        function databaseIdsAreOneKindOfEvidence(testCase)
+            % Ids of two databases, without support of the name or a reaction
+            model = testCase.smallModel();
+            model.metFormulas{17} = 'C4H2O4';
+            model.metCharges(17) = -2;
+            model.metMiriams{17} = struct('name', {{'kegg.compound'; 'chebi'}}, 'value', {{'C00122'; 'CHEBI:29806'}});
+            [~, report] = testCase.assign(model);
+            testCase.verifyEqual(report.mets.status(17), "open");
+            testCase.verifyEqual(report.mets.detail(17), "one kind of evidence only");
+            testCase.verifyEqual(report.mets.candidates(17), "MNXM113");
         end
 
         function structuresAreEvidence(testCase)

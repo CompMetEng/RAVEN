@@ -9,8 +9,9 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 % database identifiers. Reactions are compared with those of MNXref over all
 % entries that fit their metabolites, and the matches in turn count as
 % evidence for the metabolites. An entry is chosen if two kinds of evidence
-% agree, or one kind and a reaction, and the formula is the same. Other
-% metabolites and reactions stay open for a decision by the user.
+% agree, or one kind and a reaction, and the formula is the same. The
+% identifiers of all databases together are one kind. Other metabolites and
+% reactions stay open for a decision by the user.
 %
 % Parameters
 % ----------
@@ -40,7 +41,8 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 %     shows everything that needs a decision and works without a server.
 % reportFile : char
 %     name for two .tsv files with the report, to which '_mets' and '_rxns'
-%     are added (default '', no files).
+%     are added (default '', no files). A third file, '_modelChanges', is
+%     written if report.modelChanges has rows.
 % mnxref : char or struct
 %     the MNXref release, or a reference of loadMNXref (default '4.5').
 %
@@ -58,6 +60,8 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 %       page shows.
 %     - summary : table with the number of rows per type and status.
 %     - ignoredDecisions : decisions that do not apply to the model.
+%     - modelChanges : applied decisions that are marked with 'The model should
+%       change' on the review page, with their notes.
 %
 % Notes
 % -----
@@ -73,9 +77,13 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 % - not eligible : exchange reactions, pseudoreactions and reactions with more
 %   than 25 participants, which have no counterpart in MNXref.
 %
-% A decision holds for the formula of the metabolite or the equation of the
-% reaction at the time of the decision. It is ignored, and listed in the
-% report, when that has changed. H+ and water have fixed entries, for which
+% A decision states which entry the model describes now: for a reaction the
+% entry with its equation, for a metabolite the entry that its name and
+% reactions describe. If the model should describe something else, the model is
+% changed first. A decision holds for the name and formula of the metabolite or
+% the equation of the reaction. It is ignored, and listed in the report, when
+% these have changed, but not when only genes, EC numbers or other identifiers
+% have changed. H+ and water have fixed entries, for which
 % decisions are ignored too.
 %
 % Examples
@@ -112,7 +120,7 @@ if ~isempty(decisions) || ~isempty(reviewFile)
     equations=string(constructEquations(model,'sortMetNames',true,'useRevField',false));
     equations=regexprep(regexprep(equations,' <?=> ',' = '),'[\t\r\n]+',' ');
 end
-[compounds,rxnDecision,ignored]=applyDecisions(compounds,model,equations,decisions(isOwn,:),ref);
+[compounds,rxnDecision,ignored,modelChanges]=applyDecisions(compounds,model,equations,decisions(isOwn,:),ref);
 result=decideMNXids(compounds,rxns,ref,p.directions);
 result.rxn=applyReactionDecisions(result.rxn,rxnDecision);
 [mets,rxnTable]=statusOfMNXids(model,compounds,rxns,result,ref);
@@ -131,18 +139,22 @@ report.mets=removevars(mets,{'compound','isRisky','isAccepted'});
 report.rxns=removevars(rxnTable,{'isRisky','isAccepted'});
 report.summary=[countStatus("metabolites",mets);countStatus("reactions",rxnTable)];
 report.ignoredDecisions=ignored;
+report.modelChanges=modelChanges;
 printSummary(report,p.write,mets,rxnTable);
 if ~isempty(reportFile)
     base=regexprep(reportFile,'\.(tsv|txt|csv)$','');
     writetable(report.mets,[base '_mets.tsv'],'FileType','text','Delimiter','\t');
     writetable(report.rxns,[base '_rxns.tsv'],'FileType','text','Delimiter','\t');
+    if ~isempty(modelChanges)
+        writetable(modelChanges,[base '_modelChanges.tsv'],'FileType','text','Delimiter','\t');
+    end
 end
 if ~isempty(reviewFile)
     writeMNXreview(reviewFile,model,compounds,equations,result,mets,rxnTable,decisions,ref);
 end
 end
 
-function [compounds,rxnDecision,ignored]=applyDecisions(compounds,model,equations,decisions,ref)
+function [compounds,rxnDecision,ignored,modelChanges]=applyDecisions(compounds,model,equations,decisions,ref)
 %Translate the decisions to indexes of entries. rxnDecision has the fields
 %fixed and rejected, with the same meaning as in compounds
 nC=numel(compounds.name);
@@ -152,6 +164,7 @@ compounds.rejected=repmat({zeros(0,1)},nC,1);
 rxnDecision.fixed=zeros(nR,1);
 rxnDecision.rejected=repmat({zeros(0,1)},nR,1);
 ignored=decisions;
+modelChanges=decisions;
 if isempty(decisions)
     return
 end
@@ -190,6 +203,7 @@ for i=1:height(decisions)
         end
     end
 end
+modelChanges=decisions(problem=="" & decisions.modelChange~="",["type" "name" "content" "entry" "decision" "note"]);
 ignored.problem=problem;
 ignored=ignored(problem~="",:);
 if ~isempty(ignored)
@@ -283,6 +297,9 @@ for type=["metabolites" "reactions"]
 end
 if isWritten
     fprintf('Written: %d ids of metabolites and %d ids of reactions\n',sum(mets.newId~=mets.current),sum(rxns.newId~=rxns.current));
+end
+if ~isempty(report.modelChanges)
+    fprintf('Marked as errors of the model: %d, see report.modelChanges\n',height(report.modelChanges));
 end
 nCompounds=numel(unique(mets.compound(mets.needsDecision)));
 fprintf('For a decision: %d compounds and %d reactions\n',nCompounds,sum(rxns.needsDecision));

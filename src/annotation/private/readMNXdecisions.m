@@ -8,8 +8,9 @@ function decisions=readMNXdecisions(file)
 %     metabolite name, with the metabolite id in parentheses if several
 %     compounds have the name, or the reaction id), content (the formula or the
 %     equation at the time of the decision), entry, decision ('accept',
-%     'reject', 'none' or 'defer'), note and mnxref. For the type 'kegg', name is
-%     the KEGG id and entry the name of the metabolite. The review pages of
+%     'reject', 'none' or 'defer'), note, mnxref and modelChange ('yes' if the
+%     model itself should change). The last three can be absent. For the type
+%     'kegg', name is the KEGG id and entry the name of the metabolite. The review pages of
 %     assignMetaNetXIDs and mapKEGGToModel save this format. Of several rows
 %     with 'accept', 'none' or 'defer' for the same name and content the last is
 %     used, and for the type 'kegg' also if the content differs.
@@ -19,7 +20,7 @@ function decisions=readMNXdecisions(file)
 % decisions : table
 %     the rows of the file as string columns.
 
-columns=["type" "name" "content" "entry" "decision" "note" "mnxref"];
+columns=["type" "name" "content" "entry" "decision" "note" "mnxref" "modelChange"];
 lines=readlines(file,'Encoding','UTF-8');
 lines=lines(strlength(lines)>0);
 decisions=array2table(strings(0,numel(columns)),'VariableNames',cellstr(columns));
@@ -29,7 +30,7 @@ end
 header=strip(split(erase(lines(1),char(65279)),char(9)))';
 [isFound,position]=ismember(columns,header);
 if ~all(isFound(1:5))
-    error('RAVEN:readMNXdecisions:format','%s lacks the columns: %s',file,strjoin(columns(~isFound & (1:7)<6),', '))
+    error('RAVEN:readMNXdecisions:format','%s lacks the columns: %s',file,strjoin(columns(~isFound & (1:numel(columns))<6),', '))
 end
 values=strings(numel(lines)-1,numel(columns));
 for i=2:numel(lines)

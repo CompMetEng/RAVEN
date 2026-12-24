@@ -50,12 +50,19 @@ nE=numel(ref.chem.id);
 %Entries proposed by each kind of evidence
 [channel,weight]=proposeEntries(compounds,ref);
 score=sparse(nC,nE);
+identifiers=sparse(nC,nE);
 support=sparse(nC,nE);
 for i=1:numel(channel)
     n=sum(channel{i},2);
     score=score+spdiags(weight(i)./max(full(n),1),0,nC,nC)*channel{i};
-    support=support+channel{i};
+    if i<=7
+        identifiers=identifiers+channel{i};
+    else
+        support=support+channel{i};
+    end
 end
+%The databases copy ids from each other, so they are one kind of evidence
+support=support+spones(identifiers);
 [c,e,s]=find(score);
 agrees=formulaCheck(c,e,heavy,ref);
 s=s+(agrees>0)-3*(agrees<0);
