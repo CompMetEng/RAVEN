@@ -35,7 +35,7 @@ If you use RAVEN in your work, please cite:
 
 > Wang H, Marcišauskas S, Sánchez BJ, Domenzain I, Hermansson D, Agren R, Nielsen J, Kerkhoven EJ. (2018) RAVEN 2.0: A versatile toolbox for metabolic network reconstruction and a case study on _Streptomyces coelicolor_. PLoS Comput Biol 14(10): e1006541. doi:[10.1371/journal.pcbi.1006541](https://doi.org/10.1371/journal.pcbi.1006541).
 
-Name the version that you used, which `checkRaven` prints. The releases of RAVEN 2 are archived on [Zenodo](https://doi.org/10.5281/zenodo.3689518). If you use ftINIT, please also cite:
+Name the version that you used, which `checkRaven` prints. The releases are archived on [Zenodo](https://doi.org/10.5281/zenodo.3689518), with a DOI for each version. If you use ftINIT, please also cite:
 
 > Gustafsson J, Anton M, Roshanzamir F, Jörnsten R, Kerkhoven EJ, Robinson JL, Nielsen J. (2023) Generation and analysis of context-specific genome-scale metabolic models derived from single-cell RNA-Seq data. Proc Natl Acad Sci 120(6): e2217868120. doi:[10.1073/pnas.2217868120](https://doi.org/10.1073/pnas.2217868120)
 
