@@ -37,13 +37,13 @@ on:
       repository:
         description: Repository of the release
         type: choice
-        options: [CompMetEng/RAVEN, CompMetEng/raven-toolbox]
+        options: [CompMetEng/RAVEN, CompMetEng/raven-toolbox, CompMetEng/GECKO, CompMetEng/geckopy]
       tag:
         description: Tag of the release
         type: string
         required: true
       record:
-        description: Number of the record on Zenodo (not needed for RAVEN; without it, a new record is made)
+        description: Number of the record on Zenodo (not needed for RAVEN and GECKO; without it, a new record is made for the others)
         type: string
       publish:
         description: Publish on Zenodo (otherwise a draft is left to check)
@@ -79,8 +79,9 @@ jobs:
       - name: Upload it to Zenodo
         env:
           ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
-          # 3689518 stands for all versions of RAVEN: https://doi.org/10.5281/zenodo.3689518
-          ZENODO_RECORD: ${{ inputs.record || ((inputs.repository || github.repository) == 'CompMetEng/RAVEN' && '3689518') || '' }}
+          # These numbers stand for all versions of RAVEN (https://doi.org/10.5281/zenodo.3689518) and of
+          # GECKO (https://doi.org/10.5281/zenodo.7699818)
+          ZENODO_RECORD: ${{ inputs.record || ((inputs.repository || github.repository) == 'CompMetEng/RAVEN' && '3689518') || (inputs.repository == 'CompMetEng/GECKO' && '7699818') || '' }}
         run: |
           set -euo pipefail
           if [ -z "$ZENODO_TOKEN" ]; then echo "::error::The secret ZENODO_TOKEN is not set."; exit 1; fi
