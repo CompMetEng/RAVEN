@@ -4,7 +4,7 @@
 
 ### MetaNetX identifiers
 
-* New: `assignMetaNetXIDs` chooses a MetaNetX entry for the metabolites and reactions of a model and compares it with the ids that the model has. It changes the model only with `write` (missing and deprecated ids) and `update` (ids that disagree)
+* New: `assignMetaNetXIDs` chooses a MetaNetX entry for the metabolites and reactions of a model and compares it with the ids that the model has. It changes the model only with `write` (missing and deprecated ids) and `update` (ids that disagree). Metabolite ids of BiGG, SEED, MetaCyc or KEGG count as identifiers
 * Add the option `reviewFile` to `assignMetaNetXIDs`: it writes an HTML page on which the open cases are decided and saved to a file
 * Add the option `decisionFile` to `assignMetaNetXIDs`: it applies the saved decisions, as long as the formula or equation is the same as at the time of the decision
 * Add the option `directions` to `assignMetaNetXIDs`: it also chooses an entry if the name and two other directions of evidence (identifiers, structure, reactions, enzymes or pathways) agree on it and none points to another entry (on by default). With `false` these entries are only proposed

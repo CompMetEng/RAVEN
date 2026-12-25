@@ -70,7 +70,7 @@ version=char(p.version);
 persistent loaded loadedFile
 folder=char(p.dataDir);
 if isempty(folder)
-    folder=defaultFolder();
+    folder=defaultFolder(version);
 end
 matFile=fullfile(folder,['mnxref_' version '.mat']);
 if ~p.rebuild && isfile(matFile)
@@ -84,6 +84,14 @@ end
 if ~isfolder(folder)
     mkdir(folder);
 end
+%The file gets its name when it is complete, for processes that run in parallel
+partFile=[tempname(folder) '.mat'];
+fid=fopen(partFile,'w');
+if fid<0
+    error('RAVEN:loadMNXref:folder','Cannot write to %s. Give another folder with ''dataDir''.',folder)
+end
+fclose(fid);
+cleanupPart=onCleanup(@() deleteIfFile(partFile));
 sourceDir=char(p.sourceDir);
 if isempty(sourceDir)
     sourceDir=tempname;
@@ -93,18 +101,30 @@ if isempty(sourceDir)
 end
 fprintf('Building the MNXref %s reference... ',version);
 ref=buildReference(sourceDir,version);
-save(matFile,'-struct','ref','-v7');
+save(partFile,'-struct','ref','-v7');
+movefile(partFile,matFile);
 fprintf('COMPLETE\n');
 loaded=ref;
 loadedFile=matFile;
 end
 
-function folder=defaultFolder()
-% The RAVEN folder, or the MATLAB preferences if RAVEN is not writable
+function folder=defaultFolder(version)
+% The RAVEN folder, or the MATLAB preferences if RAVEN is not writable and
+% does not have this version
 folder=fullfile(findRAVENroot(),'src','annotation','mnxref');
-[~,attributes]=fileattrib(fileparts(folder));
-if ~isfolder(folder) && ~attributes.UserWrite
+existing=folder;
+if ~isfolder(folder)
+    existing=fileparts(folder);
+end
+[~,attributes]=fileattrib(existing);
+if ~attributes.UserWrite && ~isfile(fullfile(folder,['mnxref_' version '.mat']))
     folder=fullfile(prefdir,'RAVEN','mnxref');
+end
+end
+
+function deleteIfFile(file)
+if isfile(file)
+    delete(file);
 end
 end
 
@@ -164,6 +184,9 @@ c=readColumns(file('chem_prop'),'%s%s%*s%s%s%*s%*s%s%*[^\n]',@keepEntry);
 [c{1},order]=sort(c{1});
 c(2:5)=cellfun(@(v) v(order),c(2:5),'UniformOutput',false);
 ref.chem.id=string(c{1});
+if ~all(ismember(["MNXM1" "WATER"],ref.chem.id))
+    error('RAVEN:loadMNXref:release','MNXref %s has no entries MNXM1 and WATER for H+ and water. Use release 4.0 or later.',version)
+end
 ref.chem.name=string(c{2});
 ref.chem.formula=string(c{3});
 ref.chem.charge=str2double(c{4});
@@ -321,8 +344,13 @@ if fid<0
 end
 cleanup=onCleanup(@() fclose(fid));
 position=ftell(fid);
-while startsWith(fgetl(fid),'#')
+line=fgetl(fid);
+while ischar(line) && startsWith(line,'#')
     position=ftell(fid);
+    line=fgetl(fid);
+end
+if ~ischar(line)
+    error('RAVEN:loadMNXref:emptyFile','%s has no rows.',file)
 end
 fseek(fid,position,'bof');
 blocks=cell(0,1);

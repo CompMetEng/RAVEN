@@ -142,6 +142,10 @@ classdef tMetaNetX < RavenTestCase
             evalc('[model, report] = assignMetaNetXIDs(model, ''mnxref'', testCase.ref, varargin{:});');
         end
 
+        function report = reportWith(~, model, reference) %#ok<STOUT,INUSD>
+            evalc('[~, report] = assignMetaNetXIDs(model, ''mnxref'', reference);');
+        end
+
         function status = statusOfGlucose(testCase, model, rows, varargin)
             file = testCase.writeDecisions(rows);
             args = [{'keggModel', testCase.keggModel(), 'mnxref', testCase.ref, 'decisionFile', file}, varargin]; %#ok<NASGU>
@@ -376,6 +380,92 @@ classdef tMetaNetX < RavenTestCase
             testCase.verifyEqual(report.ignoredDecisions.problem, "H+ and water have a fixed entry");
         end
 
+        function decisionReplacesMoreSpecificId(testCase)
+            % The present id has the stereochemistry that the decided entry lacks
+            file = testCase.writeDecisions({'met','malate','C4H4O5','MNXM115','accept','','test'});
+            model = testCase.smallModel();
+            malate = strcmp(model.metNames, 'malate');
+            model = editMiriam(model, 'met', malate, 'metanetx.chemical', 'MNXM114', 'replace');
+            reference = testCase.ref;
+            reference.chem.inchikey(reference.chem.id == "MNXM115") = "BJEPYKJPYRNKOW-UHFFFAOYSA-L";
+            evalc(['[~, report] = assignMetaNetXIDs(model, ''mnxref'', reference, ''write'', true, ' ...
+                '''decisionFile'', file);']);
+            testCase.verifyEqual(report.mets.newId(malate), "MNXM115");
+        end
+
+        function severalIdsNeedUpdate(testCase)
+            % MNXM901 has the successor MNXM103, and MNXM104 is another compound
+            model = testCase.smallModel();
+            phosphate = strcmp(model.metNames, 'phosphate');
+            model.metMiriams{phosphate} = struct('name', {{'kegg.compound'; 'metanetx.chemical'; 'metanetx.chemical'}}, ...
+                'value', {{'C00009'; 'MNXM901'; 'MNXM104'}});
+            [~, report] = testCase.assign(model, 'write', true);
+            testCase.verifyEqual(report.mets.status(phosphate), "replace");
+            testCase.verifyEqual(report.mets.newId(phosphate), report.mets.current(phosphate));
+            [~, report] = testCase.assign(model, 'write', true, 'update', true);
+            testCase.verifyEqual(report.mets.newId(phosphate), "MNXM103");
+        end
+
+        function metaboliteIdsAreIdentifiers(testCase)
+            % Without annotations, only the KEGG id leads from Gly to glycine
+            model = testCase.smallModel();
+            model.metMiriams(:) = {[]};
+            [~, withoutIds] = testCase.assign(model);
+            kegg = {'C00080';'C00001';'C00002';'C00008';'C00009';'C00031';'C00092';'C00022';'C00186';'C00003'; ...
+                'C00004';'C00042';'C00149';'C00158';'C00037';'C00469';'x1';'C00031'};
+            model.mets = strcat(kegg, '_', model.comps(model.metComps));
+            [~, withIds] = testCase.assign(model);
+            testCase.verifyEqual(withoutIds.mets.candidates(15), "");
+            testCase.verifyEqual(withIds.mets.candidates(15), "MNXM118");
+        end
+
+        function modelsWithKEGGIdsAreMatched(testCase)
+            model = testCase.smallModel();
+            kegg = {'C00080';'C00001';'C00002';'C00008';'C00009';'C00031';'C00092';'C00022';'C00186';'C00003'; ...
+                'C00004';'C00042';'C00149';'C00158';'C00037';'C00469';'x1';'C00031_e'};
+            model.mets = kegg;
+            evalc('[mapped, report] = mapKEGGToModel(model, ''keggModel'', testCase.keggModel(), ''mnxref'', testCase.ref);');
+            testCase.verifyEqual(report.rxns.status, ["duplicate"; "mapped"; "partly mapped"; "duplicate"]);
+            testCase.verifyEqual(mapped.mets(1:numel(kegg)), kegg);
+        end
+
+        function chargesThatAreAllZeroAreIgnored(testCase)
+            model = testCase.smallModel();
+            [~, report] = testCase.assign(rmfield(model, 'metCharges'));
+            model.metCharges(:) = 0;
+            [~, zeros] = testCase.assign(model);
+            testCase.verifyEqual(zeros.mets, report.mets);
+            testCase.verifyEqual(zeros.mets.proposed(3), "MNXM101");
+        end
+
+        function mainNameOfAnotherStructureNeedsDecision(testCase)
+            % The id and the structure are those of (S)-lactate; two entries have the name
+            model = testCase.smallModel();
+            lactate = strcmp(model.metNames, '(S)-lactate');
+            model.metNames{lactate} = 'lactic acid';
+            model.metMiriams{lactate} = struct('name', {{'kegg.compound'; 'inchikey'}}, ...
+                'value', {{'C00186'; 'JVTAAEKCZFNVCJ-REOHCLBHSA-M'}});
+            report = testCase.reportWith(model, testCase.ref);
+            testCase.verifyEqual(report.mets.proposed(lactate), "MNXM108");
+            % It is the main name of the other entry, which has another structure
+            reference = testCase.ref;
+            other = reference.chem.id == "MNXM109";
+            reference.chem.name(other) = "lactic acid";
+            reference.chem.inchikey(other) = "AAAAAAAAAAAAAA-UHFFFAOYSA-N";
+            report = testCase.reportWith(model, reference);
+            testCase.verifyEqual(report.mets.detail(lactate), "name belongs to another entry");
+        end
+
+        function orderOfMetabolitesDoesNotMatter(testCase)
+            model = testCase.smallModel();
+            [~, report] = testCase.assign(model);
+            order = numel(model.mets):-1:1;
+            [~, reversed] = testCase.assign(permuteModel(model, order, 'mets'));
+            columns = {'status', 'proposed'};
+            testCase.verifyEqual(reversed.mets(:, columns), report.mets(order, columns));
+            testCase.verifyEqual(reversed.rxns(:, columns), report.rxns(:, columns));
+        end
+
         function decisionsDistinguishEqualNames(testCase)
             % Two compounds with one name in a compartment: the id is part of the name
             model = testCase.smallModel();
@@ -416,6 +506,16 @@ classdef tMetaNetX < RavenTestCase
             % The reference has no identifiers of this database
             testCase.verifyEqual(map('mets', 'C00031', 'kegg.compound', 'kegg.drug'), {cell(0,1)});
             testCase.verifyError(@() map('rxns', 'R00299', 'kegg.reaction', 'chebi'), 'RAVEN:mapIDsViaMNXref:database');
+        end
+
+        function referenceIsBuiltOnlyFromCompleteTables(testCase)
+            source = fullfile(testCase.folder, 'empty');
+            copyfile(fullfile(testCase.ravenRoot, 'tests', 'function_tests', 'test_data', 'mnxref'), source);
+            fclose(fopen(fullfile(source, 'chem_depr.tsv'), 'w'));
+            target = fullfile(testCase.folder, 'target');
+            testCase.verifyError(@() loadMNXref('version', 'test', 'sourceDir', source, 'dataDir', target), ...
+                'RAVEN:loadMNXref:emptyFile');
+            testCase.verifyEmpty(dir(fullfile(target, '*.mat')));
         end
 
         %% mapKEGGToModel
@@ -533,6 +633,24 @@ classdef tMetaNetX < RavenTestCase
             evalc('first = mapKEGGToModel(testCase.smallModel(), ''keggModel'', keggModel, ''mnxref'', testCase.ref, ''comp'', ''c'');');
             evalc('second = mapKEGGToModel(first, ''keggModel'', keggModel, ''mnxref'', testCase.ref, ''comp'', ''e'', ''removeDuplicates'', ''comp'');');
             testCase.verifyEqual(sort(second.metComps(startsWith(second.mets, 'C09999'))), [1; 2]);
+        end
+
+        function repeatedKEGGModelAddsNothing(testCase)
+            keggModel = testCase.keggModel();
+            evalc('first = mapKEGGToModel(testCase.smallModel(), ''keggModel'', keggModel, ''mnxref'', testCase.ref);');
+            evalc('[second, report] = mapKEGGToModel(first, ''keggModel'', keggModel, ''mnxref'', testCase.ref);');
+            testCase.verifyEqual(second.rxns, first.rxns);
+            testCase.verifyEqual(second.mets, first.mets);
+            testCase.verifyEqual(sum(report.rxns.status == "duplicate"), 4);
+        end
+
+        function ownReactionWithKEGGIdIsKept(testCase)
+            % R00200 has the equation of HEX and only metabolites of the model
+            model = testCase.smallModel();
+            model.rxns{strcmp(model.rxns, 'ATPM')} = 'R00200';
+            model.S(:, strcmp(model.rxns, 'R00200')) = model.S(:, strcmp(model.rxns, 'HEX'));
+            evalc('mapped = mapKEGGToModel(model, ''keggModel'', testCase.keggModel(), ''mnxref'', testCase.ref);');
+            testCase.verifyTrue(all(ismember(model.rxns, mapped.rxns)));
         end
 
         function unusedCompartmentIsReported(testCase)

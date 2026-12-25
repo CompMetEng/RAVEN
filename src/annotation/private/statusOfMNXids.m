@@ -39,6 +39,7 @@ proposed(result.written(c))=result.entry(c(result.written(c)));
 allIds=unique(vertcat(strings(0,1),current{:}));
 [position,isDeprecated,successorsOf]=resolveMNXids(allIds,ref.chem.id,ref.chemDepr);
 known=position>0;
+isAccepted=result.reason(c)=="decision";
 number=str2double(extractAfter(pad(allIds,4),4));
 isOther=~known & ~isDeprecated & ismember(number,double(ref.chem.otherIds));
 for i=1:nM
@@ -78,9 +79,11 @@ for i=1:nM
             status(i)="confirmed";
         elseif any(ids==ref.chem.id(p))
             status(i)="replace"; detail(i)="several ids, one is confirmed";
-        elseif any(successors==p)
+        elseif any(successors==p) && allHaveSuccessor(ids,p,allIds,successorsOf)
             status(i)="update"; detail(i)="successor of a deprecated id";
-        elseif state(i)=="valid" && isSame && hasStereo(ref,index) && ~hasStereo(ref,p)
+        elseif any(successors==p)
+            status(i)="replace"; detail(i)="several ids, the first has this successor";
+        elseif ~isAccepted(i) && state(i)=="valid" && isSame && hasStereo(ref,index) && ~hasStereo(ref,p)
             status(i)="keep"; detail(i)="the present id is more specific";
         elseif isSame && state(i)=="in no reaction"
             status(i)="replace"; detail(i)="entry for the same compound that is in no reaction";
@@ -109,7 +112,6 @@ if isfield(model,'metFormulas')
     formula=string(model.metFormulas(:));
 end
 candidates=joinIds(cellfun(@(x) ref.chem.id(x(1:min(end,5))),result.candidates,'UniformOutput',false));
-isAccepted=result.reason(c)=="decision";
 mets=table(string(model.mets(:)),names,compIds(model.metComps(:)),formula,joinIds(current),currentName,state, ...
     status,detail,entryId(proposed),entryName(proposed),result.reason(c),candidates(c),nInReactions(c),c,isRisky&~isAccepted,isAccepted, ...
     'VariableNames',{'id','name','compartment','formula','current','currentName','currentState','status','detail', ...
@@ -175,8 +177,10 @@ for i=1:nR
             status(i)="confirmed";
         elseif any(ids==ref.rxn.id(p))
             status(i)="replace"; detail(i)="several ids, one is confirmed";
-        elseif any(successors==p)
+        elseif any(successors==p) && allHaveSuccessor(ids,p,allIds,successorsOf)
             status(i)="update"; detail(i)="successor of a deprecated id";
+        elseif any(successors==p)
+            status(i)="replace"; detail(i)="several ids, the first has this successor";
         elseif state(i)=="not in MNXref"
             status(i)="replace"; detail(i)="id is not in MNXref";
         elseif state(i)=="deprecated" && relation~="different"
@@ -259,6 +263,12 @@ elseif level==2 && result.rxn.isTransport(i)
 else
     relation="same";
 end
+end
+
+function isTrue=allHaveSuccessor(ids,entry,allIds,successorsOf)
+%Whether entry is a successor of each of the ids of one annotation
+[~,position]=ismember(ids,allIds);
+isTrue=all(cellfun(@(x) any(x==entry),successorsOf(position)));
 end
 
 function isSame=isSameSkeleton(ref,index,other)

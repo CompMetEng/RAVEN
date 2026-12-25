@@ -169,10 +169,13 @@ end
 
 %Guards
 isChecked=written & ~isSpecial & compounds.fixed==0;
+keggOf=keggIdsOfEntries(ref);
 for i=find(isChecked)'
     if hydrogenCheck(i,entry(i),hMinusCharge,ref)<0
         reason(i)="hydrogen and charge differ";
     elseif any(named(i,:)) && ~named(i,entry(i))
+        reason(i)="name belongs to another entry";
+    elseif isMainNameOfOther(compounds.name(i),entry(i),setdiff(find(named(i,:)),rejected{i}),keggOf,ref)
         reason(i)="name belongs to another entry";
     elseif ~ref.chem.inRxn(entry(i))
         reason(i)="entry is in no reaction";
@@ -219,6 +222,37 @@ result.rxn=writtenReactions(matches,nets,entry,written,ref);
 result.net=nets;
 result.channel=channel;
 result.votes=bonus;
+end
+
+function isTrue=isMainNameOfOther(name,entry,others,keggOf,ref)
+%Whether the name is the main name of one of the others with another structure,
+%as synonyms and identifiers can be given to the wrong one of two compounds.
+%Only entries with KEGG ids of their own count, as MNXref also has several
+%entries for one compound, for example its ring and its open form
+name=lower(name);
+isTrue=false;
+if lower(ref.chem.name(entry))==name
+    return
+end
+others=reshape(others,[],1);
+others=others(lower(ref.chem.name(others))==name & ref.chem.inRxn(others));
+keys=ref.chem.inchikey([entry;others]);
+if isempty(others) || any(keys=="")
+    return
+end
+skeletons=extractBefore(keys,15);
+if any(skeletons(2:end)==skeletons(1)) || ~any(keggOf(:,entry))
+    return
+end
+isTrue=any(any(keggOf(:,others),1) & ~any(keggOf(:,others) & keggOf(:,entry),1));
+end
+
+function keggOf=keggIdsOfEntries(ref)
+%Sparse logical matrix of KEGG compound ids x entries
+rows=find(startsWith(ref.chemXref.key,"kegg.compound:"));
+n=ref.chemXref.first(rows+1)-ref.chemXref.first(rows);
+index=repeatRows(ref.chemXref.first(rows),n)+(0:sum(n)-1)'-repeatRows(cumsum([0;n(1:end-1)]),n);
+keggOf=sparse(repeatRows((1:numel(rows))',n),ref.chemXref.entry(index),true,numel(rows),numel(ref.chem.id));
 end
 
 function matches=writtenReactions(matches,nets,entry,written,ref)
@@ -396,7 +430,8 @@ matches.assigned=[rows share(:)];
 end
 
 function bonus=reactionEvidence(matches,nC,nE)
-bonus=sparse(matches.assigned(:,1),matches.assigned(:,2),matches.assigned(:,3),nC,nE);
+%Rounded, so that ties do not depend on the order of the sum
+bonus=round(sparse(matches.assigned(:,1),matches.assigned(:,2),matches.assigned(:,3),nC,nE),9);
 end
 
 function lead=leadingEntry(votes)

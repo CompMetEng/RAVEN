@@ -1,13 +1,17 @@
-function [compounds,rxns]=collectMNXinput(model)
+function [compounds,rxns]=collectMNXinput(model,ref)
 % collectMNXinput  Gather what a model states about its metabolites and reactions.
 %
 % Metabolites with the same name in different compartments are one compound,
-% with the formulas, charges and annotations of all of them.
+% with the formulas, charges and annotations of all of them. If the metabolite
+% ids of the model are those of BiGG, SEED, MetaCyc or KEGG, they count as
+% annotations of the metabolites that have none for this database.
 %
 % Parameters
 % ----------
 % model : struct
 %     a model structure.
+% ref : struct
+%     the reference of loadMNXref.
 %
 % Returns
 % -------
@@ -29,10 +33,16 @@ if isfield(model,'metNames')
 end
 names(ismissing(names))="";
 names=regexprep(names,"[\t\r\n]+"," "); %the decision file has one line per name
-comps=string(regexptranslate('escape',model.comps(:)));
+comps=string(model.comps(:));
+comps=unique([comps;regexprep(comps,"^C_","")]); %compartment 'C_c' and metabolite 'atp_c'
+comps=string(regexptranslate('escape',cellstr(comps)));
 suffix="("+strjoin(["\[("+strjoin(comps,"|")+")\]" "_("+strjoin(comps,"|")+")"],"|")+")$";
 names=regexprep(names,"\s*\[("+strjoin(comps,"|")+")\]$","");
 base=regexprep(ids,suffix,"");
+isSuffixed=~cellfun(@isempty,regexp(cellstr(names),"[-_]("+strjoin(comps,"|")+")$",'once'));
+if mean(isSuffixed)>0.9
+    names=regexprep(names,"[-_]("+strjoin(comps,"|")+")$","");
+end
 names(names=="")=base(names=="");
 
 %Names that occur twice in a compartment stand for different compounds
@@ -59,6 +69,9 @@ compounds.formula=groupValues(formula(formula~=""),ofMet(formula~=""),nC);
 charge=nan(nM,1);
 if isfield(model,'metCharges')
     charge=double(model.metCharges(:));
+end
+if all(charge==0 | isnan(charge))
+    charge(:)=NaN; %not even H+ has a charge: the model does not state them
 end
 compounds.charge=groupValues(charge(~isnan(charge)),ofMet(~isnan(charge)),nC);
 
@@ -101,7 +114,11 @@ isHMDB=prefix=="hmdb";
 number=regexprep(value(isHMDB),"^HMDB0*","");
 value(isHMDB)="HMDB"+pad(number,7,'left','0');
 keep=value~="";
-compounds.xref=groupValues(prefix(keep)+":"+value(keep),ofMet(row(keep)),nC);
+[row,prefix,value]=deal(row(keep),prefix(keep),value(keep));
+[prefixOfIds,idValue]=databaseOfIds(base,ref);
+isMissing=prefixOfIds~="" & ~ismember(ofMet+" "+prefixOfIds,ofMet(row)+" "+prefix);
+xref=[prefix+":"+value;prefixOfIds(isMissing)+":"+idValue(isMissing)];
+compounds.xref=groupValues(xref,ofMet([row;find(isMissing)]),nC);
 
 %Reactions
 [met,rxns.rxn,rxns.coef]=find(model.S);
@@ -130,6 +147,27 @@ rxns.subSystems=repmat({strings(0,1)},nR,1);
 if isfield(model,'subSystems')
     rxns.subSystems=cellfun(@(x) reshape(string(x),[],1),model.subSystems(:),'UniformOutput',false);
     rxns.subSystems=cellfun(@(x) x(~ismissing(x) & x~=""),rxns.subSystems,'UniformOutput',false);
+end
+end
+
+function [prefix,ids]=databaseOfIds(ids,ref)
+%The database from which the metabolite ids of the model are, if at least half
+%of them are in it. prefix is "" for the other ids
+ids=regexprep(ids,"^M_","");
+[code,text]=regexp(ids,"__(\d+)__",'tokens','split','forceCellOutput');
+for i=find(~cellfun(@isempty,code))'
+    ids(i)=strjoin(text{i},string(char(str2double([code{i}{:}])')));
+end
+kegg=["C" "kegg.compound";"G" "kegg.glycan";"D" "kegg.drug"];
+[isKnown,type]=ismember(extractBefore(pad(ids,1),2),kegg(:,1));
+prefixes=[repmat(["bigg.metabolite" "seed.compound" "metacyc.compound"],numel(ids),1) repmat("",numel(ids),1)];
+prefixes(isKnown,4)=kegg(type(isKnown),2);
+isFound=ismember(prefixes+":"+ids,ref.chemXref.key);
+[~,first]=unique(ids);
+[share,database]=max(mean(isFound(first,:),1));
+prefix=strings(numel(ids),1);
+if share>=0.5
+    prefix(isFound(:,database))=prefixes(isFound(:,database),database);
 end
 end
 

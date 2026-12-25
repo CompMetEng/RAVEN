@@ -6,7 +6,8 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 % reports the result; the options write and update change the model.
 %
 % The entry of a metabolite follows from its name, formula, structure and
-% database identifiers. Reactions are compared with those of MNXref over all
+% database identifiers. The ids of the metabolites count as identifiers if at
+% least half of them are ids of BiGG, SEED, MetaCyc or KEGG. Reactions are compared with those of MNXref over all
 % entries that fit their metabolites, and the matches in turn count as
 % evidence for the metabolites. An entry is chosen if two kinds of evidence
 % agree, or one kind and a reaction, and the formula is the same. The
@@ -108,7 +109,7 @@ if ~isstruct(ref)
     ref=loadMNXref('version',ref);
 end
 
-[compounds,rxns]=collectMNXinput(model);
+[compounds,rxns]=collectMNXinput(model,ref);
 equations=strings(0,1);
 decisions=table();
 isOwn=true(0,1);

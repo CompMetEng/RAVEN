@@ -41,6 +41,14 @@ if numel(comps)==2
     orders=[1 2;2 1];
 end
 n=size(core,1);
+%The compounds with the fewest entries in this reaction choose first, so that
+%the match does not depend on the order of the metabolites
+nOptions=cellfun(@(x) sum(ismember(x,met)),reshape(candidates(core(:,1)),[],1));
+if any(nOptions==0)
+    return
+end
+[~,byOptions]=sort(nOptions);
+core=core(byOptions,:);
 for o=1:size(orders,1)
     [~,target]=ismember(core(:,2),comps);
     target=orders(o,target);

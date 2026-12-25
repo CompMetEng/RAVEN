@@ -15,9 +15,9 @@ kegg.compound:C00092	MNXM106	D-glucose 6-phosphate
 chebi:61548	MNXM106	D-glucose 6-phosphate
 kegg.compound:C00022	MNXM107	pyruvate
 chebi:15361	MNXM107	pyruvate
-kegg.compound:C00186	MNXM108	(S)-lactate||L-lactate
+kegg.compound:C00186	MNXM108	(S)-lactate||L-lactate||lactic acid
 chebi:16651	MNXM108	(S)-lactate||L-lactate
-kegg.compound:C00256	MNXM109	(R)-lactate
+kegg.compound:C00256	MNXM109	(R)-lactate||lactic acid
 chebi:16004	MNXM109	(R)-lactate
 kegg.compound:C00003	MNXM110	NAD(+)||NAD+
 chebi:57540	MNXM110	NAD(+)||NAD+

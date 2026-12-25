@@ -9,7 +9,9 @@ function [model,report]=mapKEGGToModel(model,varargin)
 %
 % A metabolite is a KEGG metabolite if its id is a KEGG id (C, D or G and five
 % digits, with or without a suffix for the compartment). The others are the
-% metabolites of the model. A pair is the same compound according to the KEGG
+% metabolites of the model. If more than half of the metabolites of model have
+% KEGG ids and keggModel is given, only those of keggModel are KEGG metabolites.
+% A KEGG reaction is one with KEGG metabolites. A pair is the same compound according to the KEGG
 % ids in metMiriams, the MetaNetX entry, the structure and the name. Pairs with
 % different formulas are not replaced. A KEGG metabolite that is left and has the
 % name of another metabolite gets its KEGG id added to the name.
@@ -140,7 +142,12 @@ end
 
 %One model, in which the KEGG metabolites are in the compartments of the others
 keggId=readKEGGids(model.mets);
+usesKEGG=~isempty(p.keggModel) && mean(keggId~="")>0.5;
+if usesKEGG
+    keggId(:)="";
+end
 isKEGG=keggId~="";
+nMets=numel(model.mets);
 ownComps=unique(model.metComps(~isKEGG));
 [comp,compPairs]=readCompOption(model,p.comp,~isKEGG);
 if isempty(p.keggModel)
@@ -151,10 +158,14 @@ else
 end
 unplaced=string(model.mets(isKEGG)); %metabolites without compartment information
 unplaced=unplaced(~isPlaced);
+nBefore=numel(model.rxns);
 if ~isempty(p.keggModel)
-    [model,added]=addKEGGModel(model,p.keggModel,comp,compPairs,ownComps);
+    [model,added]=addKEGGModel(model,p.keggModel,comp,compPairs,ownComps,usesKEGG);
     unplaced=[unplaced;added];
     keggId=readKEGGids(model.mets);
+    if usesKEGG
+        keggId(1:nMets)="";
+    end
     isKEGG=keggId~="";
 end
 if ~any(isKEGG)
@@ -165,17 +176,18 @@ end
 if isempty(unplaced) && any(compPairs(:,1)=="")
     warning('RAVEN:mapKEGGToModel:compartment','The compartment ''%s'' is not used, as all KEGG metabolites are in compartments of the model.',comp)
 end
-label=string(model.rxns(:));
-isKEGGrxn=full(any(model.S(isKEGG,:)~=0,1))' | ~cellfun(@isempty,regexp(cellstr(label),'^R\d{5}($|[^0-9A-Za-z])','once'));
+%A reaction with a KEGG id but without KEGG metabolites belongs to the model
+isKEGGrxn=full(any(model.S(isKEGG,:)~=0,1))';
+isKEGGrxn(nBefore+1:end)=true;
 
 %The compounds of the model, with their MetaNetX entries, and those of KEGG
-[own,ownRxns]=collectMNXinput(partOfModel(model,~isKEGG,~isKEGGrxn));
+[own,ownRxns]=collectMNXinput(partOfModel(model,~isKEGG,~isKEGGrxn),ref);
 nOwn=numel(own.name);
 own.fixed=zeros(nOwn,1);
 own.rejected=repmat({zeros(0,1)},nOwn,1);
 result=decideMNXids(own,ownRxns,ref,false);
 [ids,~,keggOfMet]=unique(keggId(isKEGG));
-kegg=collectKEGG(model,find(isKEGG),keggOfMet,ids);
+kegg=collectKEGG(model,find(isKEGG),keggOfMet,ids,ref);
 decisions=table();
 if strlength(string(p.decisionFile))>0
     decisions=readMNXdecisions(char(p.decisionFile));
@@ -232,7 +244,7 @@ balance=repmat("unknown",numel(keggRxns),1);
 [model,ownOfMet,balance]=balanceReactions(model,ownOfMet,keggRxns,balance,find(isProton,1),p.balanceProtons);
 hasCompartment=hasCompartment(keggRxns);
 anyCompartment=strcmp(removeDuplicates,'model') | (~hasCompartment & ~strcmp(removeDuplicates,'comp'));
-[model,rxns]=compareReactions(model,ownOfMet,keggRxns,anyCompartment,isProton,result,ref,p.annotate);
+[model,rxns]=compareReactions(model,ownOfMet,keggRxns,keggRxns>nBefore,anyCompartment,isProton,result,ref,p.annotate);
 rxns.hasCompartment=hasCompartment;
 rxns.balance=balance;
 rxns.equation=string(constructEquations(model,'rxns',model.rxns(keggRxns)));
@@ -337,7 +349,7 @@ if isfield(model,'compNames')
 end
 end
 
-function [merged,unplaced]=addKEGGModel(model,keggModel,comp,compPairs,ownComps)
+function [merged,unplaced]=addKEGGModel(model,keggModel,comp,compPairs,ownComps,usesKEGG)
 %Metabolites are matched by id, as equal names are compared later. unplaced has
 %the ids of the metabolites without compartment information
 [keggModel.metComps,isPlaced]=placeCompartments(keggModel,keggModel.metComps,model,ownComps,comp,compPairs);
@@ -355,6 +367,10 @@ end
 isOther=isShared;
 isOther(isShared)=model.metComps(position(isShared))~=keggModel.metComps(isShared);
 keggModel.mets(isOther)=strcat(keggModel.mets(isOther),'_',reshape(model.comps(keggModel.metComps(isOther)),[],1));
+if usesKEGG
+    isShared=ismember(keggModel.mets(:),model.mets(:));
+    keggModel.mets(isShared)=strcat(keggModel.mets(isShared),'_KEGG');
+end
 unplaced=reshape(string(keggModel.mets(~isPlaced)),[],1);
 source=model;
 for field=["id" "name"]
@@ -392,9 +408,9 @@ for field=["rxnNames" "rxnMiriams" "eccodes" "subSystems"]
 end
 end
 
-function kegg=collectKEGG(model,rows,keggOfMet,ids)
+function kegg=collectKEGG(model,rows,keggOfMet,ids,ref)
 %Names and structures per KEGG id
-input=collectMNXinput(partOfModel(model,rows,[]));
+input=collectMNXinput(partOfModel(model,rows,[]),ref);
 kegg.id=ids;
 kegg.name=strings(numel(ids),1);
 kegg.inchikey=cell(numel(ids),1);
@@ -745,9 +761,10 @@ model=copyMetabolite(model,from,row);
 ownOfMet(row,1)=compound;
 end
 
-function [model,rxns]=compareReactions(model,ownOfMet,keggRxns,anyCompartment,isProton,result,ref,annotate)
+function [model,rxns]=compareReactions(model,ownOfMet,keggRxns,isNew,anyCompartment,isProton,result,ref,annotate)
 %Look for the equations of the KEGG reactions among those of the model.
-%anyCompartment tells per KEGG reaction whether another compartment counts
+%isNew tells per KEGG reaction whether it comes from keggModel, and
+%anyCompartment whether another compartment counts
 n=numel(keggRxns);
 isOwnRxn=true(numel(model.rxns),1);
 isOwnRxn(keggRxns)=false;
@@ -782,7 +799,13 @@ for i=1:n
         status(i)="empty";
         continue
     end
-    if hasKEGG(r)
+    earlier=keggRxns(~isNew);
+    earlier=earlier(isNew(i) & keys(earlier)==keys(r));
+    if hasKEGG(r) && ~isempty(earlier)
+        status(i)="duplicate";
+        detail(i)="same equation";
+        matches(i)=strjoin(string(model.rxns(earlier)),"; ");
+    elseif hasKEGG(r)
         status(i)="partly mapped";
         unmapped(i)=strjoin(string(model.metNames(mets(ownOfMet(mets)==0))),"; ");
     else

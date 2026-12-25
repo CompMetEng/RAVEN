@@ -52,7 +52,7 @@ details{border-block:1px solid var(--line);margin:20px 0 0}summary{cursor:pointe
 <script>
 {
 const D=JSON.parse(document.getElementById('data').textContent),$=s=>document.getElementById(s);
-const COLUMNS=['type','name','content','entry','decision','note','mnxref','modelChange'],STORE=`metanetx-decisions/${D.model}/${D.version}`,TYPES={met:'Compounds',rxn:'Reactions',kegg:'KEGG compounds',equal:'Equal entries'},tab=c=>c.isEqual?'equal':c.type;
+const COLUMNS=['type','name','content','entry','decision','note','mnxref','modelChange'],STORE=`metanetx-decisions/${D.model==='model'?location.pathname:D.model}/${D.version}`,TYPES={met:'Compounds',rxn:'Reactions',kegg:'KEGG compounds',equal:'Equal entries'},tab=c=>c.isEqual?'equal':c.type;
 const key=d=>[d.type,d.name,d.content].join('\t');
 let made={},earlier=[...D.decisions],type=Object.keys(TYPES).find(t=>D.cards.some(c=>tab(c)===t))||'met',reason='',at=0,saved=true;
 try{made=JSON.parse(localStorage.getItem(STORE))||{}}catch{}

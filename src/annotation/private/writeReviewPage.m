@@ -29,7 +29,7 @@ if ~isempty(decisions)
     data.decisions=num2cell(table2struct(decisions));
 end
 text=strrep(strrep(jsonencode(data),'</','<\/'),'<!--','<\u0021--');
-page=fileread(fullfile(fileparts(mfilename('fullpath')),'metanetx_review.html'));
+page=fileread(fullfile(fileparts(mfilename('fullpath')),'metanetx_review.html'),'Encoding','UTF-8');
 parts=strsplit(page,'/*DATA*/');
 fid=fopen(file,'w','n','UTF-8');
 if fid<0
