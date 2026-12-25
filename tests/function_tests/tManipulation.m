@@ -1348,6 +1348,51 @@ classdef tManipulation < RavenTestCase
             testCase.verifyEqual([r.lb(3) r.ub(3)], [-5 10]);
         end
 
+        function setExchangeBoundsClosesImportInEitherDirection(testCase)
+            % M_R2 is written as "B_c =>" and the added reaction as
+            % "=> A_c". Both take the bounds that their direction needs.
+            m = addExchangeRxns(abModel('M'), 'in', 'A_c');
+            txt = evalc('r = setExchangeBounds(m, {''B_c''}, 0, 10);');
+            testCase.verifyEqual([r.lb(2) r.ub(2)], [0 10]);
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 0]);
+            testCase.verifyEmpty(txt);
+        end
+
+        function setExchangeBoundsKeepsExportThroughAnInputReaction(testCase)
+            % Closing the import of "=> A_c" lowers its upper bound alone,
+            % because a negative flux through it exports A_c.
+            m = addExchangeRxns(abModel('M'), 'in', 'A_c');
+            m.lb(3) = -5;
+            evalc('r = setExchangeBounds(m, {''B_c''}, 0, 10);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [-5 0]);
+        end
+
+        function setExchangeBoundsKeepsTheProteinPool(testCase)
+            % The exchange reaction of prot_pool sets the amount of enzyme
+            % in an ecModel. The uptakes next to it are closed.
+            m = abModel('M');
+            m.mets = {'prot_pool';'B_c'};
+            m = addExchangeRxns(m, 'in', 'prot_pool');
+            m.lb(2) = -1000;
+            evalc('r = setExchangeBounds(m, {});');
+            testCase.verifyEqual([r.lb(2) r.ub(2)], [0 1000]);
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 1000]);
+            evalc('r = setExchangeBounds(m, {''prot_pool''}, 0, 125);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 125]);
+        end
+
+        function setExchangeBoundsWithMediaOnlyKeepsIntracellularImport(testCase)
+            % mediaOnly drops the exchange reactions of metabolites outside
+            % the medium.
+            m = abModel('M');
+            m.mets = {'A_c';'B_e'}; m.metComps = [1;2];
+            m = addExchangeRxns(m, 'in', 'A_c');
+            evalc('r = setExchangeBounds(m, {''B_e''}, -10, 1000, true, true);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 1000]);
+            evalc('r = setExchangeBounds(m, {''B_e''}, -10, 1000);');
+            testCase.verifyEqual([r.lb(3) r.ub(3)], [0 0]);
+        end
+
         function standardizeGrRulesReadsOperatorNextToBracket(testCase)
             % A bracket separates an operator from a gene as a space does.
             m = stoichModel([-1;1],{'A';'B'},[1;1],{'c'},0,1000,0);

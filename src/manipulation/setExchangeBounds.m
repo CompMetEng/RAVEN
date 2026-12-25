@@ -26,9 +26,10 @@ function [exchModel,unusedMets] = setExchangeBounds(model,varargin)
 % closeOthers : logical
 %     close the exchange reactions of all exchanged metabolites that are not
 %     in the provided list. This prevents import of these metabolites and
-%     leaves their export unchanged. Set to false, with a warning, when the
-%     exchange reactions are not all written in the same direction
-%     (default true).
+%     leaves their export unchanged. Import is negative flux through a
+%     reaction that is written as "met =>" and positive flux through one
+%     that is written as "=> met", so each reaction is closed by the sign of
+%     its own stoichiometric coefficient (default true).
 % mediaOnly : logical
 %     only consider exchange reactions involving exchange to or from the
 %     extracellular (media) compartment. Reactions such as "sink" reactions
@@ -57,6 +58,10 @@ function [exchModel,unusedMets] = setExchangeBounds(model,varargin)
 % Notes
 % -----
 % Exchange reactions involving more than one metabolite are ignored.
+% closeOthers also closes the import of intracellular metabolites, for
+% example through sink reactions; mediaOnly leaves those reactions as they
+% are. The exchange reaction of the metabolite "prot_pool" stays open in
+% both cases: in an ecModel it sets the total amount of enzyme.
 
 
 % handle input arguments
@@ -127,23 +132,6 @@ if ( mediaOnly )
     ignoreRxn = any(model.S(exchMetInd(ignoreMet),exchRxnInd) ~= 0,1);
     exchMetInd(ignoreMet) = [];
     exchRxnInd(ignoreRxn) = [];
-end
-
-% Check that all exchange reactions are formulated in the same direction.
-% If not, this means that negative flux indicates import for some exchange
-% reactions, but indicates export for others. Therefore, the LB and UB
-% would need to be specified differently depending on the exchange reaction
-% direction, which is error-prone.
-if all(all(model.S(exchMetInd,exchRxnInd) <= 0))
-    importDir = 'backward';
-elseif all(all(model.S(exchMetInd,exchRxnInd) >= 0))
-    importDir = 'forward';
-else
-    fprintf('WARNING: Some exchange reactions differ in direction, and therefore have opposite meanings of LB and UB.\n');
-    if closeOthers
-        fprintf('         Therefore, the "closeOthers" option will be set to FALSE.\n');
-    end
-    closeOthers = false;
 end
 
 % prepare exchanged metabolites and bounds
@@ -227,15 +215,22 @@ if ~isempty(invalidBound)
 end
 
 if closeOthers
-    % constrain import of all other exchange reactions to zero
+    % constrain import of all other exchange reactions to zero. A reaction
+    % written as "met =>" has a coefficient below zero and imports with a
+    % negative flux, so its bounds are raised to zero; one written as
+    % "=> met" imports with a positive flux, so its bounds are lowered. The
+    % protein pool of an ecModel is not an import from the medium, and the
+    % model cannot carry flux through its enzymes without it.
     constrainInd = setdiff(exchRxnInd,exchRxnInd(rxnInd));
-    if strcmp(importDir,'backward')
-        model.lb(constrainInd) = max(model.lb(constrainInd),0);
-        model.ub(constrainInd) = max(model.ub(constrainInd),0);
-    else
-        model.lb(constrainInd) = min(model.lb(constrainInd),0);
-        model.ub(constrainInd) = min(model.ub(constrainInd),0);
-    end
+    isPool = any(model.S(strcmp(model.mets,'prot_pool'),constrainInd) ~= 0,1);
+    constrainInd(isPool) = [];
+    coeff = full(sum(model_temp.S(:,constrainInd),1))';
+    forwardInd = constrainInd(coeff > 0);
+    backwardInd = constrainInd(coeff <= 0);
+    model.lb(backwardInd) = max(model.lb(backwardInd),0);
+    model.ub(backwardInd) = max(model.ub(backwardInd),0);
+    model.lb(forwardInd) = min(model.lb(forwardInd),0);
+    model.ub(forwardInd) = min(model.ub(forwardInd),0);
 end
 
 % assign output model
