@@ -516,7 +516,7 @@ for i=1:numel(open)
             found=false(numel(options),1);
             hits=withOptions(ref.rxn.nMet(withOptions)==nets.nCore(r));
             if ~isempty(known)
-                hits=hits(sum(E(hits,known),2)==numel(known));
+                hits=hits(sum(E(hits,known)>0,2)==numel(known));
             end
             candidates=num2cell(list);
             candidates{b}=options;

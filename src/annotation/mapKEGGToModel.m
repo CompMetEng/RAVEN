@@ -112,8 +112,8 @@ function [model,report]=mapKEGGToModel(model,varargin)
 % duplicates have genes that could be added to the model.
 %
 % KEGG reactions with a polymer on both sides, such as glycogen, lose the polymer
-% in a KEGG model and are then unbalanced. The option keepUndefinedStoich of
-% getKEGGModelForOrganism leaves them out.
+% in a KEGG model and are then unbalanced. With keepUndefinedStoich
+% false, getKEGGModelForOrganism leaves them out.
 %
 % keggModel is added with mergeModels, which adds the fields metFrom, rxnFrom and
 % geneFrom, and writes all gene rules in the standard form.

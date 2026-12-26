@@ -145,7 +145,7 @@ row=repeatRows([(1:nR)';row(isEC)],cellfun(@numel,numbers));
 rxns.ec=groupValues(string([numbers{:}]'),row,nR);
 rxns.subSystems=repmat({strings(0,1)},nR,1);
 if isfield(model,'subSystems')
-    rxns.subSystems=cellfun(@(x) reshape(string(x),[],1),model.subSystems(:),'UniformOutput',false);
+    rxns.subSystems=cellfun(@(x) reshape(split(strjoin(string(x),";"),";"),[],1),model.subSystems(:),'UniformOutput',false);
     rxns.subSystems=cellfun(@(x) x(~ismissing(x) & x~=""),rxns.subSystems,'UniformOutput',false);
 end
 end

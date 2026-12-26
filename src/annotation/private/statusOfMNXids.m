@@ -161,9 +161,8 @@ for i=1:nR
     end
     relation="different";
     order=["same" "transport" "forms" "different" "unknown"];
-    related=related(1:min(end,5));
-    found=strings(numel(related),1);
-    for j=1:numel(related)
+    found=strings(min(numel(related),5),1);
+    for j=1:numel(found)
         found(j)=relationOf(i,related(j),result,ref);
     end
     if ~isempty(found)

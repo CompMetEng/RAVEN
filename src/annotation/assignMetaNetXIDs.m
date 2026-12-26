@@ -24,8 +24,8 @@ function [model,report]=assignMetaNetXIDs(model,varargin)
 % --------------------
 % write : logical
 %     write the ids of metabolites and reactions that have none, replace
-%     deprecated ids by their successors, and apply accepted decisions
-%     (default false).
+%     deprecated ids by their successors, and apply decisions. A decision
+%     that no entry fits removes the id (default false).
 % update : logical
 %     together with write, also replace ids that disagree with the chosen
 %     entry (default false). Replacement by another compound or reaction needs

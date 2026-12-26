@@ -172,7 +172,7 @@ classdef tMetaNetX < RavenTestCase
         function referenceHasEntriesAndLookupTables(testCase)
             reference = testCase.ref;
             testCase.verifyEqual(reference.version, 'test');
-            testCase.verifyEqual(numel(reference.rxn.id), 8);
+            testCase.verifyEqual(numel(reference.rxn.id), 9);
             % The entry without a supported source is listed by number only
             testCase.verifyFalse(any(reference.chem.id == "MNXM500"));
             testCase.verifyEqual(reference.chem.otherIds, uint32(500));
@@ -280,6 +280,18 @@ classdef tMetaNetX < RavenTestCase
                 "the formula or equation has changed"; "no metabolite with this name"]);
         end
 
+        function reactionDecisionsAreApplied(testCase)
+            file = testCase.writeDecisions({ ...
+                'rxn','ATPM','ATP[c] + H2O[c] = ADP[c] + H+[c] + phosphate[c]','MNXR104','accept','','test'; ...
+                'rxn','GLCt','D-glucose[e] = D-glucose[c]','MNXR103','reject','','test'; ...
+                'rxn','HEX','ATP[c] + D-glucose[c] = ADP[c] + D-glucose 6-phosphate[c] + H+[c]','','none','','test'});
+            [model, report] = testCase.assign(testCase.smallModel(), 'write', true, 'decisionFile', file);
+            testCase.verifyEmpty(report.ignoredDecisions);
+            testCase.verifyEqual(report.rxns.status, ["none"; "update"; "open"; "not eligible"; "not eligible"; "replace"; "open"]);
+            ids = extractMiriam(model.rxnMiriams, 'metanetx.reaction');
+            testCase.verifyEqual(string(ids), [""; "MNXR102"; ""; ""; ""; "MNXR104"; ""]);
+        end
+
         function modelChangesAreListed(testCase)
             % The first is marked, the second not, the third does not apply
             file = testCase.writeDecisions({ ...
@@ -360,6 +372,22 @@ classdef tMetaNetX < RavenTestCase
             [~, report] = testCase.assign(model, 'directions', false);
             testCase.verifyEqual(report.mets.status(9), "open");
             testCase.verifyEqual(report.mets.candidates(9), "MNXM108");
+        end
+
+        function antiportIsEvidence(testCase)
+            % ATP is in both compartments of the reaction
+            model = testCase.smallModel();
+            model.metNames(16:17) = {'ATP'; '(S)-lactate'};
+            model.metComps(16:17) = 2;
+            model.metMiriams(16:17) = {[]};
+            model.metFormulas{16} = model.metFormulas{3};
+            model.metFormulas([9 17]) = {''};
+            model.S(:, strcmp(model.rxns, 'LDH')) = 0;
+            model.S(:, strcmp(model.rxns, 'REST')) = 0;
+            model.S([3 17 16 9], strcmp(model.rxns, 'REST')) = [-1 -1 1 1];
+            [~, report] = testCase.assign(model);
+            testCase.verifyEqual(report.mets.proposed(9), "MNXM108");
+            testCase.verifyEqual(report.rxns.proposed(end), "MNXR109");
         end
 
         function nameOfAnotherEntryNeedsDecision(testCase)
