@@ -79,7 +79,9 @@ function [model,report]=mapKEGGToModel(model,varargin)
 %       reactions of the model, the KEGG metabolites that are left (unmapped),
 %       the compartments in which the model has all its metabolites, whether
 %       it came with compartment information (hasCompartment), the elemental
-%       balance, the equation, the grRule and whether it was removed.
+%       balance, the equation, the grRule, the genes of a duplicate that the
+%       matching reactions of the model lack (missingGenes) and whether it was
+%       removed.
 %     - ignoredDecisions : decisions about KEGG metabolites that do not apply to
 %       the model.
 %
@@ -106,7 +108,8 @@ function [model,report]=mapKEGGToModel(model,varargin)
 %   is removed.
 %
 % The direction and H+ are not compared when looking for duplicates. The gene
-% rule of a removed duplicate is in report.rxns only.
+% rule of a removed duplicate is in report.rxns only; missingGenes shows which
+% duplicates have genes that could be added to the model.
 %
 % KEGG reactions with a polymer on both sides, such as glycogen, lose the polymer
 % in a KEGG model and are then unbalanced. The option keepUndefinedStoich of
@@ -252,6 +255,7 @@ rxns.grRule=repmat("",numel(keggRxns),1);
 if isfield(model,'grRules')
     rxns.grRule=string(model.grRules(keggRxns));
 end
+rxns.missingGenes=genesNotInMatches(model,keggRxns,rxns);
 toRemove=rxns.status=="empty" | (rxns.status=="duplicate" & ~strcmp(removeDuplicates,'none'));
 rxns.isRemoved=toRemove;
 model=removeRxnsAndGenes(model,keggRxns(toRemove));
@@ -880,6 +884,20 @@ for i=1:3
         model=editMiriam(model,type,rows,names(i),cellstr(idOf(first(position(rows)))),'fill');
         present(rows)={'added'};
     end
+end
+end
+
+function missing=genesNotInMatches(model,keggRxns,rxns)
+%Per duplicate the genes that none of its matching reactions has
+missing=repmat("",numel(keggRxns),1);
+if ~isfield(model,'rxnGeneMat') || ~isfield(model,'genes')
+    return
+end
+genes=string(model.genes(:));
+ids=string(model.rxns(:));
+for i=find(rxns.status=="duplicate")'
+    hasGene=any(model.rxnGeneMat(ismember(ids,split(rxns.matches(i),"; ")),:),1);
+    missing(i)=strjoin(genes(model.rxnGeneMat(keggRxns(i),:)~=0 & ~hasGene),"; ");
 end
 end
 

@@ -12,6 +12,7 @@
 * New: `mapKEGGToModel` rewrites reactions with KEGG ids, for example from `getKEGGModelForOrganism`, with the metabolites of a model, and removes the reactions that the model has already
 * Add the option `comp` to `mapKEGGToModel`: KEGG reactions keep their compartments if these match those of the model by id or name, as in the output of `predictLocalization`; `comp` pairs compartments that differ, or gives the compartment for reactions without compartment information
 * Add the option `removeDuplicates` to `mapKEGGToModel`: `'auto'` compares a KEGG reaction with compartment information within its compartment, and one without in all compartments; `'comp'` and `'model'` apply one of the two to all reactions, and `'none'` removes none
+* Add the column `missingGenes` to the reaction report of `mapKEGGToModel`: the genes of a duplicate KEGG reaction that the matching reactions of the model lack
 * Add the option `reviewFile` to `mapKEGGToModel`: it writes an HTML page on which the KEGG metabolites with an uncertain match are paired with metabolites of the model
 * Add the option `decisionFile` to `mapKEGGToModel`: it applies the pairs saved on that page. One file can hold the decisions of both functions
 * New: `mapIDsViaMNXref` translates identifiers between databases with MNXref

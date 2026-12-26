@@ -540,6 +540,17 @@ classdef tMetaNetX < RavenTestCase
             testCase.verifyEqual(mapped.rxnMiriams{1}.value{strcmp(mapped.rxnMiriams{1}.name, 'kegg.reaction')}, 'R00299');
         end
 
+        function genesMissingInTheModelAreReported(testCase)
+            % HEX gets the gene of R00299, LDH has g1 only
+            model = testCase.smallModel();
+            model.genes = {'g1'; 'k1'};
+            hex = strcmp(model.rxns, 'HEX');
+            model.grRules{hex} = 'g1 or k1';
+            model.rxnGeneMat = sparse([ones(numel(model.rxns), 1) hex]);
+            report = testCase.quietMap(model, 'keggModel', testCase.keggModel(), 'mnxref', testCase.ref);
+            testCase.verifyEqual(report.rxns.missingGenes, [""; ""; ""; "k2"]);
+        end
+
         function keggDuplicatesCanStay(testCase)
             evalc(['mapped = mapKEGGToModel(testCase.smallModel(), ''keggModel'', testCase.keggModel(), ' ...
                 '''mnxref'', testCase.ref, ''removeDuplicates'', ''none'', ''balanceProtons'', false);']);
